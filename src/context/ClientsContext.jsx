@@ -1,9 +1,16 @@
-import { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
 
 const ClientsContext = createContext(null);
 
-// ✅ უსაფრთხო ჰუკი კონტექსტისთვის
 export function useClients() {
   const context = useContext(ClientsContext);
   if (!context) {
@@ -12,154 +19,199 @@ export function useClients() {
   return context;
 }
 
-// ✅ ჰელპერი: localStorage-ის უსაფრთხო წაკითხვა
-const loadClientsFromStorage = (email) => {
-  try {
-    const raw = localStorage.getItem("allClients");
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch (e) {
-    console.error("Failed to parse allClients from localStorage:", e);
-    return {};
-  }
-};
+const clientSelect =
+  "id, user_id, name, identification_number, email, phone, address, created_at";
 
-// ✅ ჰელპერი: მონაცემების შენახვა
-const saveClientsToStorage = (allClients) => {
-  try {
-    localStorage.setItem("allClients", JSON.stringify(allClients));
-    return true;
-  } catch (e) {
-    console.error("Failed to save clients to localStorage:", e);
-    return false;
-  }
-};
+const toClientView = (client) => ({
+  id: client.id,
+  userId: client.user_id,
+  company: client.name || "",
+  name: client.name || "",
+  code: client.identification_number || "",
+  identificationNumber: client.identification_number || "",
+  email: client.email || "",
+  phone: client.phone || "",
+  address: client.address || "",
+  contact: "",
+  notes: "",
+  invoices: 0,
+  createdAt: client.created_at,
+  created_at: client.created_at,
+  raw: client,
+});
+
+const toClientRow = (data, userId) => ({
+  ...(userId ? { user_id: userId } : {}),
+  name: data.company?.trim() || data.name?.trim() || "",
+  identification_number:
+    data.code?.trim() || data.identification_number?.trim() || "",
+  email: data.email?.trim() || null,
+  phone: data.phone?.trim() || null,
+  address: data.address?.trim() || null,
+});
+
+const getErrorMessage = (error, fallback) => error?.message || fallback;
 
 export function ClientsProvider({ children }) {
-  const { user } = useAuth();
+  const { user, authLoading } = useAuth();
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // 🔁 მონაცემების ჩატვირთვა
-  const loadClients = useCallback(() => {
-    if (!user?.email) {
-      setClients([]);
-      setLoading(false);
+  const loadClients = useCallback(async () => {
+    if (authLoading) {
+      setLoading(true);
       return;
     }
 
-    try {
-      const allClients = loadClientsFromStorage();
-      const userClients = allClients[user.email] || [];
-      setClients(userClients);
+    if (!user?.id) {
+      setClients([]);
+      setLoading(false);
       setError(null);
-    } catch (e) {
-      console.error("Error loading clients:", e);
-      setError("Failed to load clients");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const { data, error: fetchError } = await supabase
+        .from("clients")
+        .select(clientSelect)
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+
+      if (fetchError) {
+        throw fetchError;
+      }
+
+      setClients((data || []).map(toClientView));
+    } catch (err) {
+      console.error("Error loading clients from Supabase:", err);
+      setError(getErrorMessage(err, "კლიენტების ჩატვირთვა ვერ მოხერხდა"));
       setClients([]);
     } finally {
       setLoading(false);
     }
-  }, [user?.email]);
+  }, [authLoading, user?.id]);
 
-  // 🔄 ინიციალიზაცია + ტაბებს შორის სინქრონიზაცია
   useEffect(() => {
     loadClients();
+  }, [loadClients]);
 
-    // 📡 სინქრონიზაცია სხვა ტაბებთან
-    const handleStorageChange = (e) => {
-      if (e.key === "allClients" && user?.email) {
-        loadClients();
+  const addClient = useCallback(
+    async (data) => {
+      if (!user?.id) {
+        const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+        setError(authError.message);
+        throw authError;
       }
-    };
-    window.addEventListener("storage", handleStorageChange);
-    return () => window.removeEventListener("storage", handleStorageChange);
-  }, [loadClients, user?.email]);
 
-  // ➕ ახალი კლიენტის დამატება
-  const addClient = useCallback((data) => {
-    if (!user?.email) return null;
+      setError(null);
 
-    const newClient = {
-      id: crypto.randomUUID?.() || String(Date.now() + Math.random()),
-      ...data,
-      invoices: 0,
-      createdAt: new Date().toISOString(),
-    };
+      const { data: insertedClient, error: insertError } = await supabase
+        .from("clients")
+        .insert(toClientRow(data, user.id))
+        .select(clientSelect)
+        .single();
 
-    const allClients = loadClientsFromStorage();
-    const userClients = allClients[user.email] || [];
-    const updated = [...userClients, newClient];
-    
-    allClients[user.email] = updated;
-    
-    if (saveClientsToStorage(allClients)) {
-      setClients(updated);
-      return newClient;
-    }
-    return null;
-  }, [user?.email]);
-
-  // ✏️ კლიენტის განახლება
-  const updateClient = useCallback((id, updates) => {
-    if (!user?.email) return false;
-
-    const allClients = loadClientsFromStorage();
-    const userClients = allClients[user.email] || [];
-    const updated = userClients.map(client => 
-      client.id === id ? { ...client, ...updates, updatedAt: new Date().toISOString() } : client
-    );
-
-    if (updated.length === userClients.length) {
-      allClients[user.email] = updated;
-      if (saveClientsToStorage(allClients)) {
-        setClients(updated);
-        return true;
+      if (insertError) {
+        console.error("Failed to create client in Supabase:", insertError);
+        setError(getErrorMessage(insertError, "კლიენტის დამატება ვერ მოხერხდა"));
+        throw insertError;
       }
-    }
-    return false;
-  }, [user?.email]);
 
-  // 🗑️ კლიენტის წაშლა
-  const deleteClient = useCallback((id) => {
-    if (!user?.email) return false;
+      await loadClients();
+      return insertedClient ? toClientView(insertedClient) : null;
+    },
+    [loadClients, user?.id],
+  );
 
-    const allClients = loadClientsFromStorage();
-    const userClients = allClients[user.email] || [];
-    const filtered = userClients.filter(client => client.id !== id);
-
-    if (filtered.length !== userClients.length) {
-      allClients[user.email] = filtered;
-      if (saveClientsToStorage(allClients)) {
-        setClients(filtered);
-        return true;
+  const updateClient = useCallback(
+    async (id, updates) => {
+      if (!user?.id) {
+        const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+        setError(authError.message);
+        throw authError;
       }
-    }
-    return false;
-  }, [user?.email]);
 
-  // 🔍 კლიენტის მოძიება ID-ით
-  const getClientById = useCallback((id) => {
-    return clients.find(client => client.id === id) || null;
-  }, [clients]);
+      setError(null);
 
-  // 🧠 მემორიზებული კონტექსტის მნიშვნელობა
-  const value = useMemo(() => ({
-    clients,
-    loading,
-    error,
-    addClient,
-    updateClient,
-    deleteClient,
-    getClientById,
-    refresh: loadClients, // ✅ ხელით განახლების შესაძლებლობა
-  }), [clients, loading, error, addClient, updateClient, deleteClient, getClientById, loadClients]);
+      const { error: updateError } = await supabase
+        .from("clients")
+        .update(toClientRow(updates))
+        .eq("id", id)
+        .eq("user_id", user.id);
+
+      if (updateError) {
+        console.error("Failed to update client in Supabase:", updateError);
+        setError(getErrorMessage(updateError, "კლიენტის განახლება ვერ მოხერხდა"));
+        throw updateError;
+      }
+
+      await loadClients();
+      return true;
+    },
+    [loadClients, user?.id],
+  );
+
+  const deleteClient = useCallback(
+    async (id) => {
+      if (!user?.id) {
+        const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+        setError(authError.message);
+        throw authError;
+      }
+
+      setError(null);
+
+      const { error: deleteError } = await supabase
+        .from("clients")
+        .delete()
+        .eq("id", id)
+        .eq("user_id", user.id);
+
+      if (deleteError) {
+        console.error("Failed to delete client from Supabase:", deleteError);
+        setError(getErrorMessage(deleteError, "კლიენტის წაშლა ვერ მოხერხდა"));
+        throw deleteError;
+      }
+
+      await loadClients();
+      return true;
+    },
+    [loadClients, user?.id],
+  );
+
+  const getClientById = useCallback(
+    (id) => clients.find((client) => client.id === id) || null,
+    [clients],
+  );
+
+  const value = useMemo(
+    () => ({
+      clients,
+      loading,
+      error,
+      addClient,
+      updateClient,
+      deleteClient,
+      getClientById,
+      refresh: loadClients,
+    }),
+    [
+      clients,
+      loading,
+      error,
+      addClient,
+      updateClient,
+      deleteClient,
+      getClientById,
+      loadClients,
+    ],
+  );
 
   return (
-    <ClientsContext.Provider value={value}>
-      {children}
-    </ClientsContext.Provider>
+    <ClientsContext.Provider value={value}>{children}</ClientsContext.Provider>
   );
 }

@@ -4,6 +4,7 @@ import { useClients } from "../context/ClientsContext";
 
 export default function AddClientModal({ open, onClose }) {
   const { addClient } = useClients();
+  const [submitting, setSubmitting] = useState(false);
 
   const [form, setForm] = useState({
     company: "",
@@ -23,7 +24,7 @@ export default function AddClientModal({ open, onClose }) {
     }));
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault(); // დაუშვი გვერდის განახლება
 
     if (!form.company || !form.code) {
@@ -31,8 +32,16 @@ export default function AddClientModal({ open, onClose }) {
       return;
     }
 
-    addClient(form);
-    onClose();
+    setSubmitting(true);
+    try {
+      await addClient(form);
+      onClose();
+    } catch (err) {
+      console.error("Failed to add client:", err);
+      alert(err?.message || "კლიენტის დამატება ვერ მოხერხდა");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -86,6 +95,7 @@ export default function AddClientModal({ open, onClose }) {
 
             <button
               type="submit"
+              disabled={submitting}
               className="w-full py-2 mt-2 rounded-xl bg-neon-blue text-white shadow-glow hover:bg-neon-blue/90 transition"
             >
               დამატება

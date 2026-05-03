@@ -245,14 +245,14 @@ export default function Clients() {
     }
   }, [formData, editingId, addClient, updateClient, closeModal]);
 
-  const confirmDelete = useCallback(() => {
+  const confirmDelete = useCallback(async () => {
     if (!deleteConfirm) return;
     try {
-      deleteClient(deleteConfirm.id);
+      await deleteClient(deleteConfirm.id);
+      setDeleteConfirm(null);
     } catch (err) {
       console.error("Failed to delete client:", err);
     }
-    setDeleteConfirm(null);
   }, [deleteConfirm, deleteClient]);
 
   /* ───── ESC ───────────────────────────────────────────── */
