@@ -54,6 +54,7 @@ export default function NewInvoice() {
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState({});
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
+  const [selectedClientId, setSelectedClientId] = useState("");
 
   const [operationDate, setOperationDate] = useState(
     new Date().toISOString().split("T")[0]
@@ -64,11 +65,11 @@ export default function NewInvoice() {
   ]);
 
   const [supplier, setSupplier] = useState({
-    company: "", code: "", address: "", email: "", phone: "",
+    company: "", code: "", address: "", email: "", phone: "", bankName: "", iban: "",
   });
 
   const [client, setClient] = useState({
-    company: "", code: "", address: "", email: "", phone: "",
+    clientId: "", client_id: "", company: "", name: "", code: "", identificationNumber: "", address: "", email: "", phone: "",
   });
 
   const invoiceTemplates = useMemo(() => getTemplatesByType("invoice"), [getTemplatesByType]);
@@ -82,47 +83,116 @@ export default function NewInvoice() {
   /* LOAD SUPPLIER FROM SETTINGS */
   useEffect(() => {
     if (!settings) return;
-    setSupplier({
-      company: settings.companyName || "",
-      code: settings.taxId || settings.code || "",
-      address: settings.address || "",
-      email: settings.email || "",
-      phone: settings.phone || "",
-    });
+    const providerSettings = {
+      company: settings.companyName || settings.company || "",
+      code:
+        settings.companyCode ||
+        settings.identificationNumber ||
+        settings.identification_number ||
+        settings.taxId ||
+        settings.code ||
+        "",
+      address: settings.companyAddress || settings.address || "",
+      email: settings.companyEmail || settings.email || "",
+      phone: settings.companyPhone || settings.phone || "",
+      bankName: settings.bankName || "",
+      iban: settings.iban || settings.bankAccount || settings.bank || "",
+    };
+
+    console.log("provider/company settings used", providerSettings);
+    setSupplier(providerSettings);
   }, [settings]);
 
   /* CLIENT SELECTION */
-  const handleClientSelect = (clientId) => {
-    if (!clientId) {
-      setClient({ company: "", code: "", address: "", email: "", phone: "" });
+  const handleClientSelect = (selectedClientId) => {
+    const selectedClient = clients.find(
+      (client) => String(client.id) === String(selectedClientId)
+    );
+
+    console.log("selectedClientId", selectedClientId);
+    console.log("selectedClient", selectedClient);
+    setSelectedClientId(selectedClientId);
+
+    if (!selectedClientId) {
+      setClient({
+        clientId: "",
+        client_id: "",
+        company: "",
+        name: "",
+        code: "",
+        identificationNumber: "",
+        address: "",
+        email: "",
+        phone: "",
+      });
       return;
     }
-    const c = clients.find((x) => String(x.id) === String(clientId));
-    if (!c) return;
+
+    if (!selectedClient) return;
+
+    const identificationNumber =
+      selectedClient.identification_number ??
+      selectedClient.identificationNumber ??
+      selectedClient.raw?.identification_number ??
+      "";
 
     setClient({
-      company: c.company || c.companyName || c.name || "",
-      code: c.code || c.taxId || c.taxCode || c.identificationNumber || "",
-      address: c.address || c.addr || "",
-      email: c.email || c.contactEmail || "",
-      phone: c.phone || c.contactPhone || c.mobile || "",
+      clientId: selectedClient.id,
+      client_id: selectedClient.id,
+      company: selectedClient.name || "",
+      name: selectedClient.name || "",
+      code: identificationNumber,
+      identificationNumber,
+      address: selectedClient.address || "",
+      email: selectedClient.email || "",
+      phone: selectedClient.phone || "",
     });
   };
 
   /* PRODUCT SELECTION */
-  const handleProductSelect = (index, productId) => {
-    const prod = inventory.find((p) => String(p.id) === String(productId));
+  const handleProductSelect = (index, selectedProductId) => {
+    const selectedProduct = inventory.find(
+      (product) => String(product.id) === String(selectedProductId)
+    );
+
+    console.log("selectedProductId", selectedProductId);
+    console.log("selectedProduct", selectedProduct);
+
     const copy = [...items];
-    if (!prod) {
-      copy[index] = { ...copy[index], name: "", price: 0, unit: "" };
-    } else {
-      const autoPrice = prod.lastSalePrice ?? prod.costPrice ?? prod.price ?? 0;
+    if (!selectedProduct) {
       copy[index] = {
         ...copy[index],
-        name: prod.name,
-        price: parseNumber(autoPrice, 0),
-        unit: prod.unit || "",
-        qty: copy[index].qty || 1,
+        productId: "",
+        product_id: "",
+        description: "",
+        name: "",
+        unit: "",
+        unitPrice: 0,
+        unit_price: 0,
+        price: 0,
+        total: 0,
+      };
+    } else {
+      const unitPrice = Number(
+        selectedProduct.salePrice ??
+          selectedProduct.sale_price ??
+          selectedProduct.price ??
+          0
+      );
+      const quantity = parseNumber(copy[index].quantity ?? copy[index].qty, 1) || 1;
+      copy[index] = {
+        ...copy[index],
+        productId: selectedProduct.id,
+        product_id: selectedProduct.id,
+        description: selectedProduct.name,
+        name: selectedProduct.name,
+        unit: selectedProduct.unit || "ცალი",
+        unitPrice,
+        unit_price: unitPrice,
+        price: unitPrice,
+        quantity,
+        qty: quantity,
+        total: quantity * unitPrice,
       };
     }
     setItems(copy);
@@ -131,6 +201,27 @@ export default function NewInvoice() {
   const updateItem = (index, field, value) => {
     const copy = [...items];
     copy[index] = { ...copy[index], [field]: value };
+    if (field === "qty" || field === "quantity") {
+      const quantity = parseNumber(value, 0);
+      const unitPrice = parseNumber(copy[index].unitPrice ?? copy[index].price, 0);
+      copy[index] = {
+        ...copy[index],
+        qty: quantity,
+        quantity,
+        total: quantity * unitPrice,
+      };
+    }
+    if (field === "price" || field === "unitPrice" || field === "unit_price") {
+      const unitPrice = parseNumber(value, 0);
+      const quantity = parseNumber(copy[index].quantity ?? copy[index].qty, 0);
+      copy[index] = {
+        ...copy[index],
+        price: unitPrice,
+        unitPrice,
+        unit_price: unitPrice,
+        total: quantity * unitPrice,
+      };
+    }
     setItems(copy);
   };
 
@@ -351,6 +442,7 @@ export default function NewInvoice() {
                 {clients.length > 0 && (
                   <select
                     className={`mb-4 ${selectClass} h-12`}
+                    value={selectedClientId}
                     onChange={(e) => handleClientSelect(e.target.value)}
                   >
                     <option value="">— აირჩიე კლიენტი სიიდან —</option>
@@ -400,12 +492,12 @@ export default function NewInvoice() {
                 >
                   <select
                     className={`col-span-5 ${selectClass}`}
-                    value={inventory.find((p) => p.name === item.name)?.id || ""}
+                    value={item.productId || item.product_id || ""}
                     onChange={(e) => handleProductSelect(index, e.target.value)}
                   >
                     <option value="">— აირჩიე პროდუქტი —</option>
                     {inventory.map((p) => {
-                      const displayPrice = p.lastSalePrice ?? p.costPrice ?? p.price ?? 0;
+                      const displayPrice = p.salePrice ?? p.sale_price ?? p.price ?? 0;
                       return (
                         <option key={p.id} value={p.id}>
                           {p.name} — ₾{parseNumber(displayPrice, 0).toFixed(2)}
@@ -559,23 +651,32 @@ export default function NewInvoice() {
 /* FORM COMPONENTS */
 const FIELD_LABELS = {
   company: "კომპანია / სახელი",
+  name: "კომპანია / სახელი",
   code: "საიდენტიფიკაციო კოდი",
+  identificationNumber: "საიდენტიფიკაციო კოდი",
   address: "მისამართი",
   email: "ელ-ფოსტა",
   phone: "ტელეფონი",
+  bankName: "ბანკი",
+  iban: "IBAN",
 };
+
+const HIDDEN_FORM_FIELDS = new Set(["clientId", "client_id"]);
+const DUPLICATE_FORM_FIELDS = new Set(["name", "identificationNumber"]);
 
 function FormBlock({ data, onChange }) {
   return (
     <div className="grid gap-4">
-      {Object.keys(data).map((key) => (
-        <FloatingInput
-          key={key}
-          label={FIELD_LABELS[key] || key}
-          value={data[key]}
-          onChange={(v) => onChange(key, v)}
-        />
-      ))}
+      {Object.keys(data)
+        .filter((key) => !HIDDEN_FORM_FIELDS.has(key) && !DUPLICATE_FORM_FIELDS.has(key))
+        .map((key) => (
+          <FloatingInput
+            key={key}
+            label={FIELD_LABELS[key] || key}
+            value={data[key]}
+            onChange={(v) => onChange(key, v)}
+          />
+        ))}
     </div>
   );
 }

@@ -1,6 +1,11 @@
 import { Trash2, Plus, Package } from "lucide-react";
 import { useState } from "react";
 
+const parseNumber = (value, fallback = 0) => {
+  const num = typeof value === "number" ? value : parseFloat(value);
+  return isNaN(num) ? fallback : num;
+};
+
 export default function InvoiceItems({
   items,
   inventory,
@@ -10,6 +15,56 @@ export default function InvoiceItems({
   addItem,
 }) {
   const [activeDropdown, setActiveDropdown] = useState(null);
+
+  const handleProductSelect = (index, selectedProductId) => {
+    const selectedProduct = inventory.find(
+      (product) => String(product.id) === String(selectedProductId)
+    );
+
+    console.log("selectedProductId", selectedProductId);
+    console.log("selectedProduct", selectedProduct);
+
+    if (!selectedProduct) return;
+
+    const unitPrice = Number(
+      selectedProduct.salePrice ??
+        selectedProduct.sale_price ??
+        selectedProduct.price ??
+        0
+    );
+    const quantity = parseNumber(items[index]?.quantity ?? items[index]?.qty, 1) || 1;
+    const invoiceItem = {
+      ...selectedProduct,
+      productId: selectedProduct.id,
+      product_id: selectedProduct.id,
+      description: selectedProduct.name,
+      name: selectedProduct.name,
+      unit: selectedProduct.unit || "ცალი",
+      unitPrice,
+      unit_price: unitPrice,
+      price: unitPrice,
+      quantity,
+      qty: quantity,
+      total: quantity * unitPrice,
+    };
+
+    if (selectFromInventory) {
+      selectFromInventory(index, invoiceItem);
+      return;
+    }
+
+    updateItem(index, "productId", invoiceItem.productId);
+    updateItem(index, "product_id", invoiceItem.product_id);
+    updateItem(index, "description", invoiceItem.description);
+    updateItem(index, "name", invoiceItem.name);
+    updateItem(index, "unit", invoiceItem.unit);
+    updateItem(index, "unitPrice", invoiceItem.unitPrice);
+    updateItem(index, "unit_price", invoiceItem.unit_price);
+    updateItem(index, "price", invoiceItem.price);
+    updateItem(index, "quantity", invoiceItem.quantity);
+    updateItem(index, "qty", invoiceItem.qty);
+    updateItem(index, "total", invoiceItem.total);
+  };
 
   return (
     <div className="space-y-4">
@@ -83,7 +138,7 @@ export default function InvoiceItems({
                               className="w-full flex justify-between items-center px-4 py-2.5 hover:bg-neon-blue/10 
                                          text-left border-b border-subtle/10 last:border-none transition-colors group/item"
                               onClick={() => {
-                                selectFromInventory(index, product);
+                                handleProductSelect(index, product.id);
                                 setActiveDropdown(null);
                               }}
                             >
@@ -97,7 +152,7 @@ export default function InvoiceItems({
                                 </span>
                               </div>
                               <span className="text-[10px] font-mono text-muted">
-                                ₾{product.price.toFixed(2)}
+                                ₾{parseNumber(product.salePrice ?? product.sale_price ?? product.price, 0).toFixed(2)}
                               </span>
                             </button>
                           ))}
@@ -190,11 +245,11 @@ export default function InvoiceItems({
                         key={product.id}
                         className="w-full px-4 py-3 border-b border-subtle last:border-none text-left text-xs"
                         onClick={() => {
-                          selectFromInventory(index, product);
+                          handleProductSelect(index, product.id);
                           setActiveDropdown(null);
                         }}
                       >
-                        {product.name} - ₾{product.price}
+                        {product.name} - ₾{parseNumber(product.salePrice ?? product.sale_price ?? product.price, 0)}
                       </button>
                     ))}
                 </div>
