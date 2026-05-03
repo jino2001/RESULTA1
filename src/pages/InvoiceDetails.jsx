@@ -23,6 +23,7 @@ import {
 import { useInvoices } from "../context/InvoicesContext";
 import { useSettings } from "../context/SettingsContext";
 import { useDocumentTemplates } from "../context/DocumentTemplatesContext";
+import { useFinancial } from "../context/FinancialContext";
 import Button from "../components/Button";
 import { generateInvoicePDF } from "../pdf/invoicePdf";
 import { generateAcceptanceActPDF } from "../pdf/acceptanceActPdf";
@@ -37,15 +38,21 @@ const formatCurrency = (v = 0) =>
 
 const formatDate = (d) => {
   if (!d) return "—";
-  try {
-    return new Date(d).toLocaleDateString("ka-GE", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    return String(d);
-  }
+  const normalized = String(d).slice(0, 10);
+  const [year, month, day] = normalized.split("-");
+  if (!year || !month || !day) return String(d);
+  return `${day}/${month}/${year}`;
+};
+
+const getLocalDateString = () => {
+  const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+};
+
+const toLocalDate = (value) => {
+  const [year, month, day] = String(value || "").split("-").map(Number);
+  if (!year || !month || !day) return null;
+  return new Date(year, month - 1, day);
 };
 
 const AVATAR_COLORS = [
@@ -67,8 +74,11 @@ const moneyValue = (value) =>
     maximumFractionDigits: 2,
   })} ₾`;
 
-const invoiceNumber = (id) => {
-  const raw = String(id || "0001");
+const invoiceNumber = (invoiceOrId) => {
+  const raw =
+    typeof invoiceOrId === "object"
+      ? String(invoiceOrId?.invoiceNumber || invoiceOrId?.invoice_number || invoiceOrId?.id || "0001")
+      : String(invoiceOrId || "0001");
   return raw.startsWith("INV-") ? raw : `INV-${raw}`;
 };
 
@@ -89,15 +99,15 @@ const buildInvoiceTemplateData = ({ invoice, settings, total }) => ({
     phone: invoice?.client?.phone || "",
   },
   document: {
-    number: invoiceNumber(invoice?.id),
-    date: formatDate(invoice?.createdAt || invoice?.date || new Date()),
+    number: invoiceNumber(invoice),
+    date: formatDate(invoice?.issueDate || invoice?.issue_date || invoice?.date || invoice?.createdAt),
     dueDate: formatDate(invoice?.dueDate),
     total: moneyValue(total),
     notes: invoice?.notes || "",
   },
   invoice: {
-    number: invoiceNumber(invoice?.id),
-    date: formatDate(invoice?.createdAt || invoice?.date || new Date()),
+    number: invoiceNumber(invoice),
+    date: formatDate(invoice?.issueDate || invoice?.issue_date || invoice?.date || invoice?.createdAt),
     total: moneyValue(total),
   },
   items: (invoice?.items || []).map((item) => ({
@@ -111,7 +121,7 @@ const buildInvoiceTemplateData = ({ invoice, settings, total }) => ({
 
 const buildActTemplateData = ({ invoice, settings, total }) => {
   const base = buildInvoiceTemplateData({ invoice, settings, total });
-  const invoiceId = String(invoice?.id || "draft");
+  const invoiceId = String(invoice?.invoiceNumber || invoice?.invoice_number || invoice?.id || "draft");
   const actNo = invoiceId.split("-").pop();
 
   return {
@@ -128,7 +138,7 @@ const buildActTemplateData = ({ invoice, settings, total }) => {
     },
     invoice: {
       ...base.invoice,
-      number: invoiceNumber(invoice?.id),
+      number: invoiceNumber(invoice),
     },
   };
 };
@@ -261,7 +271,7 @@ function StatusPill({ status, isOverdue, large }) {
   const base = large ? "px-4 py-1.5 text-xs" : "px-3 py-1 text-[10px]";
   if (isOverdue) {
     return (
-      <span className={`inline-block ${base} rounded-full font-bold border border-orange-500/30 bg-orange-500/10 text-orange-400`}>
+      <span className={`inline-block ${base} rounded-full font-bold border border-red-500/30 bg-red-500/10 text-red-400`}>
         გადაცილებული
       </span>
     );
@@ -332,15 +342,36 @@ function PartyCard({ title, icon: Icon, color, data, avatarName }) {
 export default function InvoiceDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { invoices, updateInvoice } = useInvoices();
+  const { invoices, updateInvoice, getInvoiceById, loading, error } = useInvoices();
+  const { sales, updateSale } = useFinancial();
   const { settings } = useSettings();
   const { templates } = useDocumentTemplates();
   const [variant, setVariant] = useState("modern");
+  const [detailLoading, setDetailLoading] = useState(false);
 
   const invoice = useMemo(
     () => invoices.find((i) => String(i.id) === String(id)),
     [invoices, id],
   );
+
+  useEffect(() => {
+    if (invoice || !id) return;
+
+    let cancelled = false;
+    setDetailLoading(true);
+
+    getInvoiceById(id)
+      .catch((err) => {
+        if (!cancelled) console.error("Failed to load invoice details:", err);
+      })
+      .finally(() => {
+        if (!cancelled) setDetailLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [getInvoiceById, id, invoice]);
 
   const invoiceTemplates = useMemo(
     () =>
@@ -382,11 +413,20 @@ export default function InvoiceDetails() {
     if (exists) setVariant(`template:invoice:${invoice.documentTemplateId}`);
   }, [invoice?.documentTemplateId, invoiceTemplates, variant]);
 
+  if (loading || detailLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] text-foreground">
+        <Clock size={42} className="text-primary/50 mb-4 animate-spin" />
+        <p className="text-sm text-muted-foreground">ინვოისი იტვირთება...</p>
+      </div>
+    );
+  }
+
   if (!invoice) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-foreground">
         <XCircle size={48} className="text-red-500/30 mb-4" />
-        <p className="text-xl font-bold text-muted-foreground">ინვოისი ვერ მოიძებნა</p>
+        <p className="text-xl font-bold text-muted-foreground">{error || "ინვოისი ვერ მოიძებნა"}</p>
         <Button
           onClick={() => navigate("/invoices")}
           className="mt-4 bg-primary hover:bg-primary-hover"
@@ -409,19 +449,36 @@ export default function InvoiceDetails() {
     notes,
   } = invoice;
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = getLocalDateString();
   const isOverdue = status !== "paid" && dueDate && dueDate < today;
   const computedSubtotal = subtotal || items.reduce((s, i) => s + (Number(i.qty || 0) * Number(i.price || 0)), 0);
   const computedTotal = computedSubtotal;
   const displayUnitPrice = (price) => Number(price || 0);
   const operationDate = date || createdAt;
-  const daysUntilDue = dueDate
-    ? Math.ceil((new Date(dueDate) - new Date()) / (1000 * 60 * 60 * 24))
-    : null;
+  const dueDateObject = toLocalDate(dueDate);
+  const todayObject = toLocalDate(today);
+  const daysUntilDue =
+    dueDateObject && todayObject
+      ? Math.ceil((dueDateObject - todayObject) / (1000 * 60 * 60 * 24))
+      : null;
 
-  const handleStatusToggle = () => {
+  const handleStatusToggle = async () => {
     const newStatus = status === "paid" ? "unpaid" : "paid";
-    updateInvoice(invoice.id, { ...invoice, status: newStatus });
+    await updateInvoice(invoice.id, { ...invoice, status: newStatus });
+
+    const linkedSale = sales.find(
+      (sale) =>
+        sale.source === "invoice" &&
+        (String(sale.invoiceId || "") === String(invoice.id) ||
+          String(sale.invoiceNumber || "") === String(invoice.invoiceNumber || invoice.invoice_number || ""))
+    );
+
+    if (linkedSale) {
+      await updateSale(linkedSale.id, {
+        ...linkedSale,
+        paymentStatus: newStatus === "paid" ? "paid" : "payable",
+      });
+    }
   };
 
   const variants = PDF_DESIGNS;
@@ -455,7 +512,7 @@ export default function InvoiceDetails() {
         return;
       }
 
-      await exportHtmlAsPdf(result.fullHtml, `${invoiceNumber(invoice?.id)}.pdf`);
+      await exportHtmlAsPdf(result.fullHtml, `${invoiceNumber(invoice)}.pdf`);
     } catch (error) {
       console.error("Custom invoice template export failed:", error);
       generateInvoicePDF(invoice, settings, builtInVariant);
@@ -490,7 +547,7 @@ export default function InvoiceDetails() {
         return;
       }
 
-      await exportHtmlAsPdf(result.fullHtml, `Act_${invoiceNumber(invoice?.id)}.pdf`);
+      await exportHtmlAsPdf(result.fullHtml, `Act_${invoiceNumber(invoice)}.pdf`);
     } catch (error) {
       console.error("Custom act template export failed:", error);
       generateAcceptanceActPDF(invoice, settings, builtInVariant);
@@ -532,7 +589,7 @@ export default function InvoiceDetails() {
               <h1 className="text-2xl font-bold tracking-tight">
                 ინვოისი{" "}
                 <span className="text-primary font-mono">
-                  #{String(id).startsWith("INV") ? id : `INV-${id}`}
+                  #{invoiceNumber(invoice)}
                 </span>
               </h1>
               <StatusPill status={status} isOverdue={isOverdue} large />
@@ -601,7 +658,7 @@ export default function InvoiceDetails() {
         {/* Total */}
         <div className={`rounded-2xl p-5 border ${
           isOverdue
-            ? "bg-orange-500/5 border-orange-500/20"
+            ? "bg-red-500/5 border-red-500/20"
             : status === "paid"
             ? "bg-green-500/5 border-green-500/20"
             : "bg-card border-border"
@@ -611,7 +668,7 @@ export default function InvoiceDetails() {
               status === "paid"
                 ? "bg-green-500/10 text-green-400"
                 : isOverdue
-                ? "bg-orange-500/10 text-orange-400"
+                ? "bg-red-500/10 text-red-400"
                 : "bg-primary/10 text-primary"
             }`}>
               <Banknote size={16} />
@@ -624,7 +681,7 @@ export default function InvoiceDetails() {
             status === "paid"
               ? "text-green-400"
               : isOverdue
-              ? "text-orange-400"
+              ? "text-red-400"
               : "text-foreground"
           }`}>
             {formatCurrency(computedTotal)}
@@ -638,7 +695,7 @@ export default function InvoiceDetails() {
         <div className="bg-card border border-border rounded-2xl p-5">
           <div className="flex items-start justify-between mb-3">
             <div className={`p-2 rounded-xl ${
-              isOverdue ? "bg-orange-500/10 text-orange-400" : "bg-surface text-foreground"
+              isOverdue ? "bg-red-500/10 text-red-400" : "bg-surface text-foreground"
             }`}>
               <Calendar size={16} />
             </div>
@@ -647,14 +704,14 @@ export default function InvoiceDetails() {
             გადახდის ვადა
           </p>
           <h3 className={`text-lg font-bold ${
-            isOverdue ? "text-orange-400" : "text-foreground"
+            isOverdue ? "text-red-400" : "text-foreground"
           }`}>
             {formatDate(dueDate)}
           </h3>
           {daysUntilDue !== null && status !== "paid" && (
             <p className={`text-[10px] mt-1 font-bold ${
               daysUntilDue < 0
-                ? "text-orange-400"
+                ? "text-red-400"
                 : daysUntilDue <= 7
                 ? "text-yellow-400"
                 : "text-muted-foreground"

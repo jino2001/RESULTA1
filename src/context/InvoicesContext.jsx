@@ -1,7 +1,138 @@
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "./AuthContext";
+import { supabase } from "../lib/supabaseClient";
 
 const InvoicesContext = createContext();
+
+const parseNumber = (value, fallback = 0) => {
+  const num = typeof value === "number" ? value : parseFloat(value);
+  return isNaN(num) ? fallback : num;
+};
+
+const getLocalDateString = () => {
+  const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+};
+
+const invoiceSelect =
+  "id, user_id, client_id, invoice_number, issue_date, due_date, status, subtotal, tax_amount, total_amount, notes, created_at";
+
+const itemSelect =
+  "id, invoice_id, product_id, description, quantity, unit_price, total, created_at";
+
+const toClientView = (client) => {
+  if (!client) return {};
+  const identificationNumber =
+    client.identification_number ?? client.identificationNumber ?? client.code ?? "";
+
+  return {
+    clientId: client.id || client.clientId || client.client_id || "",
+    client_id: client.id || client.clientId || client.client_id || "",
+    company: client.name || client.company || "",
+    name: client.name || client.company || "",
+    code: identificationNumber,
+    identificationNumber,
+    address: client.address || "",
+    email: client.email || "",
+    phone: client.phone || "",
+  };
+};
+
+const toInvoiceItemView = (item) => {
+  const quantity = parseNumber(item.quantity ?? item.qty, 0);
+  const unitPrice = parseNumber(item.unit_price ?? item.unitPrice ?? item.price, 0);
+
+  return {
+    id: item.id,
+    invoiceId: item.invoice_id,
+    invoice_id: item.invoice_id,
+    productId: item.product_id,
+    product_id: item.product_id,
+    description: item.description || "",
+    name: item.description || "",
+    product: item.description || "",
+    quantity,
+    qty: quantity,
+    unitPrice,
+    unit_price: unitPrice,
+    price: unitPrice,
+    total: parseNumber(item.total, quantity * unitPrice),
+    createdAt: item.created_at,
+    created_at: item.created_at,
+  };
+};
+
+const toInvoiceView = (invoice, items = [], client = null) => {
+  const mappedItems = items.map(toInvoiceItemView);
+  const subtotal = parseNumber(invoice.subtotal, 0);
+  const taxAmount = parseNumber(invoice.tax_amount, 0);
+  const totalAmount = parseNumber(invoice.total_amount, subtotal + taxAmount);
+
+  return {
+    id: invoice.id,
+    userId: invoice.user_id,
+    user_id: invoice.user_id,
+    clientId: invoice.client_id,
+    client_id: invoice.client_id,
+    invoiceNumber: invoice.invoice_number || "",
+    invoice_number: invoice.invoice_number || "",
+    issueDate: invoice.issue_date,
+    issue_date: invoice.issue_date,
+    dueDate: invoice.due_date,
+    due_date: invoice.due_date,
+    date: invoice.issue_date,
+    status: invoice.status || "unpaid",
+    subtotal,
+    taxAmount,
+    tax_amount: taxAmount,
+    totalAmount,
+    total_amount: totalAmount,
+    total: totalAmount,
+    notes: invoice.notes || "",
+    createdAt: invoice.created_at,
+    created_at: invoice.created_at,
+    client: toClientView(client),
+    items: mappedItems,
+  };
+};
+
+const toInvoiceRow = (invoice, userId) => {
+  const subtotal = parseNumber(invoice.subtotal ?? invoice.total, 0);
+  const taxAmount = parseNumber(invoice.taxAmount ?? invoice.tax_amount, 0);
+  const totalAmount = parseNumber(
+    invoice.totalAmount ?? invoice.total_amount,
+    subtotal + taxAmount,
+  );
+
+  return {
+    user_id: userId,
+    client_id: invoice.clientId || invoice.client_id || invoice.client?.clientId || invoice.client?.client_id || null,
+    invoice_number: invoice.invoiceNumber || invoice.invoice_number || String(invoice.id || ""),
+    issue_date: invoice.issueDate || invoice.issue_date || invoice.date || getLocalDateString(),
+    due_date: invoice.dueDate || invoice.due_date || null,
+    status: invoice.status || "unpaid",
+    subtotal,
+    tax_amount: taxAmount,
+    total_amount: totalAmount,
+    notes: invoice.notes || "",
+  };
+};
+
+const toInvoiceItemRow = (invoiceId, item) => {
+  const quantity = parseNumber(item.quantity ?? item.qty, 0);
+  const unitPrice = parseNumber(item.unitPrice ?? item.unit_price ?? item.price, 0);
+
+  return {
+    invoice_id: invoiceId,
+    product_id: item.productId || item.product_id || null,
+    description: item.description || item.name || item.product || "",
+    quantity,
+    unit_price: unitPrice,
+    total: parseNumber(item.total, quantity * unitPrice),
+  };
+};
+
+const getErrorMessage = (error, fallback) => error?.message || fallback;
 
 export function InvoicesProvider({ children }) {
   const { user } = useAuth();
@@ -9,101 +140,288 @@ export function InvoicesProvider({ children }) {
   const [invoices, setInvoices] = useState([]);
   const [supplier, setSupplier] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
 
-  useEffect(() => {
-    setLoading(true);
-
-    if (!user) {
+  const loadInvoices = useCallback(async () => {
+    if (!user?.id) {
       setInvoices([]);
       setSupplier(null);
+      setError(null);
       setLoading(false);
-      return;
+      return [];
     }
 
-    const allInv = JSON.parse(localStorage.getItem("allInvoices") || "{}");
-    setInvoices(allInv[user.email] || []);
+    setLoading(true);
+    setError(null);
 
-    const allSup = JSON.parse(localStorage.getItem("allSuppliers") || "{}");
+    try {
+      const { data: invoiceRows, error: invoicesError } = await supabase
+        .from("invoices")
+        .select(invoiceSelect)
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
 
-    setSupplier(
-      allSup[user.email] || {
+      if (invoicesError) throw invoicesError;
+
+      const rows = invoiceRows || [];
+      const invoiceIds = rows.map((invoice) => invoice.id);
+      const clientIds = [...new Set(rows.map((invoice) => invoice.client_id).filter(Boolean))];
+
+      const [{ data: itemRows, error: itemsError }, { data: clientRows, error: clientsError }] =
+        await Promise.all([
+          invoiceIds.length
+            ? supabase.from("invoice_items").select(itemSelect).in("invoice_id", invoiceIds)
+            : Promise.resolve({ data: [], error: null }),
+          clientIds.length
+            ? supabase
+                .from("clients")
+                .select("id, name, identification_number, email, phone, address")
+                .in("id", clientIds)
+                .eq("user_id", user.id)
+            : Promise.resolve({ data: [], error: null }),
+        ]);
+
+      if (itemsError) throw itemsError;
+      if (clientsError) throw clientsError;
+
+      const itemsByInvoice = (itemRows || []).reduce((acc, item) => {
+        acc[item.invoice_id] = [...(acc[item.invoice_id] || []), item];
+        return acc;
+      }, {});
+      const clientsById = (clientRows || []).reduce((acc, client) => {
+        acc[client.id] = client;
+        return acc;
+      }, {});
+
+      const mapped = rows.map((invoice) =>
+        toInvoiceView(invoice, itemsByInvoice[invoice.id] || [], clientsById[invoice.client_id]),
+      );
+
+      setInvoices(mapped);
+      setSupplier({
         company: "",
         address: "",
-        email: user.email,
+        email: user.email || "",
         phone: "",
         code: "",
         logo: "",
-      },
-    );
+      });
+      return mapped;
+    } catch (err) {
+      console.error("Error loading invoices from Supabase:", err);
+      setError(getErrorMessage(err, "ინვოისების ჩატვირთვა ვერ მოხერხდა"));
+      setInvoices([]);
+      return [];
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.email, user?.id]);
 
-    setLoading(false);
-  }, [user]);
+  useEffect(() => {
+    loadInvoices();
+  }, [loadInvoices]);
 
-  const addInvoice = (invoice) => {
-    if (!user) return null;
+  const addInvoice = useCallback(
+    async (invoice) => {
+      if (!user?.id) {
+        const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+        setError(authError.message);
+        throw authError;
+      }
 
-    // ჯამის გამოთვლა პროდუქტის მიხედვით
-    const total = (invoice.items || []).reduce(
-      (sum, item) => sum + (item.price * item.qty || 0),
-      0,
-    );
+      const validItems = (invoice.items || []).filter(
+        (item) =>
+          (item.description || item.name || item.product)?.trim?.() &&
+          (item.productId || item.product_id),
+      );
+      const subtotal = validItems.reduce(
+        (sum, item) =>
+          sum +
+          parseNumber(item.quantity ?? item.qty, 0) *
+            parseNumber(item.unitPrice ?? item.unit_price ?? item.price, 0),
+        0,
+      );
+      const invoiceData = {
+        ...invoice,
+        subtotal,
+        taxAmount: parseNumber(invoice.taxAmount ?? invoice.tax_amount, 0),
+        totalAmount: parseNumber(invoice.totalAmount ?? invoice.total_amount, subtotal),
+      };
 
-    const newInvoice = {
-      ...invoice,
-      id: Date.now(),
-      createdAt: new Date().toISOString().slice(0, 10),
-      status: invoice.status || "unpaid",
-      includeVat: false,
-      total, // ჯამი ავტომატურად
-    };
+      setError(null);
 
-    const all = JSON.parse(localStorage.getItem("allInvoices") || "{}");
-    const updated = [...invoices, newInvoice];
+      const { data: insertedInvoice, error: insertError } = await supabase
+        .from("invoices")
+        .insert(toInvoiceRow(invoiceData, user.id))
+        .select(invoiceSelect)
+        .single();
 
-    all[user.email] = updated;
+      if (insertError) {
+        console.error("Failed to create invoice in Supabase:", insertError);
+        setError(getErrorMessage(insertError, "ინვოისის შექმნა ვერ მოხერხდა"));
+        throw insertError;
+      }
 
-    localStorage.setItem("allInvoices", JSON.stringify(all));
-    setInvoices(updated);
+      const itemRows = validItems.map((item) => toInvoiceItemRow(insertedInvoice.id, item));
+      let insertedItems = [];
 
-    return newInvoice;
-  };
+      if (itemRows.length > 0) {
+        const { data, error: itemsError } = await supabase
+          .from("invoice_items")
+          .insert(itemRows)
+          .select(itemSelect);
 
-  const updateInvoice = (id, changes) => {
-    const updated = invoices.map((inv) =>
-      inv.id === id ? { ...inv, ...changes } : inv,
-    );
+        if (itemsError) {
+          console.error("Failed to create invoice items in Supabase:", itemsError);
+          await supabase
+            .from("invoices")
+            .delete()
+            .eq("id", insertedInvoice.id)
+            .eq("user_id", user.id);
+          setError(getErrorMessage(itemsError, "ინვოისის პოზიციების შენახვა ვერ მოხერხდა"));
+          throw itemsError;
+        }
 
-    const all = JSON.parse(localStorage.getItem("allInvoices") || "{}");
-    all[user.email] = updated;
+        insertedItems = data || [];
+      }
 
-    localStorage.setItem("allInvoices", JSON.stringify(all));
-    setInvoices(updated);
-  };
-
-  const deleteInvoice = (id) => {
-    const updated = invoices.filter((inv) => inv.id !== id);
-
-    const all = JSON.parse(localStorage.getItem("allInvoices") || "{}");
-    all[user.email] = updated;
-
-    localStorage.setItem("allInvoices", JSON.stringify(all));
-    setInvoices(updated);
-  };
-
-  return (
-    <InvoicesContext.Provider
-      value={{
-        invoices,
-        supplier,
-        loading,
-        addInvoice,
-        updateInvoice,
-        deleteInvoice,
-      }}
-    >
-      {children}
-    </InvoicesContext.Provider>
+      const newInvoice = toInvoiceView(insertedInvoice, insertedItems, invoice.client);
+      setInvoices((current) => [newInvoice, ...current]);
+      return newInvoice;
+    },
+    [user?.id],
   );
+
+  const updateInvoice = useCallback(
+    async (id, changes) => {
+      if (!user?.id) return false;
+
+      setError(null);
+      const { data, error: updateError } = await supabase
+        .from("invoices")
+        .update(toInvoiceRow(changes, user.id))
+        .eq("id", id)
+        .eq("user_id", user.id)
+        .select(invoiceSelect)
+        .maybeSingle();
+
+      if (updateError) {
+        console.error("Failed to update invoice in Supabase:", updateError);
+        setError(getErrorMessage(updateError, "ინვოისის განახლება ვერ მოხერხდა"));
+        throw updateError;
+      }
+
+      if (!data) return false;
+
+      setInvoices((current) =>
+        current.map((invoice) =>
+          String(invoice.id) === String(id)
+            ? toInvoiceView(data, invoice.items || [], invoice.client)
+            : invoice,
+        ),
+      );
+      return true;
+    },
+    [user?.id],
+  );
+
+  const deleteInvoice = useCallback(
+    async (id) => {
+      if (!user?.id) return false;
+
+      setError(null);
+      const { error: deleteError } = await supabase
+        .from("invoices")
+        .delete()
+        .eq("id", id)
+        .eq("user_id", user.id);
+
+      if (deleteError) {
+        console.error("Failed to delete invoice from Supabase:", deleteError);
+        setError(getErrorMessage(deleteError, "ინვოისის წაშლა ვერ მოხერხდა"));
+        throw deleteError;
+      }
+
+      setInvoices((current) => current.filter((invoice) => String(invoice.id) !== String(id)));
+      return true;
+    },
+    [user?.id],
+  );
+
+  const getInvoiceById = useCallback(
+    async (id) => {
+      if (!user?.id || !id) return null;
+
+      setError(null);
+      const { data: invoiceRow, error: invoiceError } = await supabase
+        .from("invoices")
+        .select(invoiceSelect)
+        .eq("id", id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (invoiceError) {
+        console.error("Failed to fetch invoice from Supabase:", invoiceError);
+        setError(getErrorMessage(invoiceError, "ინვოისის ჩატვირთვა ვერ მოხერხდა"));
+        throw invoiceError;
+      }
+
+      if (!invoiceRow) return null;
+
+      const [{ data: itemRows, error: itemsError }, { data: clientRow, error: clientError }] =
+        await Promise.all([
+          supabase.from("invoice_items").select(itemSelect).eq("invoice_id", invoiceRow.id),
+          invoiceRow.client_id
+            ? supabase
+                .from("clients")
+                .select("id, name, identification_number, email, phone, address")
+                .eq("id", invoiceRow.client_id)
+                .eq("user_id", user.id)
+                .maybeSingle()
+            : Promise.resolve({ data: null, error: null }),
+        ]);
+
+      if (itemsError) throw itemsError;
+      if (clientError) throw clientError;
+
+      const mapped = toInvoiceView(invoiceRow, itemRows || [], clientRow);
+      setInvoices((current) => {
+        const exists = current.some((invoice) => String(invoice.id) === String(mapped.id));
+        return exists
+          ? current.map((invoice) => (String(invoice.id) === String(mapped.id) ? mapped : invoice))
+          : [mapped, ...current];
+      });
+      return mapped;
+    },
+    [user?.id],
+  );
+
+  const value = useMemo(
+    () => ({
+      invoices,
+      supplier,
+      loading,
+      error,
+      addInvoice,
+      updateInvoice,
+      deleteInvoice,
+      getInvoiceById,
+      refresh: loadInvoices,
+    }),
+    [
+      invoices,
+      supplier,
+      loading,
+      error,
+      addInvoice,
+      updateInvoice,
+      deleteInvoice,
+      getInvoiceById,
+      loadInvoices,
+    ],
+  );
+
+  return <InvoicesContext.Provider value={value}>{children}</InvoicesContext.Provider>;
 }
 
 export function useInvoices() {

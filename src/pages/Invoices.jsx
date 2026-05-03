@@ -40,15 +40,21 @@ const invoiceTotal = (invoice = {}) => {
 
 const formatDate = (d) => {
   if (!d) return "—";
-  try {
-    return new Date(d).toLocaleDateString("ka-GE", {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    });
-  } catch {
-    return String(d);
-  }
+  const normalized = String(d).slice(0, 10);
+  const [year, month, day] = normalized.split("-");
+  if (!year || !month || !day) return String(d);
+  return `${day}/${month}/${year}`;
+};
+
+const getLocalDateString = () => {
+  const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+};
+
+const toLocalDate = (value) => {
+  const [year, month, day] = String(value || "").split("-").map(Number);
+  if (!year || !month || !day) return null;
+  return new Date(year, month - 1, day);
 };
 
 // ფერების ცოდნა avatar-ებისთვის
@@ -98,8 +104,8 @@ function KpiCard({ title, value, icon: Icon, color = "green", subtitle }) {
 function StatusPill({ status, isOverdue }) {
   if (isOverdue) {
     return (
-      <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold border border-orange-500/30 bg-orange-500/5 text-orange-400">
-        გადაუხდელი
+      <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold border border-red-500/30 bg-red-500/10 text-red-400">
+        გადაცილებული
       </span>
     );
   }
@@ -119,14 +125,14 @@ function StatusPill({ status, isOverdue }) {
 
 /* ───── MAIN ────────────────────────────────────────────── */
 export default function Invoices() {
-  const { invoices, deleteInvoice } = useInvoices();
+  const { invoices, deleteInvoice, loading, error } = useInvoices();
 
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all"); // all | paid | unpaid | overdue
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 10;
 
-  const today = new Date().toISOString().split("T")[0];
+  const today = getLocalDateString();
 
   const isOverdue = (inv) => {
     if (inv.status === "paid") return false;
@@ -197,9 +203,13 @@ export default function Invoices() {
     setCurrentPage(1);
   }, [statusFilter, query]);
 
-  const handleDelete = (id) => {
+  const handleDelete = async (id) => {
     if (window.confirm("ნამდვილად გსურთ ამ ინვოისის წაშლა?")) {
-      deleteInvoice(id);
+      try {
+        await deleteInvoice(id);
+      } catch (err) {
+        console.error("Failed to delete invoice:", err);
+      }
     }
   };
 
@@ -309,6 +319,12 @@ export default function Invoices() {
         )}
       </div>
 
+      {error && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300 flex items-center gap-2">
+          <AlertCircle size={16} /> {error}
+        </div>
+      )}
+
       {/* ───── TABLE ──────────────────────────────────────── */}
       <div className="bg-card border border-border rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
@@ -339,7 +355,13 @@ export default function Invoices() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {paginatedItems.length === 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan="7" className="px-6 py-16 text-center text-muted-foreground text-sm">
+                    იტვირთება...
+                  </td>
+                </tr>
+              ) : paginatedItems.length === 0 ? (
                 <tr>
                   <td colSpan="7" className="px-6 py-16 text-center">
                     <div className="flex flex-col items-center gap-3 text-muted-foreground">
@@ -366,21 +388,28 @@ export default function Invoices() {
                   const initial = (clientName?.[0] || "?").toUpperCase();
                   const avatar = getAvatarColor(clientName);
                   const overdue = isOverdue(inv);
-                  const createdDate = inv.createdAt || inv.date;
-                  const daysUntilDue = inv.dueDate
-                    ? Math.ceil((new Date(inv.dueDate) - new Date()) / (1000 * 60 * 60 * 24))
-                    : null;
+                  const createdDate = inv.issueDate || inv.date || inv.createdAt;
+                  const dueDateObject = toLocalDate(inv.dueDate);
+                  const todayObject = toLocalDate(today);
+                  const daysUntilDue =
+                    dueDateObject && todayObject
+                      ? Math.ceil((dueDateObject - todayObject) / (1000 * 60 * 60 * 24))
+                      : null;
 
                   return (
                     <tr
                       key={inv.id}
-                      className="group hover:bg-surface transition"
+                      className={`group transition ${
+                        overdue ? "bg-red-500/5 hover:bg-red-500/10" : "hover:bg-surface"
+                      }`}
                     >
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-2">
                           <FileText size={14} className="text-muted-foreground shrink-0" />
                           <span className="font-mono text-xs text-foreground font-medium">
-                            {String(inv.id).startsWith("INV")
+                            {inv.invoiceNumber
+                              ? `INV-${inv.invoiceNumber}`
+                              : String(inv.id).startsWith("INV")
                               ? inv.id
                               : `INV-${inv.id}`}
                           </span>
@@ -411,13 +440,13 @@ export default function Invoices() {
 
                       <td className="px-6 py-4 text-sm whitespace-nowrap">
                         <div className="flex flex-col">
-                          <span className={`font-mono ${overdue ? "text-orange-400" : "text-muted-foreground"}`}>
+                          <span className={`font-mono ${overdue ? "text-red-400" : "text-muted-foreground"}`}>
                             {formatDate(inv.dueDate)}
                           </span>
                           {daysUntilDue !== null && inv.status !== "paid" && (
                             <span className={`text-[10px] ${
                               daysUntilDue < 0
-                                ? "text-orange-400 font-bold"
+                                ? "text-red-400 font-bold"
                                 : daysUntilDue <= 7
                                 ? "text-yellow-400"
                                 : "text-muted-foreground"
@@ -438,7 +467,7 @@ export default function Invoices() {
 
                       <td className="px-6 py-4 text-right">
                         <span className={`font-mono font-bold ${
-                          inv.status === "paid" ? "text-green-400" : overdue ? "text-orange-400" : "text-foreground"
+                          inv.status === "paid" ? "text-green-400" : overdue ? "text-red-400" : "text-foreground"
                         }`}>
                           {formatCurrency(invoiceTotal(inv))}
                         </span>

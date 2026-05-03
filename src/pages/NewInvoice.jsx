@@ -32,13 +32,15 @@ const parseNumber = (value, fallback = 0) => {
 
 const formatDateReadable = (dateStr) => {
   if (!dateStr) return "—";
-  try {
-    return new Date(dateStr).toLocaleDateString("ka-GE", {
-      year: "numeric", month: "short", day: "numeric",
-    });
-  } catch {
-    return dateStr;
-  }
+  const normalized = String(dateStr).slice(0, 10);
+  const [year, month, day] = normalized.split("-");
+  if (!year || !month || !day) return String(dateStr);
+  return `${day}/${month}/${year}`;
+};
+
+const getLocalDateString = () => {
+  const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 };
 
 export default function NewInvoice() {
@@ -53,12 +55,14 @@ export default function NewInvoice() {
   const [step, setStep] = useState(1);
   const [isSaving, setIsSaving] = useState(false);
   const [errors, setErrors] = useState({});
+  const [saveError, setSaveError] = useState("");
   const [selectedTemplateId, setSelectedTemplateId] = useState("");
   const [selectedClientId, setSelectedClientId] = useState("");
 
   const [operationDate, setOperationDate] = useState(
-    new Date().toISOString().split("T")[0]
+    getLocalDateString()
   );
+  const [dueDate, setDueDate] = useState("");
 
   const [items, setItems] = useState([
     { id: crypto.randomUUID?.() || Date.now(), name: "", qty: 1, price: 0, unit: "" },
@@ -249,12 +253,19 @@ export default function NewInvoice() {
     if (stepNum >= 1) {
       if (!supplier.company?.trim()) errs.supplier = "მიმწოდებლის სახელი აუცილებელია";
       if (!client.company?.trim()) errs.client = "კლიენტის სახელი აუცილებელია";
+      if (client.company?.trim() && !(client.clientId || client.client_id)) {
+        errs.client = "აირჩიეთ კლიენტი სიიდან";
+      }
     }
     if (stepNum >= 2) {
       const valid = items.filter(
-        (i) => i.name?.trim() && parseNumber(i.qty) > 0 && parseNumber(i.price) >= 0
+        (i) =>
+          i.name?.trim() &&
+          (i.productId || i.product_id) &&
+          parseNumber(i.qty) > 0 &&
+          parseNumber(i.price) >= 0
       );
-      if (valid.length === 0) errs.items = "მინიმუმ ერთი ვალიდური პროდუქტი";
+      if (valid.length === 0) errs.items = "აირჩიეთ მინიმუმ ერთი პროდუქტი სიიდან";
     }
     return errs;
   };
@@ -284,38 +295,63 @@ export default function NewInvoice() {
     }
 
     setIsSaving(true);
+    setSaveError("");
 
     const invoiceId = Math.floor(100000 + Math.random() * 900000).toString();
     const now = new Date().toISOString();
 
-    addInvoice({
-      id: invoiceId,
-      supplier,
-      client,
-      items,
-      date: operationDate,
-      createdAt: now,
-      documentTemplateId: selectedTemplate?.id || null,
-      documentTemplateName: selectedTemplate?.name || "",
-    });
+    try {
+      const savedInvoice = await addInvoice({
+        id: invoiceId,
+        invoiceNumber: invoiceId,
+        supplier,
+        client,
+        clientId: client.clientId || client.client_id,
+        client_id: client.client_id || client.clientId,
+        items,
+        issueDate: operationDate,
+        issue_date: operationDate,
+        dueDate: dueDate || null,
+        due_date: dueDate || null,
+        date: operationDate,
+        createdAt: now,
+        status: "unpaid",
+        subtotal,
+        taxAmount: 0,
+        tax_amount: 0,
+        totalAmount: subtotal,
+        total_amount: subtotal,
+        notes: "",
+        documentTemplateId: selectedTemplate?.id || null,
+        documentTemplateName: selectedTemplate?.name || "",
+      });
 
-    addSale({
-      client: client.company || `ინვოისი #${invoiceId}`,
-      date: operationDate,
-      items: items
-        .filter((i) => i.name?.trim())
-        .map((i) => ({
-          product: i.name,
-          qty: parseNumber(i.qty),
-          price: parseNumber(i.price),
-        })),
-      amount: subtotal,
-      comment: `გენერირებულია ინვოისიდან #${invoiceId}`,
-    });
+      addSale({
+        client: client.company || `ინვოისი #${invoiceId}`,
+        date: operationDate,
+        invoiceId: savedInvoice?.id || null,
+        invoiceNumber: savedInvoice?.invoiceNumber || invoiceId,
+        source: "invoice",
+        paymentStatus: "payable",
+        items: items
+          .filter((i) => i.name?.trim())
+          .map((i) => ({
+            product: i.name,
+            qty: parseNumber(i.qty),
+            price: parseNumber(i.price),
+          })),
+        amount: subtotal,
+        comment: `გენერირებულია ინვოისიდან #${invoiceId}`,
+      });
 
-    setTimeout(() => {
-      navigate("/invoices");
-    }, 1400);
+      setTimeout(() => {
+        navigate(savedInvoice?.id ? `/invoices/${savedInvoice.id}` : "/invoices");
+      }, 900);
+    } catch (err) {
+      console.error("Failed to save invoice:", err);
+      setSaveError(err?.message || "ინვოისის შენახვა ვერ მოხერხდა");
+      setIsSaving(false);
+    }
   };
 
   const steps = [
@@ -361,6 +397,12 @@ export default function NewInvoice() {
         </p>
       </div>
 
+      {saveError && (
+        <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-300 flex items-center gap-2">
+          <AlertCircle size={16} /> {saveError}
+        </div>
+      )}
+
       {/* STEPPER */}
       <div className="flex items-center justify-center gap-4 mb-10 flex-wrap">
         {steps.map((s) => (
@@ -403,6 +445,18 @@ export default function NewInvoice() {
               />
               <p className="text-[11px] text-muted-foreground mt-2">
                 თვითღირებულება დაითვლება ამ თარიღის მიხედვით (WAC ქრონოლოგიურად)
+              </p>
+            </Card>
+
+            <Card title="გადახდის ვადა" icon={<Calendar size={18} />}>
+              <input
+                type="date"
+                value={dueDate}
+                onChange={(e) => setDueDate(e.target.value)}
+                className={inputClass}
+              />
+              <p className="text-[11px] text-muted-foreground mt-2">
+                სურვილისამებრ. ცარიელი ვადა არ მოინიშნება გადაცილებულად.
               </p>
             </Card>
 
@@ -582,6 +636,10 @@ export default function NewInvoice() {
 
             <Card title="ოპერაციის თარიღი" icon={<Calendar size={18} />}>
               <div className="text-lg font-mono text-foreground">{formatDateReadable(operationDate)}</div>
+            </Card>
+
+            <Card title="გადახდის ვადა" icon={<Calendar size={18} />}>
+              <div className="text-lg font-mono text-foreground">{formatDateReadable(dueDate)}</div>
             </Card>
 
             <Card title="ინვოისის შაბლონი" icon={<FileText size={18} />}>

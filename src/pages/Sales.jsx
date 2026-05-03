@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useFinancial } from "../context/FinancialContext";
 import { useClients } from "../context/ClientsContext";
+import { useInvoices } from "../context/InvoicesContext";
 import Button from "../components/Button";
 import {
   getPaymentStatusClassName,
@@ -135,6 +136,7 @@ export default function Sales() {
     loading: financialLoading,
     error: financialError,
   } = useFinancial();
+  const { invoices, updateInvoice } = useInvoices();
 
   const { clients, loading: clientsLoading } = useClients();
 
@@ -351,6 +353,22 @@ export default function Sales() {
 
       if (editingId) {
         await updateSale(editingId, saleData);
+        const currentSale = sales.find((sale) => String(sale.id) === String(editingId));
+        if (currentSale?.source === "invoice") {
+          const linkedInvoice = invoices.find(
+            (invoice) =>
+              String(invoice.id) === String(currentSale.invoiceId || "") ||
+              String(invoice.invoiceNumber || invoice.invoice_number || "") ===
+                String(currentSale.invoiceNumber || "")
+          );
+
+          if (linkedInvoice) {
+            await updateInvoice(linkedInvoice.id, {
+              ...linkedInvoice,
+              status: normalizePaymentStatus(saleData.paymentStatus) === "paid" ? "paid" : "unpaid",
+            });
+          }
+        }
       } else {
         await addSale({ ...saleData, createdAt: new Date().toISOString() });
       }
@@ -361,7 +379,7 @@ export default function Sales() {
     } finally {
       setSubmitting(false);
     }
-  }, [formData, editingId, calculateTotal, addSale, updateSale, closeModal]);
+  }, [formData, editingId, calculateTotal, addSale, updateSale, closeModal, invoices, sales, updateInvoice]);
 
   const handleModalKeyDown = useCallback((e) => {
     if (e.key === "Escape" && !isViewMode) {

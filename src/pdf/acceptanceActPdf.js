@@ -10,12 +10,16 @@ const safe = (value, fallback = "-") =>
 const money = (value) => Number(value || 0).toFixed(2);
 
 const formatDate = (value) => {
-  if (!value) return new Date().toLocaleDateString("ka-GE");
-  try {
-    return new Date(value).toLocaleDateString("ka-GE");
-  } catch {
-    return String(value);
-  }
+  if (!value) return "";
+  const normalized = String(value).slice(0, 10);
+  const [year, month, day] = normalized.split("-");
+  if (!year || !month || !day) return String(value);
+  return `${day}/${month}/${year}`;
+};
+
+const getLocalDateString = () => {
+  const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 };
 
 export async function generateAcceptanceActPDF(invoice, settings, variant = "modern") {
@@ -29,9 +33,9 @@ export async function generateAcceptanceActPDF(invoice, settings, variant = "mod
   const contentWidth = pageWidth - margin * 2;
   const bottom = 24;
 
-  const invoiceId = safe(invoice?.id, "draft");
+  const invoiceId = safe(invoice?.invoiceNumber || invoice?.invoice_number || invoice?.id, "draft");
   const actNo = String(invoiceId).split("-").pop();
-  const actDate = formatDate(invoice?.createdAt);
+  const actDate = formatDate(invoice?.issueDate || invoice?.issue_date || invoice?.date || invoice?.createdAt);
   const items = invoice?.items || [];
   const subtotal = items.reduce(
     (sum, item) => sum + Number(item.qty || 0) * Number(item.price || 0),
@@ -310,5 +314,5 @@ export async function generateAcceptanceActPDF(invoice, settings, variant = "mod
   drawSignature(margin, supplier);
   drawSignature(margin + signatureWidth + 12, client);
 
-  doc.save(`აქტი_${actNo}_${new Date().toISOString().split("T")[0]}.pdf`);
+  doc.save(`აქტი_${actNo}_${getLocalDateString()}.pdf`);
 }

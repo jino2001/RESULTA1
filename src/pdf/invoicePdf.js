@@ -11,11 +11,10 @@ const money = (value) => `${Number(value || 0).toFixed(2)} ₾`;
 
 const formatDate = (value) => {
   if (!value) return "-";
-  try {
-    return new Date(value).toLocaleDateString("ka-GE");
-  } catch {
-    return String(value);
-  }
+  const normalized = String(value).slice(0, 10);
+  const [year, month, day] = normalized.split("-");
+  if (!year || !month || !day) return String(value);
+  return `${day}/${month}/${year}`;
 };
 
 const invoiceNumber = (id) => {
@@ -39,8 +38,8 @@ export async function generateInvoicePDF(invoice, settings, variant = "modern") 
   const logo = settings?.logo ? { data: settings.logo, type: logoType(settings.logo) } : null;
 
   const items = invoice?.items || [];
-  const invNo = invoiceNumber(invoice?.id);
-  const issueDate = formatDate(invoice?.createdAt || invoice?.date || new Date());
+  const invNo = invoiceNumber(invoice?.invoiceNumber || invoice?.invoice_number || invoice?.id);
+  const issueDate = formatDate(invoice?.issueDate || invoice?.issue_date || invoice?.date || invoice?.createdAt);
   const seller = {
     role: "გამყიდველი / მომსახურების გამწევი",
     name: safe(settings?.companyName),
