@@ -1,0 +1,15 @@
+export const profileSubscriptionSelect =
+  "id, role, subscription_status, subscription_plan, subscription_expires_at";
+
+export const hasProfileAccess = (profile) => {
+  if (!profile) return false;
+
+  if (profile.role === "admin") return true;
+
+  if (profile.subscription_status !== "active") return false;
+
+  if (!profile.subscription_expires_at) return true;
+
+  const expiresAt = new Date(profile.subscription_expires_at).getTime();
+  return Number.isFinite(expiresAt) && expiresAt > Date.now();
+};

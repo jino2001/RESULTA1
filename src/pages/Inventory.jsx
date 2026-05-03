@@ -1,0 +1,1161 @@
+import { useState, useCallback, useMemo, useEffect } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import {
+  Plus, Trash2, Search, ChevronDown, ExternalLink, Info,
+  CheckCircle2, AlertCircle, Edit2, X, Loader2,
+  ArrowUpCircle, ArrowDownCircle, History, TrendingUp, PlusCircle,
+  Package, FilterX, Download, ArrowUpRight, Boxes, DollarSign, Layers,
+} from "lucide-react";
+import { useFinancial } from "../context/FinancialContext";
+import Button from "../components/Button";
+
+/* ───── UTILS ───────────────────────────────────────────── */
+const parseNumber = (value, fallback = 0) => {
+  const num = parseFloat(value);
+  return isNaN(num) ? fallback : num;
+};
+
+const formatCurrency = (v = 0) =>
+  `₾ ${Number(v || 0).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+const validateProduct = (data) => {
+  const errors = {};
+  if (!data.name?.trim()) errors.name = "დასახელება აუცილებელია";
+  if (!data.price || parseNumber(data.price) <= 0) errors.price = "ფასი უნდა იყოს > 0";
+  return errors;
+};
+
+/* ───── KPI CARD ────────────────────────────────────────── */
+function KpiCard({ title, value, subtitle, icon: Icon, color = "purple" }) {
+  const colorMap = {
+    green:  { bg: "bg-green-500/10",  text: "text-green-400" },
+    red:    { bg: "bg-red-500/10",    text: "text-red-400" },
+    white:  { bg: "bg-surface",       text: "text-foreground" },
+    purple: { bg: "bg-primary/10", text: "text-primary" },
+    orange: { bg: "bg-orange-500/10", text: "text-orange-400" },
+    blue:   { bg: "bg-blue-500/10",   text: "text-blue-400" },
+  };
+  const c = colorMap[color];
+
+  return (
+    <div className="bg-card border border-border rounded-2xl p-5 hover:border-border transition-all">
+      <div className="flex items-start justify-between mb-3">
+        <div className={`p-2 rounded-xl ${c.bg}`}>
+          <Icon className={c.text} size={16} />
+        </div>
+      </div>
+      <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">{title}</p>
+      <h3 className={`text-2xl font-black ${c.text} font-mono`}>{value}</h3>
+      {subtitle && <p className="text-[10px] text-muted-foreground mt-1">{subtitle}</p>}
+    </div>
+  );
+}
+
+/* ───── STOCK BADGE ─────────────────────────────────────── */
+function StockBadge({ product }) {
+  if (product.unit === "მომსახურება") {
+    return (
+      <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20">
+        მომსახურება
+      </span>
+    );
+  }
+  if (product.qty == null) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-surface text-muted-foreground border border-border">
+        <CheckCircle2 size={10} /> ულიმიტო
+      </span>
+    );
+  }
+  if (product.qty === 0) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-red-500/10 text-red-400 border border-red-500/20">
+        <AlertCircle size={10} /> ამოიწურა
+      </span>
+    );
+  }
+  if (product.qty < (product.lowStockThreshold || 5)) {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-orange-500/10 text-orange-400 border border-orange-500/20">
+        <AlertCircle size={10} /> მცირე: {product.qty} {product.unit}
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-green-500/10 text-green-400 border border-green-500/20">
+      <CheckCircle2 size={10} /> {product.qty} {product.unit}
+    </span>
+  );
+}
+
+/* ───── STOCK ADJUST MODAL ──────────────────────────────── */
+function StockAdjustModal({ product, onClose, onSubmit }) {
+  const [mode, setMode] = useState("add");
+  const [qty, setQty] = useState("");
+  const [unitCost, setUnitCost] = useState(product?.costPrice?.toFixed(2) || "");
+  const [extras, setExtras] = useState("");
+  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [note, setNote] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+
+    if (mode !== "correction" && (!qty || parseNumber(qty) <= 0)) {
+      setError("რაოდენობა უნდა იყოს > 0");
+      return;
+    }
+    if (!unitCost || parseNumber(unitCost) < 0) {
+      setError("ფასი არასწორია");
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const qtyValue = mode === "remove"
+        ? -Math.abs(parseNumber(qty))
+        : parseNumber(qty);
+
+      const baseUnitCost = parseNumber(unitCost);
+      const extrasTotal = mode === "add" ? parseNumber(extras, 0) : 0;
+      const finalUnitCost = (mode === "add" && extrasTotal > 0 && parseNumber(qty) > 0)
+        ? baseUnitCost + (extrasTotal / parseNumber(qty))
+        : baseUnitCost;
+
+      onSubmit({
+        type: mode === "correction" ? "correction" : "adjustment",
+        qty: mode === "correction" ? 0 : qtyValue,
+        unitCost: finalUnitCost,
+        date,
+        note: note.trim() || (mode === "add" ? "ხელით დამატება" : mode === "remove" ? "ხელით ჩამოწერა" : "ფასის კორექცია"),
+      });
+      onClose();
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const modeConfig = {
+    add:        { label: "შემოსვლა",       icon: ArrowUpCircle,   color: "text-green-400",  bg: "bg-green-500/10",  border: "border-green-500/30" },
+    remove:     { label: "ჩამოწერა",       icon: ArrowDownCircle, color: "text-red-400",    bg: "bg-red-500/10",    border: "border-red-500/30" },
+    correction: { label: "ფასის კორექცია", icon: TrendingUp,      color: "text-blue-400",   bg: "bg-blue-500/10",   border: "border-blue-500/30" },
+  };
+  const cfg = modeConfig[mode];
+  const ModeIcon = cfg.icon;
+
+  return (
+    <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+      <div className="bg-surface border border-border rounded-3xl w-full max-w-md max-h-[90vh] overflow-y-auto shadow-2xl">
+        <div className="flex items-center justify-between p-6 border-b border-border sticky top-0 bg-surface z-10">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-xl bg-primary/10 text-primary">
+              <Layers size={18} />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-foreground">მარაგის კორექცია</h3>
+              <p className="text-xs text-muted-foreground">{product.name}</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-2 hover:bg-surface rounded-lg transition">
+            <X size={18} className="text-muted-foreground" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="bg-surface rounded-xl p-3">
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">მიმდ. მარაგი</p>
+              <p className="text-lg font-mono font-bold text-foreground">
+                {product.qty ?? "∞"}{" "}
+                <span className="text-xs text-muted-foreground">{product.unit}</span>
+              </p>
+            </div>
+            <div className="bg-surface rounded-xl p-3">
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">WAC</p>
+              <p className="text-lg font-mono font-bold text-green-400">
+                {formatCurrency(product.costPrice)}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
+            {Object.entries(modeConfig).map(([key, c]) => {
+              const Icon = c.icon;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setMode(key)}
+                  className={`flex flex-col items-center gap-1.5 p-3 rounded-xl text-[11px] font-medium transition ${
+                    mode === key
+                      ? `${c.bg} ${c.color} border ${c.border}`
+                      : "bg-surface text-muted-foreground border border-border hover:text-foreground"
+                  }`}
+                >
+                  <Icon size={16} />
+                  <span>{c.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div>
+            <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+              ოპერაციის თარიღი
+            </label>
+            <input
+              type="date"
+              className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm font-mono text-foreground transition"
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+              disabled={submitting}
+            />
+          </div>
+
+          {mode !== "correction" && (
+            <div>
+              <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+                რაოდენობა ({product.unit})
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                autoFocus
+                className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm font-mono text-foreground transition"
+                placeholder="0"
+                value={qty}
+                onChange={(e) => setQty(e.target.value)}
+                disabled={submitting}
+              />
+            </div>
+          )}
+
+          <div>
+            <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+              {mode === "correction" ? "ახალი WAC ფასი" : "ერთ. ფასი"} (GEL)
+            </label>
+            <input
+              type="number"
+              step="0.01"
+              min="0"
+              className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm font-mono text-foreground transition"
+              placeholder="0.00"
+              value={unitCost}
+              onChange={(e) => setUnitCost(e.target.value)}
+              disabled={submitting}
+            />
+          </div>
+
+          {mode === "add" && (
+            <div>
+              <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1">
+                <PlusCircle size={11} /> დამატებითი ხარჯი (GEL)
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                className="w-full bg-input border border-blue-500/20 rounded-xl px-4 py-3 outline-none focus:border-blue-500/40 text-sm font-mono text-foreground transition"
+                placeholder="0.00"
+                value={extras}
+                onChange={(e) => setExtras(e.target.value)}
+                disabled={submitting}
+              />
+              <p className="text-[10px] text-muted-foreground mt-1">ტრანსპორტი, საბაჟო და ა.შ.</p>
+            </div>
+          )}
+
+          {mode === "add" && qty && unitCost && (
+            <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 space-y-1.5">
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">
+                ახალი WAC გამოთვლა
+              </p>
+              <div className="flex justify-between text-xs font-mono">
+                <span className="text-muted-foreground">საბაზისო:</span>
+                <span className="text-foreground">
+                  {formatCurrency(parseNumber(qty) * parseNumber(unitCost))}
+                </span>
+              </div>
+              {parseNumber(extras, 0) > 0 && (
+                <div className="flex justify-between text-xs font-mono text-blue-400">
+                  <span>+ დამატებითი:</span>
+                  <span>{formatCurrency(extras)}</span>
+                </div>
+              )}
+              <div className="flex justify-between text-sm font-mono pt-1.5 border-t border-border">
+                <span className="text-primary font-bold">→ ახალი WAC:</span>
+                <span className="text-primary font-bold">
+                  ₾ {(
+                    ((parseNumber(product.qty) * parseNumber(product.costPrice)) +
+                     (parseNumber(qty) * parseNumber(unitCost)) +
+                     parseNumber(extras, 0)) /
+                    (parseNumber(product.qty) + parseNumber(qty))
+                  ).toFixed(4)}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div>
+            <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+              კომენტარი
+            </label>
+            <input
+              type="text"
+              className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground transition"
+              placeholder="მიზეზი..."
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              disabled={submitting}
+            />
+          </div>
+
+          {error && (
+            <p className="text-sm text-red-400 flex items-center gap-2">
+              <AlertCircle size={14} /> {error}
+            </p>
+          )}
+
+          <div className="flex gap-3 pt-4 border-t border-border">
+            <Button
+              type="button"
+              onClick={onClose}
+              disabled={submitting}
+              className="flex-1 bg-surface border border-border hover:bg-border text-muted-foreground"
+            >
+              გაუქმება
+            </Button>
+            <Button
+              type="submit"
+              disabled={submitting}
+              className="flex-1 bg-primary hover:bg-primary-hover text-foreground flex items-center justify-center gap-2"
+            >
+              {submitting ? (
+                <Loader2 size={14} className="animate-spin" />
+              ) : (
+                <ModeIcon size={14} />
+              )}
+              {cfg.label}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+/* ───── MOVEMENT HISTORY MODAL ──────────────────────────── */
+function MovementHistoryModal({ product, movements, onClose }) {
+  const typeConfig = {
+    purchase:   { label: "შესყიდვა",       color: "text-green-400",  bg: "bg-green-500/10",  border: "border-green-500/20",  sign: "+" },
+    sale:       { label: "გაყიდვა",        color: "text-red-400",    bg: "bg-red-500/10",    border: "border-red-500/20",    sign: "−" },
+    adjustment: { label: "კორექცია",       color: "text-orange-400", bg: "bg-orange-500/10", border: "border-orange-500/20", sign: "±" },
+    correction: { label: "ფასის კორექცია", color: "text-blue-400",   bg: "bg-blue-500/10",   border: "border-blue-500/20",   sign: "✱" },
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+      <div className="bg-surface border border-border rounded-3xl w-full max-w-lg max-h-[85vh] flex flex-col shadow-2xl">
+        <div className="flex items-center justify-between p-6 border-b border-border flex-shrink-0">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-xl bg-primary/10 text-primary">
+              <History size={18} />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold text-foreground">მოძრაობის ისტორია</h3>
+              <p className="text-xs text-muted-foreground">{product.name} • {movements.length} ჩანაწერი</p>
+            </div>
+          </div>
+          <button onClick={onClose} className="p-2 hover:bg-surface rounded-lg transition">
+            <X size={18} className="text-muted-foreground" />
+          </button>
+        </div>
+
+        <div className="overflow-y-auto flex-1 p-6 space-y-2">
+          {movements.length === 0 ? (
+            <div className="text-center py-12">
+              <History className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
+              <p className="text-sm text-muted-foreground">ჩანაწერები არ არის</p>
+            </div>
+          ) : (
+            movements.map((m) => {
+              const cfg = typeConfig[m.type] || typeConfig.adjustment;
+              const absQty = Math.abs(m.qty);
+              return (
+                <div
+                  key={m.id}
+                  className="flex items-center gap-3 p-3 rounded-xl bg-surface hover:bg-card transition border border-border"
+                >
+                  <span className={`text-sm font-bold w-6 text-center ${cfg.color}`}>
+                    {cfg.sign}
+                  </span>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${cfg.bg} ${cfg.color} border ${cfg.border}`}>
+                        {cfg.label}
+                      </span>
+                      {m.note && (
+                        <span className="text-[11px] text-muted-foreground truncate">
+                          {m.note}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[10px] text-muted-foreground/60 mt-0.5 font-mono">
+                      {new Date(m.createdAt).toLocaleString("ka-GE")}
+                    </p>
+                  </div>
+                  <div className="text-right flex-shrink-0">
+                    {m.type !== "correction" && (
+                      <p className={`text-sm font-mono font-bold ${m.qty >= 0 ? "text-green-400" : "text-red-400"}`}>
+                        {m.qty >= 0 ? "+" : "−"}{absQty}
+                      </p>
+                    )}
+                    <p className="text-[10px] text-muted-foreground font-mono">
+                      {formatCurrency(m.unitCost)}
+                    </p>
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="flex-shrink-0 p-6 border-t border-border bg-surface">
+          <Button
+            onClick={onClose}
+            className="w-full bg-surface border border-border hover:bg-border text-muted-foreground"
+          >
+            დახურვა
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ───── MAIN ────────────────────────────────────────────── */
+export default function Inventory() {
+  const {
+    inventory,
+    setFullInventory,
+    addInventoryProduct,
+    addStockMovement,
+    getMovementsForProduct,
+    recalculateAllInventory,
+    loading,
+    error: contextError,
+    refresh,
+  } = useFinancial();
+
+  const navigate = useNavigate();
+
+  const [searchTerm, setSearchTerm] = useState("");
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [formErrors, setFormErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState(null);
+  const [adjustProduct, setAdjustProduct] = useState(null);
+  const [historyProduct, setHistoryProduct] = useState(null);
+  const [isRecalculating, setIsRecalculating] = useState(false);
+  const [recalcMessage, setRecalcMessage] = useState("");
+
+  const [currentPage, setCurrentPage] = useState(1);
+  const ITEMS_PER_PAGE = 10;
+
+  const [newProd, setNewProd] = useState({
+    name: "", price: "", unit: "ცალი",
+    lowStockThreshold: 5, category: "", description: "",
+  });
+
+  const units = useMemo(() => [
+    "ცალი", "კგ", "ტონა", "მომსახურება", "მ³", "მ²", "ლიტრი", "მლ", "გრ",
+  ], []);
+
+  /* ───── FILTERED + SORTED ─────────────────────────────── */
+  const filteredProducts = useMemo(() => {
+    const term = searchTerm.toLowerCase().trim();
+    let filtered = term
+      ? inventory.filter((p) =>
+          p.name?.toLowerCase().includes(term) ||
+          p.category?.toLowerCase().includes(term) ||
+          p.description?.toLowerCase().includes(term)
+        )
+      : inventory;
+
+    return [...filtered].sort((a, b) => {
+      const aLow = (a.qty || 0) < (a.lowStockThreshold || 5);
+      const bLow = (b.qty || 0) < (b.lowStockThreshold || 5);
+      if (aLow && !bLow) return -1;
+      if (!aLow && bLow) return 1;
+      return (a.name || "").localeCompare(b.name || "");
+    });
+  }, [inventory, searchTerm]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / ITEMS_PER_PAGE));
+  const paginatedProducts = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredProducts.slice(start, start + ITEMS_PER_PAGE);
+  }, [filteredProducts, currentPage]);
+
+  useEffect(() => { setCurrentPage(1); }, [searchTerm]);
+
+  /* ───── STATS ─────────────────────────────────────────── */
+  const stats = useMemo(() => {
+    const totalValue = inventory.reduce((sum, p) => {
+      const cost = parseNumber(p.costPrice ?? p.basePrice ?? p.price, 0);
+      return p.qty != null ? sum + p.qty * cost : sum;
+    }, 0);
+    const lowStock = inventory.filter(
+      (p) => p.unit !== "მომსახურება" && (p.qty || 0) < (p.lowStockThreshold || 5)
+    );
+    const outOfStock = inventory.filter(
+      (p) => p.unit !== "მომსახურება" && (p.qty || 0) === 0
+    );
+    return {
+      totalValue,
+      lowStockCount: lowStock.length,
+      outOfStockCount: outOfStock.length,
+      totalProducts: inventory.length,
+    };
+  }, [inventory]);
+
+  /* ───── HANDLERS ──────────────────────────────────────── */
+  const handleAddProduct = useCallback(async (e) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setFormErrors({});
+
+    const errors = validateProduct(newProd);
+    if (Object.keys(errors).length > 0) {
+      setFormErrors(errors);
+      setSubmitting(false);
+      return;
+    }
+
+    try {
+      const result = addInventoryProduct({
+        name: newProd.name.trim(),
+        price: parseNumber(newProd.price),
+        unit: newProd.unit,
+        category: newProd.category?.trim() || "ზოგადი",
+        lowStockThreshold: newProd.unit === "მომსახურება" ? null : parseNumber(newProd.lowStockThreshold, 5),
+        description: newProd.description?.trim(),
+      });
+
+      if (!result) throw new Error("პროდუქტის შენახვა ვერ მოხერხდა");
+
+      setNewProd({ name: "", price: "", unit: "ცალი", lowStockThreshold: 5, category: "", description: "" });
+      setIsFormOpen(false);
+    } catch (err) {
+      console.error("Failed to add product:", err);
+      setFormErrors({ submit: "შეცდომა დამატებისას. სცადეთ ხელახლა." });
+    } finally {
+      setSubmitting(false);
+    }
+  }, [newProd, addInventoryProduct]);
+
+  const handleStockAdjust = useCallback(({ type, qty, unitCost, note, date }) => {
+    if (!adjustProduct) return;
+    addStockMovement({
+      type,
+      productId: adjustProduct.id,
+      productName: adjustProduct.name,
+      qty,
+      unitCost,
+      date,
+      note,
+    });
+  }, [adjustProduct, addStockMovement]);
+
+  const confirmDelete = useCallback(() => {
+    if (!deleteConfirm) return;
+    setFullInventory(inventory.filter((p) => p.id !== deleteConfirm.id));
+    setDeleteConfirm(null);
+  }, [deleteConfirm, inventory, setFullInventory]);
+
+  const handleRecalculate = useCallback(async () => {
+    setIsRecalculating(true);
+    setRecalcMessage("");
+    try {
+      const ok = recalculateAllInventory?.();
+      if (ok) {
+        setRecalcMessage("✓ გადათვლილია");
+      } else {
+        setRecalcMessage("⚠ ვერ გადაითვალა");
+      }
+      setTimeout(() => setRecalcMessage(""), 3000);
+    } finally {
+      setIsRecalculating(false);
+    }
+  }, [recalculateAllInventory]);
+
+  useEffect(() => {
+    if (!inventory.length && !loading) refresh?.();
+  }, [inventory.length, loading, refresh]);
+
+  /* ───── LOADING / ERROR ───────────────────────────────── */
+  if (loading && !inventory.length) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (contextError) {
+    return (
+      <div className="p-6">
+        <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-6 text-center">
+          <AlertCircle className="w-8 h-8 text-red-400 mx-auto mb-3" />
+          <p className="text-red-400">{contextError}</p>
+          <Button onClick={refresh} className="mt-3 bg-primary hover:bg-primary-hover text-foreground">
+            განახლება
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 pb-10 text-foreground">
+
+      {/* HEADER */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">მარაგი</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            პროდუქტების და საწყობის მდგომარეობის მართვა
+          </p>
+        </div>
+        <div className="flex gap-2 flex-wrap items-center">
+          {recalcMessage && (
+            <span className="text-xs text-green-400">{recalcMessage}</span>
+          )}
+          <button
+            onClick={handleRecalculate}
+            disabled={isRecalculating}
+            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-card border border-border hover:bg-border text-sm font-medium text-foreground transition disabled:opacity-50"
+            title="WAC-ის ხელახლა გამოთვლა"
+          >
+            {isRecalculating ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <TrendingUp size={14} />
+            )}
+            გადათვლა
+          </button>
+          <Button className="bg-card border border-border hover:bg-border text-foreground flex items-center gap-2">
+            <Download size={16} /> ექსპორტი
+          </Button>
+          <Button
+            onClick={() => setIsFormOpen(!isFormOpen)}
+            className="bg-primary hover:bg-primary-hover text-foreground flex items-center gap-2"
+          >
+            <Plus size={16} /> ახალი პროდუქტი
+          </Button>
+        </div>
+      </div>
+
+      {/* KPI CARDS */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title="საერთო ღირებულება"
+          value={formatCurrency(stats.totalValue)}
+          icon={DollarSign}
+          color="purple"
+          subtitle="WAC მეთოდით"
+        />
+        <KpiCard
+          title="სულ პროდუქტი"
+          value={stats.totalProducts}
+          icon={Boxes}
+          color="blue"
+          subtitle="კატალოგში"
+        />
+        <KpiCard
+          title="დაბალი მარაგი"
+          value={stats.lowStockCount}
+          icon={AlertCircle}
+          color="orange"
+          subtitle="მინ. ზღვრის ქვემოთ"
+        />
+        <KpiCard
+          title="ამოწურული"
+          value={stats.outOfStockCount}
+          icon={Package}
+          color="red"
+          subtitle="qty = 0"
+        />
+      </div>
+
+      {/* ADD PRODUCT FORM */}
+      {isFormOpen && (
+        <div className="bg-card border border-primary/20 rounded-2xl p-6">
+          <div className="flex items-center justify-between mb-5 pb-4 border-b border-border">
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-xl bg-primary/10 text-primary">
+                <Plus size={18} />
+              </div>
+              <h3 className="text-lg font-bold">ახალი პროდუქტი</h3>
+            </div>
+            <button
+              onClick={() => setIsFormOpen(false)}
+              className="p-2 hover:bg-surface rounded-lg transition"
+            >
+              <X size={18} className="text-muted-foreground" />
+            </button>
+          </div>
+
+          <form onSubmit={handleAddProduct} className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="lg:col-span-2">
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+                  დასახელება <span className="text-red-400">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  className={`w-full bg-input border rounded-xl px-4 py-3 outline-none transition text-sm text-foreground ${
+                    formErrors.name ? "border-red-500" : "border-border focus:border-primary/40"
+                  }`}
+                  placeholder="მაგ: კოკა-კოლა 0.5ლ"
+                  value={newProd.name}
+                  onChange={(e) => {
+                    setNewProd({ ...newProd, name: e.target.value });
+                    if (formErrors.name) setFormErrors({ ...formErrors, name: null });
+                  }}
+                  disabled={submitting}
+                />
+                {formErrors.name && (
+                  <p className="text-[10px] text-red-400 mt-1">{formErrors.name}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+                  კატეგორია
+                </label>
+                <input
+                  type="text"
+                  list="categories"
+                  className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground transition"
+                  placeholder="მაგ: სასმელები"
+                  value={newProd.category}
+                  onChange={(e) => setNewProd({ ...newProd, category: e.target.value })}
+                  disabled={submitting}
+                />
+                <datalist id="categories">
+                  <option value="სასმელები" />
+                  <option value="საკვები" />
+                  <option value="საოფისე" />
+                  <option value="სხვა" />
+                </datalist>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+                  ერთეული
+                </label>
+                <div className="relative">
+                  <select
+                    className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground appearance-none cursor-pointer transition"
+                    value={newProd.unit}
+                    onChange={(e) => setNewProd({ ...newProd, unit: e.target.value })}
+                    disabled={submitting}
+                  >
+                    {units.map((u) => (
+                      <option key={u} value={u} className="bg-surface">{u}</option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={14}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+                  საბაზო ფასი (GEL) <span className="text-red-400">*</span>
+                </label>
+                <input
+                  type="number"
+                  required
+                  step="0.01"
+                  min="0.01"
+                  className={`w-full bg-input border rounded-xl px-4 py-3 outline-none transition text-sm font-mono text-foreground ${
+                    formErrors.price ? "border-red-500" : "border-border focus:border-primary/40"
+                  }`}
+                  placeholder="0.00"
+                  value={newProd.price}
+                  onChange={(e) => {
+                    setNewProd({ ...newProd, price: e.target.value });
+                    if (formErrors.price) setFormErrors({ ...formErrors, price: null });
+                  }}
+                  disabled={submitting}
+                />
+                {formErrors.price && (
+                  <p className="text-[10px] text-red-400 mt-1">{formErrors.price}</p>
+                )}
+              </div>
+
+              {newProd.unit !== "მომსახურება" && (
+                <div>
+                  <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+                    მინ. მარაგი
+                  </label>
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm font-mono text-foreground transition"
+                    placeholder="5"
+                    value={newProd.lowStockThreshold}
+                    onChange={(e) => setNewProd({ ...newProd, lowStockThreshold: e.target.value })}
+                    disabled={submitting}
+                  />
+                </div>
+              )}
+
+              <div className="lg:col-span-2">
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+                  აღწერა
+                </label>
+                <textarea
+                  rows={2}
+                  className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground resize-none transition"
+                  placeholder="მოკლე აღწერა..."
+                  value={newProd.description}
+                  onChange={(e) => setNewProd({ ...newProd, description: e.target.value })}
+                  disabled={submitting}
+                />
+              </div>
+            </div>
+
+            <p className="text-[11px] text-muted-foreground/70 flex items-center gap-1.5">
+              <Info size={12} />
+              პროდუქტი დაემატება qty=0-ით. მარაგის შესავსებად გამოიყენე "შემოსვლა" ღილაკი.
+            </p>
+
+            {formErrors.submit && (
+              <p className="text-sm text-red-400 flex items-center gap-2">
+                <AlertCircle size={14} /> {formErrors.submit}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-3 pt-4 border-t border-border">
+              <Button
+                type="button"
+                onClick={() => setIsFormOpen(false)}
+                disabled={submitting}
+                className="bg-surface border border-border hover:bg-border text-muted-foreground"
+              >
+                გაუქმება
+              </Button>
+              <Button
+                type="submit"
+                disabled={submitting}
+                className="bg-primary hover:bg-primary-hover text-foreground flex items-center gap-2 min-w-[140px] justify-center"
+              >
+                {submitting ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Plus size={14} />
+                )}
+                {submitting ? "მატება..." : "დამატება"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* SEARCH */}
+      <div className="flex flex-col md:flex-row gap-3">
+        <div className="relative flex-1">
+          <Search
+            size={16}
+            className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground"
+          />
+          <input
+            type="text"
+            placeholder="ძებნა სახელით, კატეგორიით..."
+            className="w-full bg-card border border-border rounded-xl py-2.5 pl-11 pr-4 outline-none focus:border-primary/40 text-sm text-foreground"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+        </div>
+        {searchTerm && (
+          <Button
+            onClick={() => setSearchTerm("")}
+            className="bg-card border border-border hover:bg-border text-muted-foreground flex items-center gap-2"
+          >
+            <FilterX size={14} /> გასუფთავება
+          </Button>
+        )}
+      </div>
+
+      {/* TABLE */}
+      <div className="bg-card border border-border rounded-2xl overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1100px]">
+            <thead className="bg-surface border-b border-border">
+              <tr>
+                <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">#</th>
+                <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">პროდუქტი</th>
+                <th className="px-6 py-4 text-center text-[11px] uppercase font-bold text-muted-foreground tracking-widest">ერთეული</th>
+                <th className="px-6 py-4 text-center text-[11px] uppercase font-bold text-muted-foreground tracking-widest">მარაგი</th>
+                <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">WAC ფასი</th>
+                <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">ჯამური ღირ.</th>
+                <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">მოქმედება</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {paginatedProducts.length > 0 ? (
+                paginatedProducts.map((product, index) => {
+                  const costPrice = parseNumber(product.costPrice ?? product.basePrice ?? product.price, 0);
+                  const totalVal = product.qty != null ? product.qty * costPrice : null;
+                  const rowNum = (currentPage - 1) * ITEMS_PER_PAGE + index + 1;
+
+                  return (
+                    <tr key={product.id} className="group hover:bg-surface transition">
+                      <td className="px-6 py-4 font-mono text-xs text-muted-foreground">
+                        {rowNum}
+                      </td>
+                      <td className="px-6 py-4">
+                        <Link
+                          to={`/inventory/${product.id}`}
+                          className="inline-flex items-center gap-2 font-medium text-foreground hover:text-primary transition group/link"
+                        >
+                          <span className="truncate">{product.name}</span>
+                          {product.category && (
+                            <span className="text-[10px] px-2 py-0.5 bg-surface rounded-full text-muted-foreground shrink-0">
+                              {product.category}
+                            </span>
+                          )}
+                          <ExternalLink
+                            size={11}
+                            className="opacity-0 group-hover/link:opacity-100 transition-opacity text-muted-foreground shrink-0"
+                          />
+                        </Link>
+                        {product.description && (
+                          <p className="text-[11px] text-muted-foreground/70 mt-0.5 line-clamp-1 max-w-xs">
+                            {product.description}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-6 py-4 text-center text-sm text-muted-foreground">
+                        {product.unit}
+                      </td>
+                      <td className="px-6 py-4 text-center">
+                        <StockBadge product={product} />
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        <div>
+                          <div className="font-mono font-bold text-green-400">
+                            {formatCurrency(costPrice)}
+                          </div>
+                          {product.hasAdditionalCosts && (
+                            <div className="text-[10px] text-blue-400 flex items-center justify-end gap-1 mt-0.5">
+                              <Info size={10} /> +ხარჯი
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 text-right">
+                        {totalVal != null ? (
+                          <span className="font-mono font-bold text-foreground">
+                            {formatCurrency(totalVal)}
+                          </span>
+                        ) : (
+                          <span className="text-muted-foreground/30">—</span>
+                        )}
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex justify-end items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+                          <button
+                            onClick={() => setHistoryProduct(product)}
+                            className="p-2 text-muted-foreground hover:text-primary hover:bg-surface rounded-lg transition"
+                            title="ისტორია"
+                          >
+                            <History size={14} />
+                          </button>
+                          <button
+                            onClick={() => setAdjustProduct(product)}
+                            className="p-2 text-muted-foreground hover:text-green-400 hover:bg-surface rounded-lg transition"
+                            title="მარაგის კორექცია"
+                          >
+                            <ArrowUpCircle size={14} />
+                          </button>
+                          <button
+                            onClick={() => navigate(`/inventory/${product.id}/edit`, { state: { product } })}
+                            className="p-2 text-muted-foreground hover:text-yellow-400 hover:bg-surface rounded-lg transition"
+                            title="რედაქტირება"
+                          >
+                            <Edit2 size={14} />
+                          </button>
+                          <button
+                            onClick={() => setDeleteConfirm(product)}
+                            className="p-2 text-muted-foreground hover:text-red-400 hover:bg-surface rounded-lg transition"
+                            title="წაშლა"
+                          >
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              ) : (
+                <tr>
+                  <td colSpan="7" className="px-6 py-16 text-center">
+                    <div className="flex flex-col items-center gap-3 text-muted-foreground">
+                      <Package size={40} className="opacity-20" />
+                      <p className="text-sm">
+                        {searchTerm
+                          ? `"${searchTerm}"-ით მონაცემები არ მოიძებნა`
+                          : "პროდუქტები არ არის დამატებული"}
+                      </p>
+                      {!searchTerm && (
+                        <Button
+                          onClick={() => setIsFormOpen(true)}
+                          className="bg-primary hover:bg-primary-hover mt-2"
+                        >
+                          <Plus size={14} className="mr-2" /> პირველი პროდუქტი
+                        </Button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+            <tfoot className="bg-surface/50 border-t border-border">
+              <tr>
+                <td colSpan="5" className="px-6 py-4 text-right text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
+                  საერთო ღირებულება ({stats.totalProducts} პროდ.):
+                </td>
+                <td className="px-6 py-4 text-right">
+                  <span className="font-mono font-black text-primary text-lg">
+                    {formatCurrency(stats.totalValue)}
+                  </span>
+                </td>
+                <td />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+
+        {filteredProducts.length > 0 && (
+          <div className="flex flex-col md:flex-row items-center justify-between gap-3 px-6 py-4 border-t border-border">
+            <span className="text-xs text-muted-foreground">
+              ნაჩვენებია {(currentPage - 1) * ITEMS_PER_PAGE + 1}-
+              {Math.min(currentPage * ITEMS_PER_PAGE, filteredProducts.length)} /{" "}
+              {filteredProducts.length}
+            </span>
+
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                disabled={currentPage === 1}
+                className="p-2 rounded-lg bg-surface hover:bg-border text-foreground disabled:opacity-30 disabled:cursor-not-allowed transition"
+              >
+                <ArrowUpRight size={14} className="rotate-[225deg]" />
+              </button>
+
+              {Array.from({ length: Math.min(totalPages, 5) }, (_, i) => {
+                let pageNum;
+                if (totalPages <= 5) pageNum = i + 1;
+                else if (currentPage <= 3) pageNum = i + 1;
+                else if (currentPage >= totalPages - 2) pageNum = totalPages - 4 + i;
+                else pageNum = currentPage - 2 + i;
+
+                return (
+                  <button
+                    key={pageNum}
+                    onClick={() => setCurrentPage(pageNum)}
+                    className={`w-8 h-8 rounded-lg text-xs font-bold transition ${
+                      currentPage === pageNum
+                        ? "bg-primary text-foreground"
+                        : "bg-surface text-muted-foreground hover:bg-border hover:text-foreground"
+                    }`}
+                  >
+                    {pageNum}
+                  </button>
+                );
+              })}
+
+              <button
+                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                disabled={currentPage === totalPages}
+                className="p-2 rounded-lg bg-surface hover:bg-border text-foreground disabled:opacity-30 disabled:cursor-not-allowed transition"
+              >
+                <ArrowUpRight size={14} className="rotate-45" />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* DELETE MODAL */}
+      {deleteConfirm && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+          role="dialog" aria-modal="true"
+        >
+          <div className="bg-surface border border-border rounded-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2 bg-red-500/20 rounded-lg">
+                <AlertCircle className="text-red-400" size={24} />
+              </div>
+              <div>
+                <h3 className="font-bold text-foreground">დაადასტურეთ წაშლა</h3>
+                <p className="text-sm text-muted-foreground mt-1">
+                  დარწმუნებული ხართ, რომ გსურთ{" "}
+                  <strong className="text-foreground">{deleteConfirm.name}</strong>-ის წაშლა?
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 pt-3 border-t border-border">
+              <Button
+                onClick={() => setDeleteConfirm(null)}
+                className="bg-surface border border-border hover:bg-border text-muted-foreground"
+              >
+                გაუქმება
+              </Button>
+              <Button
+                onClick={confirmDelete}
+                className="bg-red-500 hover:bg-red-600 text-foreground"
+              >
+                წაშლა
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* STOCK ADJUST MODAL */}
+      {adjustProduct && (
+        <StockAdjustModal
+          product={adjustProduct}
+          onClose={() => setAdjustProduct(null)}
+          onSubmit={handleStockAdjust}
+        />
+      )}
+
+      {/* MOVEMENT HISTORY MODAL */}
+      {historyProduct && (
+        <MovementHistoryModal
+          product={historyProduct}
+          movements={getMovementsForProduct(historyProduct.id)}
+          onClose={() => setHistoryProduct(null)}
+        />
+      )}
+    </div>
+  );
+}

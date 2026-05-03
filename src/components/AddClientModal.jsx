@@ -1,0 +1,114 @@
+import { X } from "lucide-react";
+import { useState } from "react";
+import { useClients } from "../context/ClientsContext";
+
+export default function AddClientModal({ open, onClose }) {
+  const { addClient } = useClients();
+
+  const [form, setForm] = useState({
+    company: "",
+    code: "",
+    address: "",
+    email: "",
+    phone: "",
+  });
+
+  if (!open) return null;
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setForm(prev => ({
+      ...prev,
+      [name]: value
+    }));
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault(); // დაუშვი გვერდის განახლება
+
+    if (!form.company || !form.code) {
+      alert("ხელსაყრელი ველები აუცილებელია");
+      return;
+    }
+
+    addClient(form);
+    onClose();
+  };
+
+  return (
+    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div className="bg-surface rounded-2xl border border-subtle p-6 w-full max-w-md relative">
+        <button
+          className="absolute right-4 top-4 text-gray-300 hover:text-white"
+          onClick={onClose}
+        >
+          <X size={20} />
+        </button>
+
+        <h2 className="text-xl font-semibold mb-4">ახალი კომპანია</h2>
+
+        <form onSubmit={handleSubmit}>
+          <div className="space-y-3">
+            <Input
+              label="კომპანიის სახელი"
+              name="company"
+              value={form.company}
+              onChange={handleChange}
+              required
+            />
+            <Input
+              label="საიდენტიფიკაციო კოდი"
+              name="code"
+              value={form.code}
+              onChange={handleChange}
+              required
+            />
+            <Input
+              label="მისამართი"
+              name="address"
+              value={form.address}
+              onChange={handleChange}
+            />
+            <Input
+              label="ელ. ფოსტა"
+              name="email"
+              value={form.email}
+              onChange={handleChange}
+              type="email"
+            />
+            <Input
+              label="ტელეფონი"
+              name="phone"
+              value={form.phone}
+              onChange={handleChange}
+              type="tel"
+            />
+
+            <button
+              type="submit"
+              className="w-full py-2 mt-2 rounded-xl bg-neon-blue text-white shadow-glow hover:bg-neon-blue/90 transition"
+            >
+              დამატება
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+function Input({ label, name, value, onChange, type = "text", required = false }) {
+  return (
+    <div className="space-y-1">
+      <label className="text-sm text-muted">{label}</label>
+      <input
+        name={name}
+        value={value ?? ""} // ✅ უზრუნველყოფს, რომ არ იყოს null/undefined
+        onChange={onChange}
+        type={type}
+        required={required}
+        className="w-full h-10 rounded-xl bg-background/60 border border-subtle px-3 text-sm focus:border-neon-blue outline-none"
+      />
+    </div>
+  );
+}

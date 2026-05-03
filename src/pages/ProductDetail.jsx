@@ -1,0 +1,924 @@
+import { useMemo, useCallback, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import {
+  ArrowLeft,
+  Package,
+  History,
+  TrendingUp,
+  AlertCircle,
+  Info,
+  Loader2,
+  Edit3,
+  Tag,
+  Barcode,
+  Ruler,
+  Building2,
+  FileText,
+  Clock,
+  Eye,
+  Sparkles,
+  Boxes,
+  Activity,
+  Percent,
+  Trash2,
+  ChevronRight,
+  ShoppingCart,
+  ShoppingBag,
+  ArrowUpRight,
+  ArrowDownLeft,
+  DollarSign,
+  PlusCircle,
+  LineChart,
+} from "lucide-react";
+import { useFinancial } from "../context/FinancialContext";
+import Button from "../components/Button";
+
+/* ───── UTILS ───────────────────────────────────────────── */
+const parseNumber = (value, fallback = 0) => {
+  const num = typeof value === "number" ? value : parseFloat(value);
+  return isNaN(num) ? fallback : num;
+};
+
+const formatCurrency = (v = 0) =>
+  `₾ ${Number(v || 0).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })}`;
+
+const formatDate = (dateString) => {
+  if (!dateString) return "—";
+  try {
+    return new Date(dateString).toLocaleDateString("ka-GE", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    });
+  } catch {
+    return String(dateString);
+  }
+};
+
+/* ───── KPI CARD ────────────────────────────────────────── */
+function KpiCard({ title, value, subtitle, icon: Icon, color = "purple", change }) {
+  const colorMap = {
+    green:  { bg: "bg-green-500/10",  text: "text-green-400" },
+    red:    { bg: "bg-red-500/10",    text: "text-red-400" },
+    white:  { bg: "bg-surface",       text: "text-foreground" },
+    purple: { bg: "bg-primary/10", text: "text-primary" },
+    orange: { bg: "bg-orange-500/10", text: "text-orange-400" },
+    blue:   { bg: "bg-blue-500/10",   text: "text-blue-400" },
+  };
+  const c = colorMap[color];
+
+  return (
+    <div className="bg-card border border-border rounded-2xl p-5 hover:border-border transition-all">
+      <div className="flex items-start justify-between mb-3">
+        <div className={`p-2 rounded-xl ${c.bg}`}>
+          <Icon className={c.text} size={16} />
+        </div>
+      </div>
+      <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">{title}</p>
+      <h3 className={`text-2xl font-black ${c.text} font-mono`}>{value}</h3>
+      {subtitle && (
+        <p className={`text-[10px] mt-1 ${
+          change !== undefined
+            ? change >= 0 ? "text-green-400" : "text-red-400"
+            : "text-muted-foreground"
+        }`}>
+          {subtitle}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ───── INFO ROW ────────────────────────────────────────── */
+function InfoRow({ label, value, icon: Icon, mono = false, children }) {
+  return (
+    <div>
+      <div className="flex items-center gap-1.5 mb-1">
+        {Icon && <Icon size={11} className="text-muted-foreground/60" />}
+        <p className="text-[10px] text-muted-foreground uppercase tracking-wider">{label}</p>
+      </div>
+      {children ? children : (
+        <p className={`text-sm text-foreground ${mono ? "font-mono" : ""}`}>
+          {value || "—"}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/* ───── MAIN ────────────────────────────────────────────── */
+export default function ProductDetail() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const {
+    inventory,
+    sales,
+    purchases,
+    stockMovements,
+    setFullInventory,
+    loading,
+    refresh,
+    getProductById,
+    getMovementsForProduct,
+  } = useFinancial();
+
+  const [deleteConfirm, setDeleteConfirm] = useState(false);
+
+  const product = useMemo(() => {
+    const productId = String(id);
+    if (getProductById) {
+      return getProductById(productId) || getProductById(Number(id)) || null;
+    }
+    return inventory.find((p) => String(p.id) === productId) || null;
+  }, [id, inventory, getProductById]);
+
+  const priceData = useMemo(() => {
+    if (!product) return null;
+    const basePrice = parseNumber(product.basePrice ?? product.price, 0);
+    const costPrice = parseNumber(product.costPrice ?? basePrice, 0);
+    const hasAdditionalCosts = !!product.hasAdditionalCosts || (costPrice > basePrice && basePrice > 0);
+    return {
+      basePrice,
+      costPrice,
+      hasAdditionalCosts,
+      costDifference: costPrice - basePrice,
+    };
+  }, [product?.basePrice, product?.price, product?.costPrice, product?.hasAdditionalCosts]);
+
+  const productTransactions = useMemo(() => {
+    if (!product?.name) return { sales: [], purchases: [] };
+
+    const productName = product.name;
+    const defaultCostPrice = priceData?.costPrice || 0;
+
+    const filteredSales = sales
+      .filter((s) => Array.isArray(s.items) && s.items.some((it) => it?.product === productName))
+      .map((s) => {
+        const foundItem = s.items?.find((it) => it?.product === productName);
+        const qty = parseNumber(foundItem?.qty, 0);
+        const price = parseNumber(foundItem?.price, 0);
+        return {
+          ...s,
+          type: "sale",
+          qty,
+          price,
+          amount: qty * price,
+          costPriceAtSale: parseNumber(foundItem?.costPriceAtSale, 0),
+          counterparty: s.client || s.customer || "უცნობი",
+        };
+      });
+
+    const filteredPurchases = purchases
+      .filter((p) => Array.isArray(p.items) && p.items.some((it) => it?.item === productName))
+      .map((p) => {
+        const foundItem = p.items?.find((it) => it?.item === productName);
+        const qty = parseNumber(foundItem?.qty, 0);
+        const price = parseNumber(foundItem?.price, 0);
+        const costPrice = parseNumber(foundItem?.costPrice ?? defaultCostPrice, 0);
+        const baseAmount = qty * price;
+
+        const savedTotal = parseNumber(foundItem?.additionalCostsTotal, 0);
+        const fromArray = (foundItem?.additionalCosts || [])
+          .reduce((s, c) => s + parseNumber(c?.amount, 0), 0);
+        const fromCostPrice = costPrice > price ? (costPrice - price) * qty : 0;
+        const additionalCostsTotal = savedTotal || fromArray || fromCostPrice;
+
+        return {
+          ...p,
+          type: "purchase",
+          qty,
+          price,
+          costPrice,
+          additionalCostsTotal,
+          baseAmount,
+          amount: qty * costPrice,
+          counterparty: p.vendor || p.supplier || "უცნობი",
+        };
+      });
+
+    return { sales: filteredSales, purchases: filteredPurchases };
+  }, [product?.name, priceData?.costPrice, sales, purchases]);
+
+  const productAdjustments = useMemo(() => {
+    if (!product?.id) return [];
+    const movements = getMovementsForProduct
+      ? getMovementsForProduct(product.id)
+      : stockMovements.filter((m) => m.productId === product.id);
+
+    return movements
+      .filter((m) => m.type === "adjustment" || m.type === "correction")
+      .map((m) => ({
+        ...m,
+        type: m.type,
+        date: m.date || m.createdAt,
+        qty: Math.abs(parseNumber(m.qty, 0)),
+        qtySigned: parseNumber(m.qty, 0),
+        costPrice: parseNumber(m.unitCost, 0),
+        price: parseNumber(m.unitCost, 0),
+        amount: Math.abs(parseNumber(m.qty, 0)) * parseNumber(m.unitCost, 0),
+        counterparty: m.note || (m.type === "correction" ? "ფასის კორექცია" : "ხელით კორექცია"),
+      }));
+  }, [product?.id, stockMovements, getMovementsForProduct]);
+
+  const combinedHistory = useMemo(() => {
+    return [
+      ...productTransactions.sales,
+      ...productTransactions.purchases,
+      ...productAdjustments,
+    ].sort(
+      (a, b) =>
+        new Date(b.date || b.createdAt || 0) - new Date(a.date || a.createdAt || 0)
+    );
+  }, [productTransactions.sales, productTransactions.purchases, productAdjustments]);
+
+  const analytics = useMemo(() => {
+    if (!product || !priceData) return null;
+
+    const { sales: txSales, purchases: txPurchases } = productTransactions;
+
+    const totalSalesQty = txSales.reduce((acc, s) => acc + (s.qty || 0), 0);
+    const totalPurchasesQty = txPurchases.reduce((acc, p) => acc + (p.qty || 0), 0);
+    const totalSalesAmount = txSales.reduce((acc, s) => acc + (s.amount || 0), 0);
+
+    const totalBasePurchaseAmount = txPurchases.reduce((acc, p) => acc + (p.baseAmount || 0), 0);
+    const totalAdditionalCosts = txPurchases.reduce((acc, p) => acc + (p.additionalCostsTotal || 0), 0);
+    const totalGrossCost = totalBasePurchaseAmount + totalAdditionalCosts;
+
+    const adjustmentsIn = productAdjustments
+      .filter((a) => a.type === "adjustment" && a.qtySigned > 0)
+      .reduce((s, a) => s + a.qty * a.costPrice, 0);
+    const adjustmentsInQty = productAdjustments
+      .filter((a) => a.type === "adjustment" && a.qtySigned > 0)
+      .reduce((s, a) => s + a.qty, 0);
+    const adjustmentsOutQty = productAdjustments
+      .filter((a) => a.type === "adjustment" && a.qtySigned < 0)
+      .reduce((s, a) => s + a.qty, 0);
+
+    const soldItemsCost = parseNumber(product.totalSoldValue, 0);
+
+    const remainingQty = parseNumber(product.qty, 0);
+    const remainingInventoryValue = remainingQty * priceData.costPrice;
+
+    const profit = totalSalesAmount - soldItemsCost;
+    const profitMargin = totalSalesAmount > 0 ? (profit / totalSalesAmount) * 100 : 0;
+    const avgSalePrice = totalSalesQty > 0 ? totalSalesAmount / totalSalesQty : 0;
+
+    const displayCostPrice = priceData.costPrice;
+    const margin = avgSalePrice > 0 ? ((avgSalePrice - displayCostPrice) / avgSalePrice) * 100 : 0;
+
+    return {
+      totalSalesQty,
+      totalPurchasesQty,
+      totalSalesAmount,
+      totalBasePurchaseAmount,
+      totalAdditionalCosts,
+      totalGrossCost,
+      soldItemsCost,
+      remainingInventoryValue,
+      profit,
+      profitMargin,
+      avgSalePrice,
+      displayCostPrice,
+      margin,
+      profitPerUnit: avgSalePrice - displayCostPrice,
+      remainingQty,
+      adjustmentsIn,
+      adjustmentsInQty,
+      adjustmentsOutQty,
+      hasAdjustments: productAdjustments.length > 0,
+    };
+  }, [
+    product?.totalSoldValue,
+    product?.qty,
+    priceData?.costPrice,
+    productTransactions.sales,
+    productTransactions.purchases,
+    productAdjustments,
+  ]);
+
+  const stockStatus = useMemo(() => {
+    if (!product) return null;
+    const qty = parseNumber(product.qty, 0);
+    const isService = product.unit === "მომსახურება";
+    const threshold = isService ? 0 : (product.lowStockThreshold || 5);
+
+    if (isService) return {
+      label: "მომსახურება",
+      pillBg: "bg-primary/10",
+      pillText: "text-primary",
+      barColor: "bg-primary",
+      percent: 100,
+    };
+    if (qty === 0) return {
+      label: "ამოწურული",
+      pillBg: "bg-red-500/10",
+      pillText: "text-red-400",
+      barColor: "bg-red-500",
+      percent: 0,
+    };
+    if (qty < threshold) return {
+      label: "მცირე მარაგი",
+      pillBg: "bg-orange-500/10",
+      pillText: "text-orange-400",
+      barColor: "bg-orange-500",
+      percent: Math.min(100, (qty / (threshold * 2)) * 100),
+    };
+    return {
+      label: "მარაგი ნორმაშია",
+      pillBg: "bg-green-500/10",
+      pillText: "text-green-400",
+      barColor: "bg-green-500",
+      percent: Math.min(100, 50 + (qty / (threshold * 4)) * 50),
+    };
+  }, [product?.qty, product?.unit, product?.lowStockThreshold]);
+
+  const handleBack = useCallback(() => navigate("/inventory"), [navigate]);
+  const handleEdit = useCallback(
+    () => navigate(`/inventory/${id}/edit`, { state: { product } }),
+    [navigate, id, product]
+  );
+
+  const confirmDelete = useCallback(() => {
+    if (!product) return;
+    setFullInventory(inventory.filter((p) => p.id !== product.id));
+    setDeleteConfirm(false);
+    navigate("/inventory");
+  }, [product, inventory, setFullInventory, navigate]);
+
+  /* ───── LOADING / ERROR ───────────────────────────────── */
+  if (loading && !inventory.length) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!product) {
+    return (
+      <div className="max-w-2xl mx-auto space-y-6 text-foreground">
+        <Button
+          onClick={handleBack}
+          className="bg-card border border-border hover:bg-border text-foreground flex items-center gap-2"
+        >
+          <ArrowLeft size={16} /> უკან
+        </Button>
+        <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-8 text-center">
+          <AlertCircle className="w-12 h-12 text-red-400 mx-auto mb-3" />
+          <h2 className="text-xl font-bold text-foreground mb-2">პროდუქტი არ მოიძებნა</h2>
+          <p className="text-muted-foreground">შესაძლოა წაიშალა ან ID არასწორია.</p>
+          <div className="flex justify-center gap-3 mt-4">
+            <Button
+              onClick={refresh}
+              className="bg-surface border border-border hover:bg-border text-muted-foreground"
+            >
+              განახლება
+            </Button>
+            <Button
+              onClick={() => navigate("/inventory")}
+              className="bg-primary hover:bg-primary-hover text-foreground"
+            >
+              მარაგზე გადასვლა
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!analytics || !priceData) {
+    return <div className="p-6 text-center text-muted-foreground">მონაცემების დამუშავება...</div>;
+  }
+
+  return (
+    <div className="space-y-6 pb-10 text-foreground">
+
+      {/* BREADCRUMB */}
+      <nav className="flex items-center gap-2 text-sm text-muted-foreground">
+        <button
+          onClick={() => navigate("/inventory")}
+          className="hover:text-foreground transition"
+        >
+          პროდუქტები
+        </button>
+        <ChevronRight size={14} className="text-muted-foreground/50" />
+        <span className="text-foreground">{product.name}</span>
+      </nav>
+
+      {/* HEADER */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">პროდუქტის დეტალები</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            პროდუქტის მარაგი, ფასები და მოძრაობები ერთ სივრცეში
+          </p>
+        </div>
+        <div className="flex gap-2 flex-wrap">
+          <Button
+            onClick={handleBack}
+            className="bg-card border border-border hover:bg-border text-foreground flex items-center gap-2"
+          >
+            <ArrowLeft size={14} /> უკან პროდუქტებზე
+          </Button>
+          <Button
+            onClick={handleEdit}
+            className="bg-card border border-border hover:bg-border text-foreground flex items-center gap-2"
+          >
+            <Edit3 size={14} /> რედაქტირება
+          </Button>
+          <Button
+            onClick={() => setDeleteConfirm(true)}
+            className="bg-red-500/10 border border-red-500/30 hover:bg-red-500/20 text-red-400 flex items-center gap-2"
+          >
+            <Trash2 size={14} /> წაშლა
+          </Button>
+        </div>
+      </div>
+
+      {/* KPI CARDS (4) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          title="მიმდინარე ნაშთი"
+          value={`${analytics.remainingQty} ${product.unit !== "მომსახურება" ? product.unit : ""}`}
+          icon={Boxes}
+          color="blue"
+          subtitle={`ღირებულება: ${formatCurrency(analytics.remainingInventoryValue)}`}
+        />
+        <KpiCard
+          title="გაყიდვის ფასი"
+          value={formatCurrency(analytics.avgSalePrice)}
+          icon={TrendingUp}
+          color="green"
+          subtitle={analytics.totalSalesQty > 0 ? `საშ. ${analytics.totalSalesQty} ერთ.` : "ჯერ არ გაყიდვილა"}
+        />
+        <KpiCard
+          title="საშუალო ღირებულება (WAC)"
+          value={formatCurrency(analytics.displayCostPrice)}
+          icon={Tag}
+          color="purple"
+          subtitle={priceData.hasAdditionalCosts ? "+ დამატებითი ხარჯები" : "ბაზისური ფასი"}
+        />
+        <KpiCard
+          title="მოგება ერთეულზე"
+          value={formatCurrency(analytics.profitPerUnit)}
+          icon={Percent}
+          color={analytics.margin >= 0 ? "green" : "red"}
+          subtitle={`${analytics.margin >= 0 ? "+" : ""}${analytics.margin.toFixed(1)}% მარჟა`}
+          change={analytics.margin}
+        />
+      </div>
+
+      {/* 3-COLUMN INFO GRID */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+
+        {/* პროდუქტის ინფორმაცია */}
+        <div className="bg-card border border-border rounded-2xl p-5">
+          <div className="flex items-center justify-between mb-5">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-blue-500/10">
+                <Info className="text-blue-400" size={14} />
+              </div>
+              <h3 className="text-sm font-bold">პროდუქტის ინფორმაცია</h3>
+            </div>
+            <Package className="text-muted-foreground/30" size={16} />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <InfoRow
+              label="პროდუქტის სახელი"
+              value={product.name}
+              icon={Package}
+            />
+            <InfoRow
+              label="კატეგორია"
+              value={product.category}
+              icon={Tag}
+            />
+            <InfoRow
+              label="SKU"
+              value={product.sku || `SKU-${String(product.id).slice(-3).padStart(3, "0")}`}
+              icon={Barcode}
+              mono
+            />
+            <InfoRow
+              label="ერთეული"
+              value={product.unit}
+              icon={Ruler}
+            />
+            <InfoRow
+              label="ბრენდი"
+              value={product.brand}
+              icon={Sparkles}
+            />
+            <InfoRow
+              label="მომწოდებელი"
+              value={product.vendor}
+              icon={Building2}
+            />
+            <InfoRow
+              label="ბარკოდი"
+              value={product.barcode}
+              icon={Barcode}
+              mono
+            />
+            <InfoRow label="სტატუსი" icon={Activity}>
+              <span className="inline-block px-2 py-1 rounded-full text-[10px] font-bold bg-green-500/10 text-green-400 border border-green-500/20">
+                აქტიური
+              </span>
+            </InfoRow>
+          </div>
+
+          {product.description && (
+            <div className="mt-4 pt-4 border-t border-border">
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">აღწერა</p>
+              <p className="text-xs text-white/80">{product.description}</p>
+            </div>
+          )}
+        </div>
+
+        {/* მარაგის სტატუსი */}
+        <div className="bg-card border border-border rounded-2xl p-5">
+          <div className="flex items-center justify-between mb-5">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-green-500/10">
+                <FileText className="text-green-400" size={14} />
+              </div>
+              <h3 className="text-sm font-bold">მარაგის სტატუსი</h3>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-4 mb-5">
+            <div>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">ხელმისაწვდომი ნაშთი</p>
+              <p className="text-2xl font-black text-foreground font-mono">
+                {analytics.remainingQty}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">მინიმალური ნაშთი</p>
+              <p className="text-2xl font-black text-muted-foreground font-mono">
+                {product.lowStockThreshold || 10}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">რეორდერის დონე</p>
+              <p className="text-lg font-black text-foreground font-mono">
+                {product.reorderPoint || Math.round((product.lowStockThreshold || 10) * 0.8)}
+              </p>
+            </div>
+            <div>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">ბოლო განახლება</p>
+              <p className="text-sm text-foreground font-mono">
+                {formatDate(product.updatedAt || product.createdAt)}
+              </p>
+            </div>
+          </div>
+
+          {/* Status bar */}
+          <div className="pt-4 border-t border-border">
+            <div className="flex justify-between items-center mb-2">
+              <span className="text-xs text-muted-foreground">მარაგის მდგომარეობა</span>
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${stockStatus.pillBg} ${stockStatus.pillText}`}>
+                {stockStatus.label}
+              </span>
+            </div>
+            <div className="h-2 bg-surface rounded-full overflow-hidden">
+              <div
+                className={`h-full ${stockStatus.barColor} rounded-full transition-all`}
+                style={{ width: `${stockStatus.percent}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* ფასები და მოგებიანობა */}
+        <div className="bg-card border border-border rounded-2xl p-5">
+          <div className="flex items-center justify-between mb-5">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-primary/10">
+                <Tag className="text-primary" size={14} />
+              </div>
+              <h3 className="text-sm font-bold">ფასები და მოგებიანობა</h3>
+            </div>
+          </div>
+
+          <div className="space-y-2.5">
+            <div className="flex justify-between items-center">
+              <span className="text-xs text-muted-foreground">შესყიდვის ფასი</span>
+              <span className="font-mono text-sm text-foreground">
+                {formatCurrency(priceData.basePrice)}
+              </span>
+            </div>
+
+            {priceData.hasAdditionalCosts && (
+              <div className="flex justify-between items-center pt-2.5 border-t border-border">
+                <span className="text-xs text-blue-400 flex items-center gap-1">
+                  <PlusCircle size={11} /> დამატებითი ხარჯი
+                </span>
+                <span className="font-mono text-sm text-blue-400">
+                  + {formatCurrency(priceData.costDifference)}
+                </span>
+              </div>
+            )}
+
+            <div className="flex justify-between items-center pt-2.5 border-t border-border">
+              <span className="text-xs text-muted-foreground">საშუალო ღირებულება (WAC)</span>
+              <span className="font-mono text-sm font-bold text-foreground">
+                {formatCurrency(priceData.costPrice)}
+              </span>
+            </div>
+
+            <div className="flex justify-between items-center pt-2.5 border-t border-border">
+              <span className="text-xs text-muted-foreground">გაყიდვის ფასი</span>
+              <span className="font-mono text-sm text-green-400">
+                {formatCurrency(analytics.avgSalePrice)}
+              </span>
+            </div>
+
+            <div className="flex justify-between items-center pt-2.5 border-t border-border">
+              <span className="text-xs text-muted-foreground">მოგება ერთეულზე</span>
+              <span className={`font-mono text-sm font-bold ${analytics.profitPerUnit >= 0 ? "text-green-400" : "text-red-400"}`}>
+                {analytics.profitPerUnit >= 0 ? "+" : ""}{formatCurrency(analytics.profitPerUnit)}
+              </span>
+            </div>
+
+            <div className="flex justify-between items-center pt-3 border-t border-border">
+              <span className="text-sm font-bold">მარჟა</span>
+              <span className={`font-mono text-lg font-black ${analytics.margin >= 0 ? "text-green-400" : "text-red-400"}`}>
+                {analytics.margin >= 0 ? "+" : ""}{analytics.margin.toFixed(1)}%
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ADJUSTMENTS INDICATOR */}
+      {analytics.hasAdjustments && (
+        <div className="bg-orange-500/5 border border-orange-500/20 rounded-2xl p-4 flex items-center gap-4 flex-wrap">
+          <div className="p-2 rounded-lg bg-orange-500/10">
+            <Edit3 className="text-orange-400" size={16} />
+          </div>
+          <div className="flex-1 min-w-[200px]">
+            <p className="text-sm font-bold text-foreground">ხელით კორექციები დაფიქსირებულია</p>
+            <p className="text-xs text-muted-foreground">ეს პროდუქტი შეიცავს ხელით შემოსვლებს ან ჩამოწერებს</p>
+          </div>
+          <div className="flex gap-4 text-sm">
+            {analytics.adjustmentsInQty > 0 && (
+              <div className="flex items-center gap-1.5">
+                <ArrowUpRight className="text-green-400" size={14} />
+                <span className="font-mono font-bold text-green-400">
+                  +{analytics.adjustmentsInQty} {product.unit}
+                </span>
+              </div>
+            )}
+            {analytics.adjustmentsOutQty > 0 && (
+              <div className="flex items-center gap-1.5">
+                <ArrowDownLeft className="text-red-400" size={14} />
+                <span className="font-mono font-bold text-red-400">
+                  −{analytics.adjustmentsOutQty} {product.unit}
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* HISTORY + SIDEBAR */}
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+
+        {/* HISTORY TABLE */}
+        <div className="lg:col-span-3 bg-card border border-border rounded-2xl overflow-hidden">
+          <div className="flex items-center justify-between px-6 py-4 border-b border-border">
+            <div className="flex items-center gap-2">
+              <div className="p-1.5 rounded-lg bg-primary/10">
+                <Clock className="text-primary" size={14} />
+              </div>
+              <h3 className="text-sm font-bold">ბოლო მოძრაობები</h3>
+              <span className="text-xs text-muted-foreground ml-1">({combinedHistory.length})</span>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px]">
+              <thead className="bg-surface border-b border-border">
+                <tr>
+                  <th className="px-6 py-3 text-left text-[10px] uppercase font-bold text-muted-foreground tracking-widest">თარიღი</th>
+                  <th className="px-6 py-3 text-left text-[10px] uppercase font-bold text-muted-foreground tracking-widest">ტიპი</th>
+                  <th className="px-6 py-3 text-left text-[10px] uppercase font-bold text-muted-foreground tracking-widest">კონტრაგენტი</th>
+                  <th className="px-6 py-3 text-center text-[10px] uppercase font-bold text-muted-foreground tracking-widest">რაოდენობა</th>
+                  <th className="px-6 py-3 text-right text-[10px] uppercase font-bold text-muted-foreground tracking-widest">ერთ. ფასი</th>
+                  <th className="px-6 py-3 text-right text-[10px] uppercase font-bold text-muted-foreground tracking-widest">ჯამი</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {combinedHistory.length > 0 ? (
+                  combinedHistory.map((item, index) => {
+                    const isIncoming = item.type === "purchase" || (item.type === "adjustment" && item.qtySigned > 0);
+                    const isOutgoing = item.type === "sale" || (item.type === "adjustment" && item.qtySigned < 0);
+
+                    const typeConfig = {
+                      sale: {
+                        label: "გაყიდვა",
+                        pillBg: "bg-green-500/10",
+                        pillText: "text-green-400",
+                        pillBorder: "border-green-500/20",
+                        icon: ShoppingCart,
+                      },
+                      purchase: {
+                        label: "შესყიდვა",
+                        pillBg: "bg-blue-500/10",
+                        pillText: "text-blue-400",
+                        pillBorder: "border-blue-500/20",
+                        icon: ShoppingBag,
+                      },
+                      adjustment: {
+                        label: item.qtySigned > 0 ? "შემოსვლა" : "ჩამოწერა",
+                        pillBg: "bg-orange-500/10",
+                        pillText: "text-orange-400",
+                        pillBorder: "border-orange-500/20",
+                        icon: Edit3,
+                      },
+                      correction: {
+                        label: "ფასის კორექცია",
+                        pillBg: "bg-primary/10",
+                        pillText: "text-primary",
+                        pillBorder: "border-primary/20",
+                        icon: LineChart,
+                      },
+                    };
+                    const cfg = typeConfig[item.type] || typeConfig.adjustment;
+                    const CfgIcon = cfg.icon;
+
+                    return (
+                      <tr
+                        key={`${item.id || index}-${item.type}-${index}`}
+                        className="group hover:bg-surface/50 transition"
+                      >
+                        <td className="px-6 py-4 font-mono text-xs text-muted-foreground whitespace-nowrap">
+                          {formatDate(item.date || item.createdAt)}
+                        </td>
+                        <td className="px-6 py-4">
+                          <span className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold ${cfg.pillBg} ${cfg.pillText} border ${cfg.pillBorder}`}>
+                            <CfgIcon size={10} />
+                            {cfg.label}
+                          </span>
+                        </td>
+                        <td className="px-6 py-4 text-sm text-foreground truncate max-w-[200px]">
+                          {item.counterparty}
+                        </td>
+                        <td className="px-6 py-4 text-center">
+                          {item.type === "correction" ? (
+                            <span className="text-muted-foreground">—</span>
+                          ) : (
+                            <span className={`font-mono font-bold text-sm ${isIncoming ? "text-green-400" : "text-red-400"}`}>
+                              {isIncoming ? "+" : "−"}{item.qty}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-6 py-4 text-right">
+                          <span className="font-mono text-sm text-foreground">
+                            {formatCurrency(item.type === "sale" ? item.price : item.costPrice)}
+                          </span>
+                          {item.type === "purchase" && item.additionalCostsTotal > 0 && (
+                            <div className="text-[9px] text-blue-400/60 mt-0.5">
+                              (ბაზა: {formatCurrency(item.price)})
+                            </div>
+                          )}
+                        </td>
+                        <td className={`px-6 py-4 text-right font-mono font-bold text-sm ${
+                          isOutgoing ? "text-green-400" : isIncoming ? "text-red-400" : "text-primary"
+                        }`}>
+                          {item.type === "correction"
+                            ? "—"
+                            : `${isOutgoing ? "+" : "-"}${formatCurrency(item.amount).replace("₾ ", "₾ ")}`
+                          }
+                        </td>
+                      </tr>
+                    );
+                  })
+                ) : (
+                  <tr>
+                    <td colSpan="6" className="px-6 py-16 text-center">
+                      <History className="w-10 h-10 text-muted-foreground/20 mx-auto mb-2" />
+                      <p className="text-sm text-muted-foreground">მოძრაობა არ მოიძებნა</p>
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {combinedHistory.length > 0 && (
+            <div className="flex items-center justify-between px-6 py-3 border-t border-border">
+              <span className="text-xs text-muted-foreground">
+                სულ ჩანაწერი: {combinedHistory.length}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* SIDEBAR */}
+        <div className="lg:col-span-1 bg-card border border-border rounded-2xl p-5">
+          <div className="flex items-center gap-2 mb-4">
+            <div className="p-1.5 rounded-lg bg-yellow-500/10">
+              <Info className="text-yellow-400" size={14} />
+            </div>
+            <h3 className="text-sm font-bold">შენიშვნა</h3>
+          </div>
+
+          <ul className="space-y-3 text-xs text-white/70">
+            <li className="flex gap-2">
+              <span className="text-primary shrink-0">•</span>
+              <span>
+                <strong className="text-foreground">{product.name}</strong> —{" "}
+                {product.category || "ზოგადი"} კატეგორიის პროდუქტი.
+              </span>
+            </li>
+            <li className="flex gap-2">
+              <span className="text-primary shrink-0">•</span>
+              <span>ფასები და მარაგი ავტომატურად განახლდება მოძრაობების მიხედვით.</span>
+            </li>
+            <li className="flex gap-2">
+              <span className="text-primary shrink-0">•</span>
+              <span>მინიმალური ნაშთის ქვემოთ ჩამოწერისას სისტემა გაგაფრთხილებთ.</span>
+            </li>
+            {analytics.hasAdjustments && (
+              <li className="flex gap-2">
+                <span className="text-orange-400 shrink-0">•</span>
+                <span>დაფიქსირებულია ხელით კორექციები — გადაამოწმე ისტორიაში.</span>
+              </li>
+            )}
+          </ul>
+
+          {/* Quick Stats */}
+          <div className="mt-5 pt-5 border-t border-border space-y-2">
+            <div className="flex justify-between text-xs">
+              <span className="text-muted-foreground">სულ გაყიდული:</span>
+              <span className="font-mono font-bold text-foreground">
+                {analytics.totalSalesQty} {product.unit}
+              </span>
+            </div>
+            <div className="flex justify-between text-xs">
+              <span className="text-muted-foreground">სულ შეძენილი:</span>
+              <span className="font-mono font-bold text-foreground">
+                {analytics.totalPurchasesQty} {product.unit}
+              </span>
+            </div>
+            <div className="flex justify-between text-xs">
+              <span className="text-muted-foreground">ბრუნვა:</span>
+              <span className="font-mono font-bold text-green-400">
+                {formatCurrency(analytics.totalSalesAmount)}
+              </span>
+            </div>
+            <div className="flex justify-between text-xs pt-2 border-t border-border">
+              <span className="text-muted-foreground">წმინდა მოგება:</span>
+              <span className={`font-mono font-bold ${analytics.profit >= 0 ? "text-green-400" : "text-red-400"}`}>
+                {analytics.profit >= 0 ? "+" : ""}{formatCurrency(analytics.profit)}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* DELETE MODAL */}
+      {deleteConfirm && (
+        <div
+          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+          role="dialog" aria-modal="true"
+        >
+          <div className="bg-surface border border-border rounded-2xl max-w-md w-full p-6 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="p-2 bg-red-500/20 rounded-lg">
+                <AlertCircle className="text-red-400" size={24} />
+              </div>
+              <div>
+                <h3 className="font-bold text-foreground">დაადასტურეთ წაშლა</h3>
+                <p className="text-sm text-muted-foreground mt-1">
+                  დარწმუნებული ხართ, რომ გსურთ{" "}
+                  <strong className="text-foreground">{product.name}</strong>-ის წაშლა?
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-3 pt-3 border-t border-border">
+              <Button
+                onClick={() => setDeleteConfirm(false)}
+                className="bg-surface border border-border hover:bg-border text-muted-foreground"
+              >
+                გაუქმება
+              </Button>
+              <Button
+                onClick={confirmDelete}
+                className="bg-red-500 hover:bg-red-600 text-foreground"
+              >
+                წაშლა
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

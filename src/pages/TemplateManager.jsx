@@ -1,0 +1,572 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  CheckCircle2,
+  Code2,
+  Edit3,
+  Eye,
+  FileText,
+  Loader2,
+  Paintbrush,
+  Plus,
+  Save,
+  Trash2,
+  X,
+} from "lucide-react";
+import Button from "../components/Button";
+import { useAuth } from "../context/AuthContext";
+import { useDocumentTemplates } from "../context/DocumentTemplatesContext";
+import { buildDocumentHtml, renderTemplate } from "../utils/templateRenderer";
+import { getSampleData } from "../utils/sampleTemplateData";
+import { getDefaultTemplate } from "../templates/defaultDocumentTemplates";
+
+const DOCUMENT_TYPES = [
+  { value: "invoice", label: "ინვოისი" },
+  { value: "act", label: "მიღება-ჩაბარების აქტი" },
+  { value: "contract", label: "ხელშეკრულება" },
+];
+
+const emptyForm = (documentType = "invoice") => ({
+  name: "",
+  documentType,
+  html: "",
+  css: "",
+});
+
+const formatDate = (value) => {
+  if (!value) return "";
+
+  try {
+    return new Date(value).toLocaleString("ka-GE", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return String(value);
+  }
+};
+
+function FieldLabel({ icon: Icon, children }) {
+  return (
+    <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
+      {Icon && <Icon size={12} />}
+      {children}
+    </label>
+  );
+}
+
+function ErrorText({ children }) {
+  if (!children) return null;
+  return <p className="text-xs text-red-400 mt-1.5">{children}</p>;
+}
+
+export default function TemplateManager() {
+  const { user } = useAuth();
+  const {
+    templates,
+    loading,
+    error,
+    addTemplate,
+    updateTemplate,
+    deleteTemplate,
+    getTemplatesByType,
+    getActiveTemplate,
+    setActiveTemplate,
+    getTemplatesByTypeForUser,
+    getActiveTemplateForUser,
+    addTemplateForUser,
+    updateTemplateForUser,
+    deleteTemplateForUser,
+    setActiveTemplateForUser,
+  } = useDocumentTemplates();
+
+  const [selectedType, setSelectedType] = useState("invoice");
+  const [users, setUsers] = useState([]);
+  const [selectedUserEmail, setSelectedUserEmail] = useState(user?.email || "");
+  const [form, setForm] = useState(null);
+  const [editingId, setEditingId] = useState(null);
+  const [formErrors, setFormErrors] = useState({});
+  const [selectedPreviewId, setSelectedPreviewId] = useState(null);
+  const [templatesVersion, setTemplatesVersion] = useState(0);
+  const isAdmin = user?.role === "admin" || user?.isAdmin;
+  const targetUserEmail = isAdmin ? selectedUserEmail : user?.email || "";
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setUsers([]);
+      setSelectedUserEmail(user?.email || "");
+      return;
+    }
+
+    try {
+      const storedUsers = JSON.parse(localStorage.getItem("users") || "[]");
+      const normalizedUsers = Array.isArray(storedUsers)
+        ? storedUsers.filter((item) => item?.email)
+        : [];
+
+      setUsers(normalizedUsers);
+      setSelectedUserEmail((current) => current || normalizedUsers[0]?.email || user?.email || "");
+    } catch (error) {
+      console.error("Failed to load users for templates:", error);
+      setUsers([]);
+      setSelectedUserEmail(user?.email || "");
+    }
+  }, [isAdmin, user?.email]);
+
+  const selectedTypeLabel =
+    DOCUMENT_TYPES.find((type) => type.value === selectedType)?.label || "დოკუმენტი";
+
+  const filteredTemplates = useMemo(
+    () =>
+      targetUserEmail
+        ? getTemplatesByTypeForUser(selectedType, targetUserEmail)
+        : getTemplatesByType(selectedType),
+    [getTemplatesByType, getTemplatesByTypeForUser, selectedType, targetUserEmail, templates, templatesVersion]
+  );
+
+  const sampleData = useMemo(() => getSampleData(selectedType), [selectedType]);
+  const defaultTemplate = useMemo(() => getDefaultTemplate(selectedType), [selectedType]);
+  const activeTemplate = targetUserEmail
+    ? getActiveTemplateForUser(selectedType, targetUserEmail)
+    : getActiveTemplate(selectedType);
+
+  const previewTemplate = useMemo(() => {
+    if (form) return form;
+
+    return (
+      filteredTemplates.find((template) => String(template.id) === String(selectedPreviewId)) ||
+      activeTemplate ||
+      filteredTemplates[0] ||
+      defaultTemplate
+    );
+  }, [activeTemplate, defaultTemplate, filteredTemplates, form, selectedPreviewId]);
+
+  const renderedPreviewBody = useMemo(
+    () => renderTemplate(previewTemplate?.html || "", sampleData),
+    [previewTemplate?.html, sampleData]
+  );
+
+  const previewHtml = useMemo(
+    () =>
+      buildDocumentHtml({
+        html: previewTemplate?.html || "",
+        css: previewTemplate?.css || "",
+        data: sampleData,
+      }),
+    [previewTemplate?.css, previewTemplate?.html, sampleData]
+  );
+
+  useEffect(() => {
+    setForm((current) => (current ? { ...current, documentType: selectedType } : current));
+    setFormErrors({});
+    setSelectedPreviewId(null);
+  }, [selectedType, targetUserEmail]);
+
+  const startCreate = () => {
+    const source = getDefaultTemplate(selectedType);
+
+    setEditingId(null);
+    setForm({
+      ...emptyForm(selectedType),
+      html: source.html,
+      css: source.css,
+    });
+    setFormErrors({});
+  };
+
+  const startEdit = (template) => {
+    setEditingId(template.id);
+    setForm({
+      name: template.name,
+      documentType: template.documentType,
+      html: template.html,
+      css: template.css,
+    });
+    setFormErrors({});
+    setSelectedPreviewId(template.id);
+  };
+
+  const cancelForm = () => {
+    setForm(null);
+    setEditingId(null);
+    setFormErrors({});
+  };
+
+  const validate = () => {
+    const nextErrors = {};
+
+    if (!form?.name?.trim()) nextErrors.name = "შაბლონის სახელი სავალდებულოა";
+    if (!form?.documentType) nextErrors.documentType = "დოკუმენტის ტიპი სავალდებულოა";
+    if (!form?.html?.trim()) nextErrors.html = "HTML სავალდებულოა";
+
+    setFormErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
+
+  const saveTemplate = () => {
+    if (!validate()) return;
+
+    const payload = {
+      name: form.name.trim(),
+      documentType: form.documentType,
+      html: form.html,
+      css: form.css,
+      assignedUserEmail: targetUserEmail,
+    };
+
+    if (editingId) {
+      const saved = targetUserEmail
+        ? updateTemplateForUser(targetUserEmail, editingId, payload)
+        : updateTemplate(editingId, payload);
+      if (saved) {
+        setTemplatesVersion((version) => version + 1);
+        setSelectedType(payload.documentType);
+        setSelectedPreviewId(editingId);
+        cancelForm();
+      }
+      return;
+    }
+
+    const created = targetUserEmail
+      ? addTemplateForUser(targetUserEmail, payload)
+      : addTemplate(payload);
+    if (created) {
+      setTemplatesVersion((version) => version + 1);
+      setSelectedType(created.documentType);
+      setSelectedPreviewId(created.id);
+      cancelForm();
+    }
+  };
+
+  const activateTemplate = (template) => {
+    if (targetUserEmail) {
+      setActiveTemplateForUser(targetUserEmail, template.id, template.documentType);
+    } else {
+      setActiveTemplate(template.id, template.documentType);
+    }
+    setTemplatesVersion((version) => version + 1);
+    setSelectedPreviewId(template.id);
+  };
+
+  const removeTemplate = (template) => {
+    const confirmed = window.confirm("ნამდვილად გსურთ შაბლონის წაშლა?");
+    if (!confirmed) return;
+
+    const removed = targetUserEmail
+      ? deleteTemplateForUser(targetUserEmail, template.id)
+      : deleteTemplate(template.id);
+    if (removed) setTemplatesVersion((version) => version + 1);
+    if (removed && String(selectedPreviewId) === String(template.id)) {
+      setSelectedPreviewId(null);
+    }
+    if (removed && String(editingId) === String(template.id)) {
+      cancelForm();
+    }
+  };
+
+  const updateForm = (field, value) => {
+    setForm((current) => ({ ...current, [field]: value }));
+    setFormErrors((current) => ({ ...current, [field]: "" }));
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6 pb-10 text-foreground">
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold tracking-tight">დოკუმენტის შაბლონები</h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            მომხმარებლის დოკუმენტების ინდივიდუალური ვიზუალის მართვა
+          </p>
+        </div>
+
+        <Button onClick={startCreate} className="flex items-center gap-2">
+          <Plus size={16} />
+          ახალი შაბლონი
+        </Button>
+      </div>
+
+      {error && (
+        <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-4 text-sm text-red-300">
+          {error}
+        </div>
+      )}
+
+      {isAdmin && (
+        <section className="bg-card border border-border rounded-2xl p-5">
+          <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div>
+              <h2 className="text-sm font-bold text-foreground">მომხმარებელთან დაკავშირება</h2>
+              <p className="text-xs text-muted-foreground mt-1">
+                აირჩიე, რომელ საიტის მომხმარებელს მიენიჭოს და გამოუჩნდეს შაბლონი.
+              </p>
+            </div>
+            <select
+              value={selectedUserEmail}
+              onChange={(event) => setSelectedUserEmail(event.target.value)}
+              className="w-full md:w-[320px] bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground transition"
+            >
+              {users.length === 0 && user?.email && (
+                <option value={user.email}>{user.email}</option>
+              )}
+              {users.map((item) => (
+                <option key={item.email} value={item.email}>
+                  {item.name || item.email} — {item.email}
+                </option>
+              ))}
+            </select>
+          </div>
+          {formErrors.user && <ErrorText>{formErrors.user}</ErrorText>}
+        </section>
+      )}
+
+      <div className="bg-card border border-border rounded-2xl p-2 flex flex-col sm:flex-row gap-2">
+        {DOCUMENT_TYPES.map((type) => (
+          <button
+            key={type.value}
+            type="button"
+            onClick={() => setSelectedType(type.value)}
+            className={`flex-1 rounded-xl px-4 py-3 text-sm font-bold transition ${
+              selectedType === type.value
+                ? "bg-primary text-primary-foreground shadow-lg shadow-primary/20"
+                : "text-muted-foreground hover:text-foreground hover:bg-surface"
+            }`}
+          >
+            {type.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid gap-6 xl:grid-cols-[420px_minmax(0,1fr)]">
+        <div className="space-y-6">
+          <section className="bg-card border border-border rounded-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-border flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm font-bold text-foreground">{selectedTypeLabel}</h2>
+                <p className="text-xs text-muted-foreground mt-0.5">
+                  დამატებული შაბლონები: {filteredTemplates.length}
+                </p>
+              </div>
+              <FileText className="text-primary" size={18} />
+            </div>
+
+            <div className="p-4 space-y-3">
+              {filteredTemplates.length === 0 ? (
+                <div className="border border-dashed border-border rounded-2xl p-8 text-center">
+                  <FileText className="mx-auto text-muted-foreground mb-3" size={28} />
+                  <p className="text-sm font-semibold text-foreground">
+                    ამ ტიპის შაბლონი ჯერ არ არის დამატებული
+                  </p>
+                  <Button onClick={startCreate} size="sm" className="mt-4 inline-flex gap-2">
+                    <Plus size={14} />
+                    ახალი შაბლონი
+                  </Button>
+                </div>
+              ) : (
+                filteredTemplates.map((template) => (
+                  <article
+                    key={template.id}
+                    className={`border rounded-2xl p-4 transition ${
+                      selectedPreviewId === template.id
+                        ? "border-primary/60 bg-primary/5"
+                        : "border-border bg-surface/40 hover:border-primary/30"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPreviewId(template.id)}
+                        className="text-left min-w-0"
+                      >
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-bold text-foreground truncate">
+                            {template.name}
+                          </h3>
+                          {template.active && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-green-500/30 bg-green-500/10 px-2 py-0.5 text-[10px] font-bold text-green-400">
+                              <CheckCircle2 size={11} />
+                              აქტიური
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground mt-2">
+                          შექმნა: {formatDate(template.createdAt) || "—"}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          განახლება: {formatDate(template.updatedAt) || "—"}
+                        </p>
+                      </button>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 mt-4">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => startEdit(template)}
+                        className="gap-1.5"
+                      >
+                        <Edit3 size={13} />
+                        რედაქტირება
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => activateTemplate(template)}
+                        disabled={template.active}
+                        className="gap-1.5"
+                      >
+                        <CheckCircle2 size={13} />
+                        გააქტიურება
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="danger"
+                        size="sm"
+                        onClick={() => removeTemplate(template)}
+                        className="gap-1.5"
+                      >
+                        <Trash2 size={13} />
+                        წაშლა
+                      </Button>
+                    </div>
+                  </article>
+                ))
+              )}
+            </div>
+          </section>
+
+          {form && (
+            <section className="bg-card border border-border rounded-2xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-border flex items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm font-bold text-foreground">
+                    {editingId ? "შაბლონის რედაქტირება" : "ახალი შაბლონი"}
+                  </h2>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    HTML და CSS განახლდება preview-ში პირდაპირ
+                  </p>
+                </div>
+                <Code2 className="text-primary" size={18} />
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div>
+                  <FieldLabel icon={FileText}>შაბლონის სახელი</FieldLabel>
+                  <input
+                    value={form.name}
+                    onChange={(event) => updateForm("name", event.target.value)}
+                    className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground transition"
+                    placeholder="მაგ: თანამედროვე ინვოისი"
+                  />
+                  <ErrorText>{formErrors.name}</ErrorText>
+                </div>
+
+                <div>
+                  <FieldLabel icon={FileText}>დოკუმენტის ტიპი</FieldLabel>
+                  <select
+                    value={form.documentType}
+                    onChange={(event) => updateForm("documentType", event.target.value)}
+                    className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground transition"
+                  >
+                    {DOCUMENT_TYPES.map((type) => (
+                      <option key={type.value} value={type.value}>
+                        {type.label}
+                      </option>
+                    ))}
+                  </select>
+                  <ErrorText>{formErrors.documentType}</ErrorText>
+                </div>
+
+                <div>
+                  <FieldLabel icon={Code2}>HTML</FieldLabel>
+                  <textarea
+                    value={form.html}
+                    onChange={(event) => updateForm("html", event.target.value)}
+                    className="min-h-[260px] w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-xs text-foreground font-mono leading-relaxed transition resize-y"
+                    spellCheck={false}
+                    placeholder="<main>...</main>"
+                  />
+                  <ErrorText>{formErrors.html}</ErrorText>
+                </div>
+
+                <div>
+                  <FieldLabel icon={Paintbrush}>CSS</FieldLabel>
+                  <textarea
+                    value={form.css}
+                    onChange={(event) => updateForm("css", event.target.value)}
+                    className="min-h-[190px] w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-xs text-foreground font-mono leading-relaxed transition resize-y"
+                    spellCheck={false}
+                    placeholder=".page { ... }"
+                  />
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-3">
+                  <Button type="button" onClick={saveTemplate} className="gap-2">
+                    <Save size={15} />
+                    შენახვა
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={cancelForm}
+                    className="gap-2"
+                  >
+                    <X size={15} />
+                    გაუქმება
+                  </Button>
+                </div>
+              </div>
+            </section>
+          )}
+        </div>
+
+        <section className="bg-card border border-border rounded-2xl overflow-hidden min-w-0">
+          <div className="px-5 py-4 border-b border-border flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
+                <Eye size={16} className="text-primary" />
+                ცოცხალი preview
+              </h2>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                {filteredTemplates.length === 0 && !form
+                  ? "ნაჩვენებია სისტემური default შაბლონი"
+                  : "ნაჩვენებია არჩეული შაბლონი sample მონაცემებით"}
+              </p>
+            </div>
+            <span className="rounded-full bg-surface border border-border px-3 py-1 text-[11px] font-bold text-muted-foreground">
+              {selectedTypeLabel}
+            </span>
+          </div>
+
+          <div className="p-4 md:p-5">
+            {!renderedPreviewBody.trim() ? (
+              <div className="h-[620px] border border-dashed border-border rounded-2xl flex items-center justify-center text-sm text-muted-foreground">
+                Preview ცარიელია
+              </div>
+            ) : (
+              <div className="bg-surface border border-border rounded-2xl overflow-hidden">
+                <iframe
+                  title="დოკუმენტის preview"
+                  srcDoc={previewHtml}
+                  sandbox=""
+                  className="w-full h-[620px] bg-white"
+                />
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}
