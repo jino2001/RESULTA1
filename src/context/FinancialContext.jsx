@@ -26,6 +26,9 @@ const generateId = () =>
 const productSelect =
   "id, user_id, name, sku, unit, purchase_price, sale_price, stock_quantity, created_at";
 
+const supplierSelect =
+  "id, user_id, name, identification_number, email, phone, address, created_at";
+
 const toInventoryProduct = (product) => {
   const qty = parseNumber(product.stock_quantity, 0);
   const purchasePrice = parseNumber(product.purchase_price, 0);
@@ -97,6 +100,30 @@ const toSafeError = (error, fallback) => {
   safeError.code = error?.code;
   return safeError;
 };
+
+const toVendorView = (supplier) => ({
+  id: supplier.id,
+  userId: supplier.user_id,
+  name: supplier.name || "",
+  code: supplier.identification_number || "",
+  identificationNumber: supplier.identification_number || "",
+  email: supplier.email || "",
+  phone: supplier.phone || "",
+  address: supplier.address || "",
+  createdAt: supplier.created_at,
+  created_at: supplier.created_at,
+  raw: supplier,
+});
+
+const toSupplierRow = (data, userId) => ({
+  ...(userId ? { user_id: userId } : {}),
+  name: data.name?.trim() || "",
+  identification_number:
+    data.code?.trim() || data.identification_number?.trim() || null,
+  email: data.email?.trim() || null,
+  phone: data.phone?.trim() || null,
+  address: data.address?.trim() || null,
+});
 
 // ─── localStorage ────────────────────────────────────────────────────────────
 
@@ -338,6 +365,35 @@ export function FinancialProvider({ children }) {
     }
   }, [user?.id]);
 
+  const loadVendors = useCallback(async () => {
+    if (!user?.id) {
+      setVendors([]);
+      return [];
+    }
+
+    try {
+      const { data, error: suppliersError } = await supabase
+        .from("suppliers")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+
+      if (suppliersError) {
+        logSupabaseError("Error loading suppliers from Supabase", suppliersError);
+        setVendors([]);
+        return [];
+      }
+
+      const nextVendors = (data || []).map(toVendorView);
+      setVendors(nextVendors);
+      return nextVendors;
+    } catch (err) {
+      logSupabaseError("Unexpected error loading suppliers from Supabase", err);
+      setVendors([]);
+      return [];
+    }
+  }, [user?.id]);
+
   const loadFinancialData = useCallback(async () => {
     if (!user?.email || !user?.id) {
       setSales([]); setPurchases([]); setVendors([]);
@@ -357,14 +413,14 @@ export function FinancialProvider({ children }) {
           ...purchase,
           paymentStatus: normalizePaymentStatus(purchase.paymentStatus),
         })));
-        setVendors(data.vendors || []);
         setStockMovements(data.stockMovements || []); // ← ახალი
       } else {
         saveToStorage(user.email, {
-          sales: [], purchases: [], vendors: [],
+          sales: [], purchases: [],
           stockMovements: [],
         });
       }
+      await loadVendors();
       await loadProducts();
       setError(null);
     } catch (e) {
@@ -380,7 +436,7 @@ export function FinancialProvider({ children }) {
       setLoading(false);
       setLastSync(new Date().toISOString());
     }
-  }, [loadProducts, user?.email, user?.id]);
+  }, [loadProducts, loadVendors, user?.email, user?.id]);
 
   useEffect(() => {
     loadFinancialData();
@@ -393,10 +449,10 @@ export function FinancialProvider({ children }) {
 
   // ─── Persist ───────────────────────────────────────────────────────────────
 
-  const persistData = useCallback((s, p, v, _inv, movements) => {
+  const persistData = useCallback((s, p, _v, _inv, movements) => {
     if (!user?.email) return false;
     const ok = saveToStorage(user.email, {
-      sales: s, purchases: p, vendors: v,
+      sales: s, purchases: p,
       stockMovements: movements,
     });
     if (ok) setLastSync(new Date().toISOString());
@@ -798,69 +854,77 @@ export function FinancialProvider({ children }) {
 
   // ─── Vendors ───────────────────────────────────────────────────────────────
 
-  const addVendor = useCallback((data) => {
-    if (!user?.email) return null;
-    const newVendor = { id: generateId(), ...data, name: data.name?.trim(), product: data.product?.trim(), createdAt: new Date().toISOString() };
+  const addVendor = useCallback(async (data) => {
+    if (!user?.id) {
+      const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+      setError(authError.message);
+      throw authError;
+    }
 
-    let updatedInventory = [...inventory];
-    if (newVendor.product) {
-      const exists = inventory.find((p) => normalizeText(p.name) === normalizeText(newVendor.product));
-      if (!exists) {
-        updatedInventory = [...inventory, {
-          id: generateId(),
-          name: newVendor.product,
-          vendorName: newVendor.name,
-          qty: 0,
-          price: parseNumber(newVendor.price, 0),
-          basePrice: parseNumber(newVendor.price, 0),
-          costPrice: parseNumber(newVendor.price, 0),
-          totalValue: 0, totalSoldValue: 0,
-          unit: newVendor.unit || "ცალი",
-          hasAdditionalCosts: false,
-          lowStockThreshold: 5,
-          category: newVendor.category || "ზოგადი",
-          createdAt: new Date().toISOString(),
-        }];
-      }
-    }
-    const updatedVendors = [...vendors, newVendor];
-    if (persistData(sales, purchases, updatedVendors, updatedInventory, stockMovements)) {
-      setVendors(updatedVendors); setInventory(updatedInventory);
-      return newVendor;
-    }
-    return null;
-  }, [user?.email, vendors, inventory, sales, purchases, stockMovements, persistData]);
+    const { data: insertedSupplier, error: insertError } = await supabase
+      .from("suppliers")
+      .insert(toSupplierRow(data, user.id))
+      .select("*")
+      .single();
 
-  const updateVendor = useCallback((id, updates) => {
-    if (!user?.email) return false;
-    const updated = vendors.map((v) => {
-      if (v.id !== id) return v;
-      const updatedVendor = { ...v, ...updates, name: updates.name?.trim() ?? v.name, product: updates.product?.trim() ?? v.product, updatedAt: new Date().toISOString() };
-      if (updates.product && normalizeText(updates.product) !== normalizeText(v.product)) {
-        const updatedInv = inventory.map((p) =>
-          normalizeText(p.name) === normalizeText(v.product)
-            ? { ...p, name: updates.product.trim(), vendorName: updatedVendor.name }
-            : p
-        );
-        setInventory(updatedInv);
-        persistData(sales, purchases, vendors, updatedInv, stockMovements);
-      }
-      return updatedVendor;
-    });
-    if (persistData(sales, purchases, updated, inventory, stockMovements)) {
-      setVendors(updated); return true;
+    if (insertError) {
+      logSupabaseError("Failed to create supplier in Supabase", insertError);
+      const safeError = toSafeError(insertError, "მომწოდებლის დამატება ვერ მოხერხდა");
+      setError(safeError.message);
+      throw safeError;
     }
-    return false;
-  }, [user?.email, sales, purchases, vendors, inventory, stockMovements, persistData]);
 
-  const deleteVendor = useCallback((id) => {
-    if (!user?.email) return false;
-    const updated = vendors.filter((v) => v.id !== id);
-    if (persistData(sales, purchases, updated, inventory, stockMovements)) {
-      setVendors(updated); return true;
+    await loadVendors();
+    return insertedSupplier ? toVendorView(insertedSupplier) : null;
+  }, [loadVendors, user?.id]);
+
+  const updateVendor = useCallback(async (id, updates) => {
+    if (!user?.id) {
+      const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+      setError(authError.message);
+      throw authError;
     }
-    return false;
-  }, [user?.email, sales, purchases, vendors, inventory, stockMovements, persistData]);
+
+    const { error: updateError } = await supabase
+      .from("suppliers")
+      .update(toSupplierRow(updates))
+      .eq("id", id)
+      .eq("user_id", user.id);
+
+    if (updateError) {
+      logSupabaseError("Failed to update supplier in Supabase", updateError);
+      const safeError = toSafeError(updateError, "მომწოდებლის განახლება ვერ მოხერხდა");
+      setError(safeError.message);
+      throw safeError;
+    }
+
+    await loadVendors();
+    return true;
+  }, [loadVendors, user?.id]);
+
+  const deleteVendor = useCallback(async (id) => {
+    if (!user?.id) {
+      const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+      setError(authError.message);
+      throw authError;
+    }
+
+    const { error: deleteError } = await supabase
+      .from("suppliers")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", user.id);
+
+    if (deleteError) {
+      logSupabaseError("Failed to delete supplier from Supabase", deleteError);
+      const safeError = toSafeError(deleteError, "მომწოდებლის წაშლა ვერ მოხერხდა");
+      setError(safeError.message);
+      throw safeError;
+    }
+
+    await loadVendors();
+    return true;
+  }, [loadVendors, user?.id]);
 
   // ─── Inventory direct management ──────────────────────────────────────────
 

@@ -79,7 +79,16 @@ function KpiCard({ title, value, subtitle, icon: Icon, color = "purple" }) {
 
 /* ───── MAIN ────────────────────────────────────────────── */
 export default function Vendors() {
-  const { vendors, addVendor, deleteVendor, updateVendor, purchases } = useFinancial();
+  const {
+    vendors = [],
+    addVendor,
+    deleteVendor,
+    updateVendor,
+    purchases = [],
+    loading,
+    error,
+    refresh,
+  } = useFinancial();
 
   const [searchTerm, setSearchTerm] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -219,11 +228,37 @@ export default function Vendors() {
     }
   }, [formData, editingId, addVendor, updateVendor, closeModal]);
 
-  const confirmDelete = useCallback(() => {
+  const confirmDelete = useCallback(async () => {
     if (!deleteConfirm) return;
-    deleteVendor(deleteConfirm.id);
-    setDeleteConfirm(null);
+    try {
+      await deleteVendor(deleteConfirm.id);
+      setDeleteConfirm(null);
+    } catch (err) {
+      console.error("Failed to delete vendor:", err);
+    }
   }, [deleteConfirm, deleteVendor]);
+
+  if (loading && !vendors.length) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (error && !vendors.length) {
+    return (
+      <div className="p-6">
+        <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-6 text-center">
+          <AlertCircle className="w-8 h-8 text-red-400 mx-auto mb-3" />
+          <p className="text-red-400">{error}</p>
+          <Button onClick={refresh} className="mt-3 bg-primary hover:bg-primary-hover text-foreground">
+            განახლება
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 pb-10 text-foreground">
