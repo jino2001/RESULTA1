@@ -31,6 +31,7 @@ import {
   LineChart,
 } from "lucide-react";
 import { useFinancial } from "../context/FinancialContext";
+import { useInventory } from "../context/InventoryContext";
 import Button from "../components/Button";
 
 /* ───── UTILS ───────────────────────────────────────────── */
@@ -114,16 +115,20 @@ export default function ProductDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const {
-    inventory,
-    sales,
-    purchases,
-    stockMovements,
-    setFullInventory,
+    sales = [],
+    purchases = [],
+    stockMovements = [],
+    getMovementsForProduct,
+  } = useFinancial();
+  const {
+    products = [],
     loading,
     refresh,
     getProductById,
-    getMovementsForProduct,
-  } = useFinancial();
+    deleteProduct,
+  } = useInventory();
+
+  const inventory = products || [];
 
   const [deleteConfirm, setDeleteConfirm] = useState(false);
 
@@ -337,20 +342,20 @@ export default function ProductDetail() {
 
   const handleBack = useCallback(() => navigate("/inventory"), [navigate]);
   const handleEdit = useCallback(
-    () => navigate(`/inventory/${id}/edit`, { state: { product } }),
-    [navigate, id, product]
+    () => navigate("/inventory", { state: { editProduct: product } }),
+    [navigate, product]
   );
 
   const confirmDelete = useCallback(async () => {
     if (!product) return;
     try {
-      await setFullInventory(inventory.filter((p) => p.id !== product.id));
+      await deleteProduct(product.id);
       setDeleteConfirm(false);
       navigate("/inventory");
     } catch (err) {
       console.error("Failed to delete product:", err);
     }
-  }, [product, inventory, setFullInventory, navigate]);
+  }, [product, deleteProduct, navigate]);
 
   /* ───── LOADING / ERROR ───────────────────────────────── */
   if (loading && !inventory.length) {

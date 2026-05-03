@@ -1,5 +1,5 @@
 import { useState, useCallback, useMemo, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Plus, Trash2, Search, ChevronDown, ExternalLink, Info,
   CheckCircle2, AlertCircle, Edit2, X, Loader2,
@@ -7,6 +7,7 @@ import {
   Package, FilterX, Download, ArrowUpRight, Boxes, DollarSign, Layers,
 } from "lucide-react";
 import { useFinancial } from "../context/FinancialContext";
+import { useInventory } from "../context/InventoryContext";
 import Button from "../components/Button";
 
 /* ───── UTILS ───────────────────────────────────────────── */
@@ -442,22 +443,32 @@ function MovementHistoryModal({ product, movements, onClose }) {
 /* ───── MAIN ────────────────────────────────────────────── */
 export default function Inventory() {
   const {
-    inventory,
-    setFullInventory,
-    addInventoryProduct,
     addStockMovement,
     getMovementsForProduct,
     recalculateAllInventory,
-    loading,
     error: contextError,
-    refresh,
   } = useFinancial();
+  const {
+    products = [],
+    loading,
+    error: productsError,
+    addProduct,
+    updateProduct,
+    deleteProduct,
+    refresh,
+  } = useInventory();
+
+  const inventory = products || [];
 
   const navigate = useNavigate();
+  const location = useLocation();
 
   const [searchTerm, setSearchTerm] = useState("");
   const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editingProduct, setEditingProduct] = useState(null);
+  const [editProd, setEditProd] = useState(null);
   const [formErrors, setFormErrors] = useState({});
+  const [editErrors, setEditErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [adjustProduct, setAdjustProduct] = useState(null);
@@ -472,6 +483,26 @@ export default function Inventory() {
     name: "", price: "", unit: "ცალი",
     lowStockThreshold: 5, category: "", description: "",
   });
+
+  const openEditModal = useCallback((product) => {
+    if (!product) return;
+    setEditingProduct(product);
+    setEditProd({
+      name: product.name || "",
+      sku: product.sku || "",
+      unit: product.unit || "ცალი",
+      purchasePrice: String(product.purchasePrice ?? product.costPrice ?? product.price ?? ""),
+      salePrice: String(product.salePrice ?? product.price ?? ""),
+      stockQuantity: String(product.stockQuantity ?? product.qty ?? 0),
+    });
+    setEditErrors({});
+  }, []);
+
+  const closeEditModal = useCallback(() => {
+    setEditingProduct(null);
+    setEditProd(null);
+    setEditErrors({});
+  }, []);
 
   const units = useMemo(() => [
     "ცალი", "კგ", "ტონა", "მომსახურება", "მ³", "მ²", "ლიტრი", "მლ", "გრ",
@@ -539,7 +570,7 @@ export default function Inventory() {
     }
 
     try {
-      const result = await addInventoryProduct({
+      const result = await addProduct({
         name: newProd.name.trim(),
         price: parseNumber(newProd.price),
         unit: newProd.unit,
@@ -558,11 +589,74 @@ export default function Inventory() {
     } finally {
       setSubmitting(false);
     }
-  }, [newProd, addInventoryProduct]);
+  }, [newProd, addProduct]);
+
+  const handleEditProduct = useCallback(async (e) => {
+    e.preventDefault();
+    if (!editingProduct || !editProd) return;
+
+    const errors = {};
+    if (!editProd.name?.trim()) errors.name = "დასახელება აუცილებელია";
+    if (!editProd.purchasePrice || parseNumber(editProd.purchasePrice) <= 0) {
+      errors.purchasePrice = "შესყიდვის ფასი უნდა იყოს > 0";
+    }
+    if (editProd.salePrice && parseNumber(editProd.salePrice) < 0) {
+      errors.salePrice = "გაყიდვის ფასი არასწორია";
+    }
+    if (editProd.stockQuantity && parseNumber(editProd.stockQuantity) < 0) {
+      errors.stockQuantity = "მარაგი არ შეიძლება იყოს უარყოფითი";
+    }
+
+    if (Object.keys(errors).length > 0) {
+      setEditErrors(errors);
+      return;
+    }
+
+    setSubmitting(true);
+    setEditErrors({});
+    try {
+      await updateProduct(editingProduct.id, {
+        ...editingProduct,
+        name: editProd.name.trim(),
+        sku: editProd.sku?.trim(),
+        unit: editProd.unit,
+        purchasePrice: parseNumber(editProd.purchasePrice),
+        salePrice: editProd.salePrice
+          ? parseNumber(editProd.salePrice)
+          : parseNumber(editProd.purchasePrice),
+        stockQuantity: parseNumber(editProd.stockQuantity, 0),
+      });
+      closeEditModal();
+    } catch (err) {
+      console.error("Failed to edit product:", err);
+      setEditErrors({ submit: err?.message || "პროდუქტის განახლება ვერ მოხერხდა" });
+    } finally {
+      setSubmitting(false);
+    }
+  }, [closeEditModal, editProd, editingProduct, updateProduct]);
 
   const handleStockAdjust = useCallback(async ({ type, qty, unitCost, note, date }) => {
     if (!adjustProduct) return;
-    await addStockMovement({
+    const currentQty = parseNumber(adjustProduct.qty ?? adjustProduct.stockQuantity, 0);
+    const nextQty = type === "correction"
+      ? currentQty
+      : Math.max(0, currentQty + parseNumber(qty, 0));
+    const nextPurchasePrice = parseNumber(
+      unitCost,
+      adjustProduct.purchasePrice ?? adjustProduct.costPrice ?? adjustProduct.price,
+    );
+
+    await updateProduct(adjustProduct.id, {
+      ...adjustProduct,
+      qty: nextQty,
+      stockQuantity: nextQty,
+      purchasePrice: nextPurchasePrice,
+      price: nextPurchasePrice,
+      costPrice: nextPurchasePrice,
+      basePrice: nextPurchasePrice,
+    });
+
+    addStockMovement?.({
       type,
       productId: adjustProduct.id,
       productName: adjustProduct.name,
@@ -570,18 +664,20 @@ export default function Inventory() {
       unitCost,
       date,
       note,
+    })?.catch((err) => {
+      console.error("Failed to record stock movement:", err);
     });
-  }, [adjustProduct, addStockMovement]);
+  }, [adjustProduct, addStockMovement, updateProduct]);
 
   const confirmDelete = useCallback(async () => {
     if (!deleteConfirm) return;
     try {
-      await setFullInventory(inventory.filter((p) => p.id !== deleteConfirm.id));
+      await deleteProduct(deleteConfirm.id);
       setDeleteConfirm(null);
     } catch (err) {
       console.error("Failed to delete product:", err);
     }
-  }, [deleteConfirm, inventory, setFullInventory]);
+  }, [deleteConfirm, deleteProduct]);
 
   const handleRecalculate = useCallback(async () => {
     setIsRecalculating(true);
@@ -600,8 +696,12 @@ export default function Inventory() {
   }, [recalculateAllInventory]);
 
   useEffect(() => {
-    if (!inventory.length && !loading) refresh?.();
-  }, [inventory.length, loading, refresh]);
+    const productFromDetail = location.state?.editProduct;
+    if (productFromDetail) {
+      openEditModal(productFromDetail);
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.pathname, location.state, navigate, openEditModal]);
 
   /* ───── LOADING / ERROR ───────────────────────────────── */
   if (loading && !inventory.length) {
@@ -612,12 +712,15 @@ export default function Inventory() {
     );
   }
 
-  if (contextError) {
+  if (productsError) {
     return (
       <div className="p-6">
         <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-6 text-center">
           <AlertCircle className="w-8 h-8 text-red-400 mx-auto mb-3" />
-          <p className="text-red-400">{contextError}</p>
+          <p className="text-red-400">{productsError}</p>
+          {contextError && (
+            <p className="text-xs text-muted-foreground mt-2">{contextError}</p>
+          )}
           <Button onClick={refresh} className="mt-3 bg-primary hover:bg-primary-hover text-foreground">
             განახლება
           </Button>
@@ -998,7 +1101,7 @@ export default function Inventory() {
                             <ArrowUpCircle size={14} />
                           </button>
                           <button
-                            onClick={() => navigate(`/inventory/${product.id}/edit`, { state: { product } })}
+                            onClick={() => openEditModal(product)}
                             className="p-2 text-muted-foreground hover:text-yellow-400 hover:bg-surface rounded-lg transition"
                             title="რედაქტირება"
                           >
@@ -1105,6 +1208,195 @@ export default function Inventory() {
           </div>
         )}
       </div>
+
+      {/* EDIT MODAL */}
+      {editingProduct && editProd && (
+        <div
+          className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <form
+            onSubmit={handleEditProduct}
+            className="bg-surface border border-border rounded-2xl max-w-2xl w-full p-6 space-y-5"
+          >
+            <div className="flex items-center justify-between pb-4 border-b border-border">
+              <div className="flex items-center gap-3">
+                <div className="p-2 rounded-xl bg-primary/10 text-primary">
+                  <Edit2 size={18} />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-foreground">პროდუქტის რედაქტირება</h3>
+                  <p className="text-[10px] text-muted-foreground font-mono">
+                    SKU: {editingProduct.sku || "—"}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeEditModal}
+                className="p-2 hover:bg-surface rounded-lg transition"
+                disabled={submitting}
+              >
+                <X size={18} className="text-muted-foreground" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="md:col-span-2">
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+                  დასახელება <span className="text-red-400">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  autoFocus
+                  className={`w-full bg-input border rounded-xl px-4 py-3 outline-none transition text-sm text-foreground ${
+                    editErrors.name ? "border-red-500" : "border-border focus:border-primary/40"
+                  }`}
+                  value={editProd.name}
+                  onChange={(e) => {
+                    setEditProd({ ...editProd, name: e.target.value });
+                    if (editErrors.name) setEditErrors({ ...editErrors, name: null });
+                  }}
+                  disabled={submitting}
+                />
+                {editErrors.name && (
+                  <p className="text-[10px] text-red-400 mt-1">{editErrors.name}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+                  SKU / კოდი
+                </label>
+                <input
+                  type="text"
+                  className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm font-mono text-foreground transition"
+                  value={editProd.sku}
+                  onChange={(e) => setEditProd({ ...editProd, sku: e.target.value })}
+                  disabled={submitting}
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+                  ერთეული
+                </label>
+                <div className="relative">
+                  <select
+                    className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground appearance-none cursor-pointer transition"
+                    value={editProd.unit}
+                    onChange={(e) => setEditProd({ ...editProd, unit: e.target.value })}
+                    disabled={submitting}
+                  >
+                    {units.map((u) => (
+                      <option key={u} value={u} className="bg-surface">{u}</option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={14}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+                  შესყიდვის ფასი (GEL) <span className="text-red-400">*</span>
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  required
+                  className={`w-full bg-input border rounded-xl px-4 py-3 outline-none transition text-sm font-mono text-foreground ${
+                    editErrors.purchasePrice ? "border-red-500" : "border-border focus:border-primary/40"
+                  }`}
+                  value={editProd.purchasePrice}
+                  onChange={(e) => {
+                    setEditProd({ ...editProd, purchasePrice: e.target.value });
+                    if (editErrors.purchasePrice) setEditErrors({ ...editErrors, purchasePrice: null });
+                  }}
+                  disabled={submitting}
+                />
+                {editErrors.purchasePrice && (
+                  <p className="text-[10px] text-red-400 mt-1">{editErrors.purchasePrice}</p>
+                )}
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+                  გაყიდვის ფასი (GEL)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  className={`w-full bg-input border rounded-xl px-4 py-3 outline-none transition text-sm font-mono text-foreground ${
+                    editErrors.salePrice ? "border-red-500" : "border-border focus:border-primary/40"
+                  }`}
+                  value={editProd.salePrice}
+                  onChange={(e) => {
+                    setEditProd({ ...editProd, salePrice: e.target.value });
+                    if (editErrors.salePrice) setEditErrors({ ...editErrors, salePrice: null });
+                  }}
+                  disabled={submitting}
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+                  მარაგი
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  className={`w-full bg-input border rounded-xl px-4 py-3 outline-none transition text-sm font-mono text-foreground ${
+                    editErrors.stockQuantity ? "border-red-500" : "border-border focus:border-primary/40"
+                  }`}
+                  value={editProd.stockQuantity}
+                  onChange={(e) => {
+                    setEditProd({ ...editProd, stockQuantity: e.target.value });
+                    if (editErrors.stockQuantity) setEditErrors({ ...editErrors, stockQuantity: null });
+                  }}
+                  disabled={submitting}
+                />
+              </div>
+            </div>
+
+            {editErrors.submit && (
+              <p className="text-sm text-red-400 flex items-center gap-2">
+                <AlertCircle size={14} /> {editErrors.submit}
+              </p>
+            )}
+
+            <div className="flex justify-end gap-3 pt-4 border-t border-border">
+              <Button
+                type="button"
+                onClick={closeEditModal}
+                disabled={submitting}
+                className="bg-surface border border-border hover:bg-border text-muted-foreground"
+              >
+                გაუქმება
+              </Button>
+              <Button
+                type="submit"
+                disabled={submitting}
+                className="bg-primary hover:bg-primary-hover text-foreground flex items-center gap-2 min-w-[140px] justify-center"
+              >
+                {submitting ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Edit2 size={14} />
+                )}
+                {submitting ? "ინახება..." : "განახლება"}
+              </Button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* DELETE MODAL */}
       {deleteConfirm && (

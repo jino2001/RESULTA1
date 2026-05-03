@@ -8,6 +8,7 @@ import "./index.css";
 import { ThemeProvider } from "./context/ThemeContext.jsx"; // ← ახალი
 import { AuthProvider } from "./context/AuthContext.jsx";
 import { ClientsProvider } from "./context/ClientsContext.jsx";
+import { InventoryProvider } from "./context/InventoryContext.jsx";
 import { SettingsProvider } from "./context/SettingsContext.jsx";
 import { InvoicesProvider } from "./context/InvoicesContext.jsx";
 import { FinancialProvider } from "./context/FinancialContext.jsx";
@@ -21,19 +22,21 @@ ReactDOM.createRoot(document.getElementById("root")).render(
       <BrowserRouter>
         <AuthProvider>
           <FinancialProvider>
-            <ClientsProvider>
-              <EmployeesProvider>
-                <ExpensesProvider>
-                  <SettingsProvider>
-                    <DocumentTemplatesProvider>
-                      <InvoicesProvider>
-                        <App />
-                      </InvoicesProvider>
-                    </DocumentTemplatesProvider>
-                  </SettingsProvider>
-                </ExpensesProvider>
-              </EmployeesProvider>
-            </ClientsProvider>
+            <InventoryProvider>
+              <ClientsProvider>
+                <EmployeesProvider>
+                  <ExpensesProvider>
+                    <SettingsProvider>
+                      <DocumentTemplatesProvider>
+                        <InvoicesProvider>
+                          <App />
+                        </InvoicesProvider>
+                      </DocumentTemplatesProvider>
+                    </SettingsProvider>
+                  </ExpensesProvider>
+                </EmployeesProvider>
+              </ClientsProvider>
+            </InventoryProvider>
           </FinancialProvider>
         </AuthProvider>
       </BrowserRouter>

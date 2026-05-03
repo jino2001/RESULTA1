@@ -80,6 +80,24 @@ const toProductRow = (data, userId) => {
 
 const getErrorMessage = (error, fallback) => error?.message || fallback;
 
+const logSupabaseError = (label, error) => {
+  console.error(label, {
+    message: error?.message,
+    details: error?.details,
+    hint: error?.hint,
+    code: error?.code,
+    error,
+  });
+};
+
+const toSafeError = (error, fallback) => {
+  const safeError = new Error(error?.message || fallback);
+  safeError.details = error?.details;
+  safeError.hint = error?.hint;
+  safeError.code = error?.code;
+  return safeError;
+};
+
 // ─── localStorage ────────────────────────────────────────────────────────────
 
 const loadFromStorage = (email) => {
@@ -297,19 +315,27 @@ export function FinancialProvider({ children }) {
       return [];
     }
 
-    const { data, error: productsError } = await supabase
-      .from("products")
-      .select(productSelect)
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
+    try {
+      const { data, error: productsError } = await supabase
+        .from("products")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
 
-    if (productsError) {
-      throw productsError;
+      if (productsError) {
+        logSupabaseError("Error loading products for FinancialContext", productsError);
+        setInventory([]);
+        return [];
+      }
+
+      const nextProducts = (data || []).map(toInventoryProduct);
+      setInventory(nextProducts);
+      return nextProducts;
+    } catch (err) {
+      logSupabaseError("Unexpected error loading products for FinancialContext", err);
+      setInventory([]);
+      return [];
     }
-
-    const nextProducts = (data || []).map(toInventoryProduct);
-    setInventory(nextProducts);
-    return nextProducts;
   }, [user?.id]);
 
   const loadFinancialData = useCallback(async () => {
@@ -342,7 +368,13 @@ export function FinancialProvider({ children }) {
       await loadProducts();
       setError(null);
     } catch (e) {
-      console.error("Error loading data:", e);
+      console.error("Error loading data:", {
+        message: e?.message,
+        details: e?.details,
+        hint: e?.hint,
+        code: e?.code,
+        error: e,
+      });
       setError(getErrorMessage(e, "მონაცემების ჩატვირთვა ვერ მოხერხდა"));
     } finally {
       setLoading(false);
@@ -458,9 +490,10 @@ export function FinancialProvider({ children }) {
       .eq("user_id", user.id);
 
     if (updateError) {
-      console.error("Failed to update product stock in Supabase:", updateError);
-      setError(getErrorMessage(updateError, "მარაგის განახლება ვერ მოხერხდა"));
-      throw updateError;
+      logSupabaseError("Failed to update product stock in Supabase", updateError);
+      const safeError = toSafeError(updateError, "მარაგის განახლება ვერ მოხერხდა");
+      setError(safeError.message);
+      throw safeError;
     }
 
     if (persistData(sales, purchases, vendors, inventory, updatedMovements)) {
@@ -856,13 +889,14 @@ export function FinancialProvider({ children }) {
     const { data: insertedProduct, error: insertError } = await supabase
       .from("products")
       .insert(toProductRow({ ...data, name: productName, qty: 0 }, user.id))
-      .select(productSelect)
+      .select("*")
       .single();
 
     if (insertError) {
-      console.error("Failed to create product in Supabase:", insertError);
-      setError(getErrorMessage(insertError, "პროდუქტის დამატება ვერ მოხერხდა"));
-      throw insertError;
+      logSupabaseError("Failed to create product in Supabase", insertError);
+      const safeError = toSafeError(insertError, "პროდუქტის დამატება ვერ მოხერხდა");
+      setError(safeError.message);
+      throw safeError;
     }
 
     await loadProducts();
@@ -895,9 +929,10 @@ export function FinancialProvider({ children }) {
         .eq("user_id", user.id);
 
       if (deleteError) {
-        console.error("Failed to delete product from Supabase:", deleteError);
-        setError(getErrorMessage(deleteError, "პროდუქტის წაშლა ვერ მოხერხდა"));
-        throw deleteError;
+        logSupabaseError("Failed to delete product from Supabase", deleteError);
+        const safeError = toSafeError(deleteError, "პროდუქტის წაშლა ვერ მოხერხდა");
+        setError(safeError.message);
+        throw safeError;
       }
     } else {
       const updates = newInv.filter((product) =>
@@ -912,7 +947,10 @@ export function FinancialProvider({ children }) {
             .eq("id", product.id)
             .eq("user_id", user.id)
             .then(({ error: updateError }) => {
-              if (updateError) throw updateError;
+              if (updateError) {
+                logSupabaseError("Failed to update product in Supabase", updateError);
+                throw toSafeError(updateError, "პროდუქტის განახლება ვერ მოხერხდა");
+              }
             })
         )
       );
@@ -940,9 +978,10 @@ export function FinancialProvider({ children }) {
       .eq("user_id", user.id);
 
     if (updateError) {
-      console.error("Failed to update product in Supabase:", updateError);
-      setError(getErrorMessage(updateError, "პროდუქტის განახლება ვერ მოხერხდა"));
-      throw updateError;
+      logSupabaseError("Failed to update product in Supabase", updateError);
+      const safeError = toSafeError(updateError, "პროდუქტის განახლება ვერ მოხერხდა");
+      setError(safeError.message);
+      throw safeError;
     }
 
     await loadProducts();

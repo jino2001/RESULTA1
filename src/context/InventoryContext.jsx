@@ -27,6 +27,24 @@ const parseNumber = (value, fallback = 0) => {
   return isNaN(num) ? fallback : num;
 };
 
+const logSupabaseError = (label, error) => {
+  console.error(label, {
+    message: error?.message,
+    details: error?.details,
+    hint: error?.hint,
+    code: error?.code,
+    error,
+  });
+};
+
+const toSafeError = (error, fallback) => {
+  const safeError = new Error(error?.message || fallback);
+  safeError.details = error?.details;
+  safeError.hint = error?.hint;
+  safeError.code = error?.code;
+  return safeError;
+};
+
 const toProductView = (product) => {
   const quantity = parseNumber(product.stock_quantity, 0);
   const purchasePrice = parseNumber(product.purchase_price, 0);
@@ -46,6 +64,12 @@ const toProductView = (product) => {
     costPrice: purchasePrice,
     purchasePrice,
     salePrice,
+    totalValue: quantity * purchasePrice,
+    totalSoldValue: 0,
+    hasAdditionalCosts: false,
+    lowStockThreshold: 5,
+    category: "ზოგადი",
+    description: "",
     createdAt: product.created_at,
     created_at: product.created_at,
     raw: product,
@@ -100,14 +124,14 @@ export function InventoryProvider({ children }) {
     try {
       const { data, error: fetchError } = await supabase
         .from("products")
-        .select(productSelect)
+        .select("*")
         .eq("user_id", user.id)
         .order("created_at", { ascending: false });
 
       if (fetchError) throw fetchError;
       setProducts((data || []).map(toProductView));
     } catch (err) {
-      console.error("Error loading products from Supabase:", err);
+      logSupabaseError("Error loading products from Supabase", err);
       setError(getErrorMessage(err, "პროდუქტების ჩატვირთვა ვერ მოხერხდა"));
       setProducts([]);
     } finally {
@@ -130,12 +154,14 @@ export function InventoryProvider({ children }) {
       const { data, error: insertError } = await supabase
         .from("products")
         .insert(toProductRow(productData, user.id))
-        .select(productSelect)
+        .select("*")
         .single();
 
       if (insertError) {
-        setError(getErrorMessage(insertError, "პროდუქტის დამატება ვერ მოხერხდა"));
-        throw insertError;
+        logSupabaseError("Failed to create product in Supabase", insertError);
+        const safeError = toSafeError(insertError, "პროდუქტის დამატება ვერ მოხერხდა");
+        setError(safeError.message);
+        throw safeError;
       }
 
       await refresh();
@@ -160,8 +186,10 @@ export function InventoryProvider({ children }) {
         .eq("user_id", user.id);
 
       if (updateError) {
-        setError(getErrorMessage(updateError, "პროდუქტის განახლება ვერ მოხერხდა"));
-        throw updateError;
+        logSupabaseError("Failed to update product in Supabase", updateError);
+        const safeError = toSafeError(updateError, "პროდუქტის განახლება ვერ მოხერხდა");
+        setError(safeError.message);
+        throw safeError;
       }
 
       await refresh();
@@ -185,8 +213,10 @@ export function InventoryProvider({ children }) {
         .eq("user_id", user.id);
 
       if (deleteError) {
-        setError(getErrorMessage(deleteError, "პროდუქტის წაშლა ვერ მოხერხდა"));
-        throw deleteError;
+        logSupabaseError("Failed to delete product from Supabase", deleteError);
+        const safeError = toSafeError(deleteError, "პროდუქტის წაშლა ვერ მოხერხდა");
+        setError(safeError.message);
+        throw safeError;
       }
 
       await refresh();
