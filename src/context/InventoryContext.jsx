@@ -1,8 +1,16 @@
-import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import { supabase } from "../lib/supabaseClient";
+import { useAuth } from "./AuthContext";
 
 const InventoryContext = createContext(null);
 
-// ✅ უსაფრთხო ჰუკი კონტექსტისთვის
 export function useInventory() {
   const context = useContext(InventoryContext);
   if (!context) {
@@ -11,186 +19,229 @@ export function useInventory() {
   return context;
 }
 
-// ✅ ჰელპერი: localStorage-ის უსაფრთხო წაკითხვა
-const loadInventoryFromStorage = () => {
-  try {
-    const raw = localStorage.getItem("inventory");
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch (e) {
-    console.error("Failed to parse inventory from localStorage:", e);
-    return [];
-  }
+const productSelect =
+  "id, user_id, name, sku, unit, purchase_price, sale_price, stock_quantity, created_at";
+
+const parseNumber = (value, fallback = 0) => {
+  const num = typeof value === "number" ? value : parseFloat(value);
+  return isNaN(num) ? fallback : num;
 };
 
-// ✅ ჰელპერი: მონაცემების შენახვა
-const saveInventoryToStorage = (products) => {
-  try {
-    localStorage.setItem("inventory", JSON.stringify(products));
-    return true;
-  } catch (e) {
-    console.error("Failed to save inventory to localStorage:", e);
-    return false;
-  }
+const toProductView = (product) => {
+  const quantity = parseNumber(product.stock_quantity, 0);
+  const purchasePrice = parseNumber(product.purchase_price, 0);
+  const salePrice = parseNumber(product.sale_price, purchasePrice);
+
+  return {
+    id: product.id,
+    userId: product.user_id,
+    name: product.name || "",
+    sku: product.sku || "",
+    unit: product.unit || "ცალი",
+    quantity,
+    qty: quantity,
+    stockQuantity: quantity,
+    price: purchasePrice,
+    basePrice: purchasePrice,
+    costPrice: purchasePrice,
+    purchasePrice,
+    salePrice,
+    createdAt: product.created_at,
+    created_at: product.created_at,
+    raw: product,
+  };
 };
 
-// ✅ ჰელპერი: უნიკალური ID გენერაცია
-const generateId = () => crypto.randomUUID?.() || String(Date.now() + Math.random());
+const toProductRow = (data, userId) => {
+  const purchasePrice = parseNumber(
+    data.purchasePrice ?? data.purchase_price ?? data.costPrice ?? data.basePrice ?? data.price,
+    0,
+  );
+  const salePrice = parseNumber(
+    data.salePrice ?? data.sale_price ?? data.price ?? data.costPrice ?? data.basePrice,
+    purchasePrice,
+  );
+
+  return {
+    ...(userId ? { user_id: userId } : {}),
+    name: data.name?.trim() || "",
+    sku: data.sku?.trim() || null,
+    unit: data.unit || "ცალი",
+    purchase_price: purchasePrice,
+    sale_price: salePrice,
+    stock_quantity: parseNumber(data.stockQuantity ?? data.stock_quantity ?? data.qty ?? data.quantity, 0),
+  };
+};
+
+const getErrorMessage = (error, fallback) => error?.message || fallback;
 
 export function InventoryProvider({ children }) {
+  const { user, authLoading } = useAuth();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // 🔁 ინიციალიზაცია
-  useEffect(() => {
-    try {
-      const saved = loadInventoryFromStorage();
-      setProducts(saved);
+  const refresh = useCallback(async () => {
+    if (authLoading) {
+      setLoading(true);
+      return;
+    }
+
+    if (!user?.id) {
+      setProducts([]);
+      setLoading(false);
       setError(null);
-    } catch (e) {
-      console.error("Error loading inventory:", e);
-      setError("Failed to load inventory");
+      return;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const { data, error: fetchError } = await supabase
+        .from("products")
+        .select(productSelect)
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+
+      if (fetchError) throw fetchError;
+      setProducts((data || []).map(toProductView));
+    } catch (err) {
+      console.error("Error loading products from Supabase:", err);
+      setError(getErrorMessage(err, "პროდუქტების ჩატვირთვა ვერ მოხერხდა"));
+      setProducts([]);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [authLoading, user?.id]);
 
-  // 💾 ავტომატური შენახვა ცვლილებისას
   useEffect(() => {
-    if (!loading) {
-      saveInventoryToStorage(products);
-    }
-  }, [products, loading]);
+    refresh();
+  }, [refresh]);
 
-  // 📡 ტაბებს შორის სინქრონიზაცია
-  useEffect(() => {
-    const handleStorageChange = (e) => {
-      if (e.key === "inventory") {
-        const updated = loadInventoryFromStorage();
-        setProducts(updated);
+  const addProduct = useCallback(
+    async (productData) => {
+      if (!user?.id) {
+        const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+        setError(authError.message);
+        throw authError;
       }
-    };
-    window.addEventListener("storage", handleStorageChange);
-    return () => window.removeEventListener("storage", handleStorageChange);
-  }, []);
 
-  // ➕ პროდუქტის დამატება
-  const addProduct = useCallback((productData) => {
-    const newProduct = {
-      id: generateId(),
-      ...productData,
-      quantity: Number(productData.quantity) || 0,
-      price: Number(productData.price) || 0,
-      createdAt: new Date().toISOString(),
-    };
+      const { data, error: insertError } = await supabase
+        .from("products")
+        .insert(toProductRow(productData, user.id))
+        .select(productSelect)
+        .single();
 
-    setProducts((prev) => {
-      const updated = [...prev, newProduct];
-      saveInventoryToStorage(updated);
-      return updated;
-    });
-    
-    return newProduct;
-  }, []);
-
-  // ✏️ პროდუქტის განახლება
-  const updateProduct = useCallback((id, updates) => {
-    let success = false;
-    
-    setProducts((prev) => {
-      const exists = prev.some((p) => p.id === id);
-      if (!exists) return prev;
-      
-      success = true;
-      const updated = prev.map((product) =>
-        product.id === id
-          ? { 
-              ...product, 
-              ...updates,
-              quantity: updates.quantity !== undefined ? Number(updates.quantity) : product.quantity,
-              price: updates.price !== undefined ? Number(updates.price) : product.price,
-              updatedAt: new Date().toISOString(),
-            }
-          : product
-      );
-      
-      saveInventoryToStorage(updated);
-      return updated;
-    });
-    
-    return success;
-  }, []);
-
-  // 🗑️ პროდუქტის წაშლა
-  const deleteProduct = useCallback((id) => {
-    let deleted = false;
-    
-    setProducts((prev) => {
-      const filtered = prev.filter((p) => p.id !== id);
-      if (filtered.length !== prev.length) {
-        deleted = true;
-        saveInventoryToStorage(filtered);
-        return filtered;
+      if (insertError) {
+        setError(getErrorMessage(insertError, "პროდუქტის დამატება ვერ მოხერხდა"));
+        throw insertError;
       }
-      return prev;
-    });
-    
-    return deleted;
-  }, []);
 
-  // 🔍 პროდუქტის მოძიება ID-ით
-  const getProductById = useCallback((id) => {
-    return products.find((p) => p.id === id) || null;
-  }, [products]);
+      await refresh();
+      return data ? toProductView(data) : null;
+    },
+    [refresh, user?.id],
+  );
 
-  // 📊 სტატისტიკის მიღება (ოფციონალური, მაგრამ სასარგებლო)
+  const updateProduct = useCallback(
+    async (id, updates) => {
+      if (!user?.id) {
+        const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+        setError(authError.message);
+        throw authError;
+      }
+
+      const current = products.find((product) => product.id === id);
+      const { error: updateError } = await supabase
+        .from("products")
+        .update(toProductRow({ ...(current || {}), ...updates }))
+        .eq("id", id)
+        .eq("user_id", user.id);
+
+      if (updateError) {
+        setError(getErrorMessage(updateError, "პროდუქტის განახლება ვერ მოხერხდა"));
+        throw updateError;
+      }
+
+      await refresh();
+      return true;
+    },
+    [products, refresh, user?.id],
+  );
+
+  const deleteProduct = useCallback(
+    async (id) => {
+      if (!user?.id) {
+        const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+        setError(authError.message);
+        throw authError;
+      }
+
+      const { error: deleteError } = await supabase
+        .from("products")
+        .delete()
+        .eq("id", id)
+        .eq("user_id", user.id);
+
+      if (deleteError) {
+        setError(getErrorMessage(deleteError, "პროდუქტის წაშლა ვერ მოხერხდა"));
+        throw deleteError;
+      }
+
+      await refresh();
+      return true;
+    },
+    [refresh, user?.id],
+  );
+
+  const getProductById = useCallback(
+    (id) => products.find((product) => product.id === id) || null,
+    [products],
+  );
+
   const getInventoryStats = useCallback(() => {
-    const totalItems = products.reduce((sum, p) => sum + (p.quantity || 0), 0);
-    const totalValue = products.reduce((sum, p) => sum + (p.price || 0) * (p.quantity || 0), 0);
-    const lowStock = products.filter((p) => (p.quantity || 0) < (p.lowStockThreshold || 5));
-    
+    const totalItems = products.reduce((sum, product) => sum + parseNumber(product.quantity, 0), 0);
+    const totalValue = products.reduce(
+      (sum, product) => sum + parseNumber(product.price, 0) * parseNumber(product.quantity, 0),
+      0,
+    );
+
     return {
       totalProducts: products.length,
       totalItems,
       totalValue: parseFloat(totalValue.toFixed(2)),
-      lowStockCount: lowStock.length,
-      lowStockProducts: lowStock,
+      lowStockCount: 0,
+      lowStockProducts: [],
     };
   }, [products]);
 
-  // ♻️ ხელით განახლება (თუ საჭირო გახდა)
-  const refresh = useCallback(() => {
-    setLoading(true);
-    try {
-      const saved = loadInventoryFromStorage();
-      setProducts(saved);
-      setError(null);
-    } catch (e) {
-      console.error("Error refreshing inventory:", e);
-      setError("Failed to refresh");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  // 🧠 მემორიზებული კონტექსტის მნიშვნელობა
-  const value = useMemo(() => ({
-    products,
-    loading,
-    error,
-    addProduct,
-    updateProduct,
-    deleteProduct,
-    getProductById,
-    getInventoryStats,
-    refresh,
-  }), [products, loading, error, addProduct, updateProduct, deleteProduct, getProductById, getInventoryStats, refresh]);
+  const value = useMemo(
+    () => ({
+      products,
+      loading,
+      error,
+      addProduct,
+      updateProduct,
+      deleteProduct,
+      getProductById,
+      getInventoryStats,
+      refresh,
+    }),
+    [
+      products,
+      loading,
+      error,
+      addProduct,
+      updateProduct,
+      deleteProduct,
+      getProductById,
+      getInventoryStats,
+      refresh,
+    ],
+  );
 
   return (
-    <InventoryContext.Provider value={value}>
-      {children}
-    </InventoryContext.Provider>
+    <InventoryContext.Provider value={value}>{children}</InventoryContext.Provider>
   );
 }

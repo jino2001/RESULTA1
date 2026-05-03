@@ -341,11 +341,15 @@ export default function ProductDetail() {
     [navigate, id, product]
   );
 
-  const confirmDelete = useCallback(() => {
+  const confirmDelete = useCallback(async () => {
     if (!product) return;
-    setFullInventory(inventory.filter((p) => p.id !== product.id));
-    setDeleteConfirm(false);
-    navigate("/inventory");
+    try {
+      await setFullInventory(inventory.filter((p) => p.id !== product.id));
+      setDeleteConfirm(false);
+      navigate("/inventory");
+    } catch (err) {
+      console.error("Failed to delete product:", err);
+    }
   }, [product, inventory, setFullInventory, navigate]);
 
   /* ───── LOADING / ERROR ───────────────────────────────── */

@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
 import { useAuth } from "./AuthContext";
+import { supabase } from "../lib/supabaseClient";
 import { normalizePaymentStatus } from "../utils/paymentStatus";
 
 const FinancialContext = createContext(null);
@@ -21,6 +22,63 @@ const normalizeText = (text) => String(text || "").toLowerCase().trim();
 
 const generateId = () =>
   crypto.randomUUID?.() || String(Date.now() + Math.random());
+
+const productSelect =
+  "id, user_id, name, sku, unit, purchase_price, sale_price, stock_quantity, created_at";
+
+const toInventoryProduct = (product) => {
+  const qty = parseNumber(product.stock_quantity, 0);
+  const purchasePrice = parseNumber(product.purchase_price, 0);
+  const salePrice = parseNumber(product.sale_price, purchasePrice);
+
+  return {
+    id: product.id,
+    userId: product.user_id,
+    name: product.name || "",
+    sku: product.sku || "",
+    unit: product.unit || "ცალი",
+    qty,
+    quantity: qty,
+    stockQuantity: qty,
+    price: purchasePrice,
+    basePrice: purchasePrice,
+    costPrice: purchasePrice,
+    purchasePrice,
+    salePrice,
+    totalValue: qty * purchasePrice,
+    totalSoldValue: 0,
+    hasAdditionalCosts: false,
+    lowStockThreshold: 5,
+    category: "ზოგადი",
+    description: "",
+    createdAt: product.created_at,
+    created_at: product.created_at,
+    raw: product,
+  };
+};
+
+const toProductRow = (data, userId) => {
+  const purchasePrice = parseNumber(
+    data.purchasePrice ?? data.purchase_price ?? data.costPrice ?? data.basePrice ?? data.price,
+    0,
+  );
+  const salePrice = parseNumber(
+    data.salePrice ?? data.sale_price ?? data.price ?? data.costPrice ?? data.basePrice,
+    purchasePrice,
+  );
+
+  return {
+    ...(userId ? { user_id: userId } : {}),
+    name: data.name?.trim() || "",
+    sku: data.sku?.trim() || null,
+    unit: data.unit || "ცალი",
+    purchase_price: purchasePrice,
+    sale_price: salePrice,
+    stock_quantity: parseNumber(data.stockQuantity ?? data.stock_quantity ?? data.qty ?? data.quantity, 0),
+  };
+};
+
+const getErrorMessage = (error, fallback) => error?.message || fallback;
 
 // ─── localStorage ────────────────────────────────────────────────────────────
 
@@ -233,13 +291,35 @@ export function FinancialProvider({ children }) {
 
   // ─── Load ──────────────────────────────────────────────────────────────────
 
-  const loadFinancialData = useCallback(() => {
-    if (!user?.email) {
+  const loadProducts = useCallback(async () => {
+    if (!user?.id) {
+      setInventory([]);
+      return [];
+    }
+
+    const { data, error: productsError } = await supabase
+      .from("products")
+      .select(productSelect)
+      .eq("user_id", user.id)
+      .order("created_at", { ascending: false });
+
+    if (productsError) {
+      throw productsError;
+    }
+
+    const nextProducts = (data || []).map(toInventoryProduct);
+    setInventory(nextProducts);
+    return nextProducts;
+  }, [user?.id]);
+
+  const loadFinancialData = useCallback(async () => {
+    if (!user?.email || !user?.id) {
       setSales([]); setPurchases([]); setVendors([]);
       setInventory([]); setStockMovements([]);
       setLoading(false);
       return;
     }
+    setLoading(true);
     try {
       const data = loadFromStorage(user.email);
       if (data) {
@@ -252,23 +332,23 @@ export function FinancialProvider({ children }) {
           paymentStatus: normalizePaymentStatus(purchase.paymentStatus),
         })));
         setVendors(data.vendors || []);
-        setInventory(data.inventory || []);
         setStockMovements(data.stockMovements || []); // ← ახალი
       } else {
         saveToStorage(user.email, {
           sales: [], purchases: [], vendors: [],
-          inventory: [], stockMovements: [],
+          stockMovements: [],
         });
       }
+      await loadProducts();
       setError(null);
     } catch (e) {
       console.error("Error loading data:", e);
-      setError("მონაცემების ჩატვირთვა ვერ მოხერხდა");
+      setError(getErrorMessage(e, "მონაცემების ჩატვირთვა ვერ მოხერხდა"));
     } finally {
       setLoading(false);
       setLastSync(new Date().toISOString());
     }
-  }, [user?.email]);
+  }, [loadProducts, user?.email, user?.id]);
 
   useEffect(() => {
     loadFinancialData();
@@ -281,11 +361,11 @@ export function FinancialProvider({ children }) {
 
   // ─── Persist ───────────────────────────────────────────────────────────────
 
-  const persistData = useCallback((s, p, v, inv, movements) => {
+  const persistData = useCallback((s, p, v, _inv, movements) => {
     if (!user?.email) return false;
     const ok = saveToStorage(user.email, {
       sales: s, purchases: p, vendors: v,
-      inventory: inv, stockMovements: movements,
+      stockMovements: movements,
     });
     if (ok) setLastSync(new Date().toISOString());
     return ok;
@@ -314,8 +394,8 @@ export function FinancialProvider({ children }) {
    * @param {string}  [params.refId]    — purchase/sale-ის id
    * @param {string}  [params.refType]
    */
-  const addStockMovement = useCallback((params) => {
-    if (!user?.email) return null;
+  const addStockMovement = useCallback(async (params) => {
+    if (!user?.id) return null;
 
     const product = inventory.find((p) => p.id === params.productId);
     if (!product) return null;
@@ -369,13 +449,27 @@ export function FinancialProvider({ children }) {
       updatedMovements
     );
 
-    if (persistData(sales, purchases, vendors, finalInventory, updatedMovements)) {
-      setInventory(finalInventory);
+    const finalProduct = finalInventory.find((p) => p.id === updatedProduct.id);
+
+    const { error: updateError } = await supabase
+      .from("products")
+      .update(toProductRow(finalProduct || updatedProduct))
+      .eq("id", updatedProduct.id)
+      .eq("user_id", user.id);
+
+    if (updateError) {
+      console.error("Failed to update product stock in Supabase:", updateError);
+      setError(getErrorMessage(updateError, "მარაგის განახლება ვერ მოხერხდა"));
+      throw updateError;
+    }
+
+    if (persistData(sales, purchases, vendors, inventory, updatedMovements)) {
       setStockMovements(updatedMovements);
+      await loadProducts();
       return movement;
     }
     return null;
-  }, [user?.email, inventory, stockMovements, sales, purchases, vendors, persistData]);
+  }, [user?.id, inventory, stockMovements, sales, purchases, vendors, persistData, loadProducts]);
 
   /**
    * getMovementsForProduct — კონკრეტული პროდუქტის ისტორია
@@ -741,8 +835,12 @@ export function FinancialProvider({ children }) {
    * addInventoryProduct — პირდაპირ inventory-ში პროდუქტის დამატება (vendor-ის გარეშე)
    * გამოიყენება Inventory გვერდის ფორმიდან
    */
-  const addInventoryProduct = useCallback((data) => {
-    if (!user?.email) return null;
+  const addInventoryProduct = useCallback(async (data) => {
+    if (!user?.id) {
+      const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+      setError(authError.message);
+      throw authError;
+    }
 
     const productName = data.name?.trim();
     if (!productName) return null;
@@ -753,55 +851,103 @@ export function FinancialProvider({ children }) {
     );
     if (exists) return exists;
 
-    const newProduct = {
-      id: generateId(),
-      name: productName,
-      vendorName: data.vendorName?.trim() || "",
-      qty: 0,
-      price: parseNumber(data.price, 0),
-      basePrice: parseNumber(data.price, 0),
-      costPrice: parseNumber(data.price, 0),
-      totalValue: 0,
-      totalSoldValue: 0,
-      unit: data.unit || "ცალი",
-      hasAdditionalCosts: false,
-      lowStockThreshold: data.unit === "მომსახურება" ? null : parseNumber(data.lowStockThreshold, 5),
-      category: data.category?.trim() || "ზოგადი",
-      description: data.description?.trim() || "",
-      createdAt: new Date().toISOString(),
-    };
+    setError(null);
 
-    const updatedInventory = [...inventory, newProduct];
+    const { data: insertedProduct, error: insertError } = await supabase
+      .from("products")
+      .insert(toProductRow({ ...data, name: productName, qty: 0 }, user.id))
+      .select(productSelect)
+      .single();
 
-    if (persistData(sales, purchases, vendors, updatedInventory, stockMovements)) {
-      setInventory(updatedInventory);
-      return newProduct;
+    if (insertError) {
+      console.error("Failed to create product in Supabase:", insertError);
+      setError(getErrorMessage(insertError, "პროდუქტის დამატება ვერ მოხერხდა"));
+      throw insertError;
     }
-    return null;
-  }, [user?.email, inventory, sales, purchases, vendors, stockMovements, persistData]);
+
+    await loadProducts();
+    return insertedProduct ? toInventoryProduct(insertedProduct) : null;
+  }, [inventory, loadProducts, user?.id]);
 
   /**
    * setFullInventory — მხოლოდ metadata-სთვის (სახელი, კატეგორია, lowStockThreshold...)
    * qty/costPrice-ს ცვლილებისთვის გამოიყენე addStockMovement
    */
-  const setFullInventory = useCallback((newInv) => {
-    if (!user?.email) return false;
-    if (persistData(sales, purchases, vendors, newInv, stockMovements)) {
-      setInventory(newInv); return true;
+  const setFullInventory = useCallback(async (newInv) => {
+    if (!user?.id) {
+      const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+      setError(authError.message);
+      throw authError;
     }
-    return false;
-  }, [user?.email, sales, purchases, vendors, stockMovements, persistData]);
 
-  const updateInventoryItem = useCallback((id, updates) => {
-    if (!user?.email) return false;
-    const updated = inventory.map((item) =>
-      item.id === id ? { ...item, ...updates, updatedAt: new Date().toISOString() } : item
-    );
-    if (persistData(sales, purchases, vendors, updated, stockMovements)) {
-      setInventory(updated); return true;
+    setError(null);
+
+    const nextIds = new Set(newInv.map((product) => product.id));
+    const deletedIds = inventory
+      .filter((product) => !nextIds.has(product.id))
+      .map((product) => product.id);
+
+    if (deletedIds.length > 0) {
+      const { error: deleteError } = await supabase
+        .from("products")
+        .delete()
+        .in("id", deletedIds)
+        .eq("user_id", user.id);
+
+      if (deleteError) {
+        console.error("Failed to delete product from Supabase:", deleteError);
+        setError(getErrorMessage(deleteError, "პროდუქტის წაშლა ვერ მოხერხდა"));
+        throw deleteError;
+      }
+    } else {
+      const updates = newInv.filter((product) =>
+        inventory.some((current) => current.id === product.id)
+      );
+
+      await Promise.all(
+        updates.map((product) =>
+          supabase
+            .from("products")
+            .update(toProductRow(product))
+            .eq("id", product.id)
+            .eq("user_id", user.id)
+            .then(({ error: updateError }) => {
+              if (updateError) throw updateError;
+            })
+        )
+      );
     }
-    return false;
-  }, [user?.email, sales, purchases, vendors, inventory, stockMovements, persistData]);
+
+    await loadProducts();
+    return true;
+  }, [inventory, loadProducts, user?.id]);
+
+  const updateInventoryItem = useCallback(async (id, updates) => {
+    if (!user?.id) {
+      const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+      setError(authError.message);
+      throw authError;
+    }
+
+    setError(null);
+
+    const current = inventory.find((item) => item.id === id);
+    const nextProduct = { ...(current || {}), ...updates };
+    const { error: updateError } = await supabase
+      .from("products")
+      .update(toProductRow(nextProduct))
+      .eq("id", id)
+      .eq("user_id", user.id);
+
+    if (updateError) {
+      console.error("Failed to update product in Supabase:", updateError);
+      setError(getErrorMessage(updateError, "პროდუქტის განახლება ვერ მოხერხდა"));
+      throw updateError;
+    }
+
+    await loadProducts();
+    return true;
+  }, [inventory, loadProducts, user?.id]);
 
   // ─── Stats ─────────────────────────────────────────────────────────────────
 

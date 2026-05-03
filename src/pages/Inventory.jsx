@@ -539,7 +539,7 @@ export default function Inventory() {
     }
 
     try {
-      const result = addInventoryProduct({
+      const result = await addInventoryProduct({
         name: newProd.name.trim(),
         price: parseNumber(newProd.price),
         unit: newProd.unit,
@@ -560,9 +560,9 @@ export default function Inventory() {
     }
   }, [newProd, addInventoryProduct]);
 
-  const handleStockAdjust = useCallback(({ type, qty, unitCost, note, date }) => {
+  const handleStockAdjust = useCallback(async ({ type, qty, unitCost, note, date }) => {
     if (!adjustProduct) return;
-    addStockMovement({
+    await addStockMovement({
       type,
       productId: adjustProduct.id,
       productName: adjustProduct.name,
@@ -573,10 +573,14 @@ export default function Inventory() {
     });
   }, [adjustProduct, addStockMovement]);
 
-  const confirmDelete = useCallback(() => {
+  const confirmDelete = useCallback(async () => {
     if (!deleteConfirm) return;
-    setFullInventory(inventory.filter((p) => p.id !== deleteConfirm.id));
-    setDeleteConfirm(null);
+    try {
+      await setFullInventory(inventory.filter((p) => p.id !== deleteConfirm.id));
+      setDeleteConfirm(null);
+    } catch (err) {
+      console.error("Failed to delete product:", err);
+    }
   }, [deleteConfirm, inventory, setFullInventory]);
 
   const handleRecalculate = useCallback(async () => {
