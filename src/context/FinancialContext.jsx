@@ -28,7 +28,7 @@ const productSelect =
   "id, user_id, name, sku, unit, purchase_price, sale_price, stock_quantity, created_at";
 
 const supplierSelect =
-  "id, user_id, name, identification_number, email, phone, address, created_at";
+  "id, user_id, name, identification_number, email, phone, address, supplier_type, notes, created_at";
 
 const saleSelect =
   "id, user_id, client_id, invoice_id, sale_number, sale_date, status, payment_method, subtotal, discount_amount, tax_amount, total_amount, notes, created_at, updated_at";
@@ -117,6 +117,9 @@ const toVendorView = (supplier) => ({
   email: supplier.email || "",
   phone: supplier.phone || "",
   address: supplier.address || "",
+  supplierType: supplier.supplier_type || "general",
+  supplier_type: supplier.supplier_type || "general",
+  notes: supplier.notes || "",
   createdAt: supplier.created_at,
   created_at: supplier.created_at,
   raw: supplier,
@@ -130,6 +133,8 @@ const toSupplierRow = (data, userId) => ({
   email: data.email?.trim() || null,
   phone: data.phone?.trim() || null,
   address: data.address?.trim() || null,
+  supplier_type: data.supplierType || data.supplier_type || "general",
+  notes: data.notes?.trim() || null,
 });
 
 const normalizeSaleStatus = (status) => {
@@ -1500,7 +1505,7 @@ export function FinancialProvider({ children }) {
 
   const getSaleById = useCallback((id) => sales.find((s) => s.id === id) || null, [sales]);
   const getPurchaseById = useCallback((id) => purchases.find((p) => p.id === id) || null, [purchases]);
-  const getVendorById = useCallback((id) => vendors.find((v) => v.id === id) || null, [vendors]);
+  const getVendorById = useCallback((id) => vendors.find((v) => String(v.id) === String(id)) || null, [vendors]);
   const getProductById = useCallback((id) => inventory.find((p) => p.id === id) || null, [inventory]);
   const getProductByName = useCallback((name) => findProductByName(name), [findProductByName]);
 

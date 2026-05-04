@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
+import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
 
 const EmployeesContext = createContext(null);
@@ -9,14 +10,62 @@ export function useEmployees() {
   return ctx;
 }
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
+const EMPLOYEE_COLUMNS = new Set([
+  "id",
+  "user_id",
+  "name",
+  "position",
+  "email",
+  "phone",
+  "personal_id",
+  "address",
+  "bank_account",
+  "salary",
+  "employment_type",
+  "status",
+  "hire_date",
+  "termination_date",
+  "notes",
+  "raw_data",
+  "created_at",
+  "updated_at",
+]);
 
-const STORAGE_KEY = "allEmployees";
+const FRONTEND_FIELDS = new Set([
+  "id",
+  "firstName",
+  "lastName",
+  "name",
+  "position",
+  "department",
+  "email",
+  "phone",
+  "personalId",
+  "address",
+  "bankAccount",
+  "salary",
+  "salaryType",
+  "pensionEnrolled",
+  "incomeTaxRate",
+  "employmentType",
+  "contractType",
+  "contractEnd",
+  "schedule",
+  "status",
+  "hireDate",
+  "terminationDate",
+  "terminationReason",
+  "notes",
+  "createdAt",
+  "updatedAt",
+]);
 
 const generateId = () => {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
   return `emp_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 };
+
+const todayISO = () => new Date().toISOString().split("T")[0];
 
 const parseMoney = (value, fallback = 0) => {
   if (typeof value === "number") return Number.isFinite(value) ? value : fallback;
@@ -30,19 +79,73 @@ const parseMoney = (value, fallback = 0) => {
   return Number.isFinite(n) ? n : fallback;
 };
 
-const normalizeEmailKey = (email) => String(email || "").trim().toLowerCase();
+const safeTrim = (value) => (typeof value === "string" ? value.trim() : "");
 
-const todayISO = () => new Date().toISOString().split("T")[0];
+const logSupabaseError = (label, error) => {
+  if (!error) return;
+  console.error(label, {
+    message: error.message,
+    details: error.details,
+    hint: error.hint,
+    code: error.code,
+    error,
+  });
+};
+
+const splitName = (fullName = "") => {
+  const parts = String(fullName || "").trim().split(/\s+/).filter(Boolean);
+  return {
+    firstName: parts[0] || "",
+    lastName: parts.slice(1).join(" "),
+  };
+};
+
+const buildName = (employee = {}) => {
+  const joined = [employee.firstName, employee.lastName].filter(Boolean).join(" ").trim();
+  return safeTrim(employee.name) || joined || safeTrim(employee.email) || "თანამშრომელი";
+};
+
+const extractRawData = (employee = {}) => {
+  const raw = {
+    ...(employee.raw_data && typeof employee.raw_data === "object" ? employee.raw_data : {}),
+    ...(employee.rawData && typeof employee.rawData === "object" ? employee.rawData : {}),
+  };
+
+  Object.entries(employee).forEach(([key, value]) => {
+    if (!FRONTEND_FIELDS.has(key) && !EMPLOYEE_COLUMNS.has(key) && value !== undefined) {
+      raw[key] = value;
+    }
+  });
+
+  [
+    "firstName",
+    "lastName",
+    "department",
+    "salaryType",
+    "pensionEnrolled",
+    "incomeTaxRate",
+    "schedule",
+    "contractType",
+    "contractEnd",
+    "terminationReason",
+  ].forEach((key) => {
+    if (employee[key] !== undefined) raw[key] = employee[key];
+  });
+
+  return raw;
+};
 
 const normalizeEmployee = (employee = {}) => ({
   id: employee.id || generateId(),
-  firstName: employee.firstName?.trim?.() || "",
-  lastName: employee.lastName?.trim?.() || "",
-  position: employee.position?.trim?.() || "",
-  department: employee.department?.trim?.() || "",
-  email: employee.email?.trim?.() || "",
-  phone: employee.phone?.trim?.() || "",
-  address: employee.address?.trim?.() || "",
+  firstName: safeTrim(employee.firstName),
+  lastName: safeTrim(employee.lastName),
+  position: safeTrim(employee.position),
+  department: safeTrim(employee.department),
+  email: safeTrim(employee.email),
+  phone: safeTrim(employee.phone),
+  personalId: safeTrim(employee.personalId),
+  address: safeTrim(employee.address),
+  bankAccount: safeTrim(employee.bankAccount),
   hireDate: employee.hireDate || todayISO(),
   salaryType: ["monthly", "hourly", "project"].includes(employee.salaryType)
     ? employee.salaryType
@@ -51,10 +154,10 @@ const normalizeEmployee = (employee = {}) => ({
   pensionEnrolled: employee.pensionEnrolled !== false,
   incomeTaxRate: parseMoney(employee.incomeTaxRate, null),
   schedule: employee.schedule && typeof employee.schedule === "object" ? employee.schedule : {},
-  contractType: employee.contractType || "",
+  employmentType: employee.employmentType || employee.contractType || "",
+  contractType: employee.contractType || employee.employmentType || "",
   contractEnd: employee.contractEnd || null,
-  notes: employee.notes?.trim?.() || "",
-  // ძველი ჩანაწერებისთვის, სადაც status არ იყო შენახული, default არის active
+  notes: safeTrim(employee.notes),
   status: employee.status === "inactive" ? "inactive" : "active",
   terminationDate: employee.terminationDate || null,
   terminationReason: employee.terminationReason || "",
@@ -62,203 +165,255 @@ const normalizeEmployee = (employee = {}) => ({
   updatedAt: employee.updatedAt || null,
 });
 
-const loadFromStorage = () => {
-  try {
-    if (typeof window === "undefined") return {};
+const mapEmployeeFromSupabase = (row = {}) => {
+  const raw = row.raw_data && typeof row.raw_data === "object" ? row.raw_data : {};
+  const fallbackName = splitName(row.name);
+  const merged = {
+    ...raw,
+    id: row.id,
+    name: row.name,
+    firstName: raw.firstName ?? fallbackName.firstName,
+    lastName: raw.lastName ?? fallbackName.lastName,
+    position: row.position ?? raw.position,
+    email: row.email ?? raw.email,
+    phone: row.phone ?? raw.phone,
+    personalId: row.personal_id ?? raw.personalId,
+    address: row.address ?? raw.address,
+    bankAccount: row.bank_account ?? raw.bankAccount,
+    salary: row.salary ?? raw.salary,
+    employmentType: row.employment_type ?? raw.employmentType,
+    status: row.status ?? raw.status,
+    hireDate: row.hire_date ?? raw.hireDate,
+    terminationDate: row.termination_date ?? raw.terminationDate,
+    notes: row.notes ?? raw.notes,
+    createdAt: row.created_at ?? raw.createdAt,
+    updatedAt: row.updated_at ?? raw.updatedAt,
+  };
 
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return {};
-
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  } catch (e) {
-    console.error("Failed to parse allEmployees:", e);
-    return {};
-  }
+  const normalized = normalizeEmployee(merged);
+  return { ...raw, ...normalized };
 };
 
-const saveToStorage = (allData) => {
-  try {
-    if (typeof window === "undefined") return false;
+const mapEmployeeToSupabase = (employee = {}, userId) => {
+  const normalized = normalizeEmployee(employee);
 
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(allData));
-    return true;
-  } catch (e) {
-    console.error("Failed to save employees:", e);
-    return false;
-  }
+  return {
+    id: normalized.id,
+    user_id: userId,
+    name: buildName(normalized),
+    position: normalized.position || null,
+    email: normalized.email || null,
+    phone: normalized.phone || null,
+    personal_id: normalized.personalId || null,
+    address: normalized.address || null,
+    bank_account: normalized.bankAccount || null,
+    salary: normalized.salary,
+    employment_type: normalized.employmentType || normalized.contractType || null,
+    status: normalized.status,
+    hire_date: normalized.hireDate || null,
+    termination_date: normalized.terminationDate || null,
+    notes: normalized.notes || null,
+    raw_data: extractRawData({ ...employee, ...normalized }),
+  };
 };
 
 const getMonthlyEquivalent = (employee) => {
   const salary = parseMoney(employee?.salary);
   if (employee?.salaryType === "monthly") return salary;
-  if (employee?.salaryType === "hourly") return salary * 168; // 8h × 21 დღე
-  return 0; // project არ შედის monthly payroll fund-ში
+  if (employee?.salaryType === "hourly") return salary * 168;
+  return 0;
 };
-
-// ─── Provider ────────────────────────────────────────────────────────────────
 
 export function EmployeesProvider({ children }) {
   const { user } = useAuth();
-  const userKey = normalizeEmailKey(user?.email);
 
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // ─── Load ──────────────────────────────────────────────────────────────────
-
-  const loadEmployees = useCallback(() => {
-    if (!userKey) {
+  const loadEmployees = useCallback(async () => {
+    if (!user?.id) {
       setEmployees([]);
       setError(null);
       setLoading(false);
       return;
     }
 
+    setLoading(true);
     try {
-      const all = loadFromStorage();
-      const userEmployees = Array.isArray(all[userKey]) ? all[userKey] : [];
-      const normalized = userEmployees.map(normalizeEmployee);
+      const { data, error: queryError } = await supabase
+        .from("employees")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
 
-      // თუ ძველი ჩანაწერები normalize-და, storage-შიც დავაბრუნოთ სუფთა ფორმით
-      if (JSON.stringify(userEmployees) !== JSON.stringify(normalized)) {
-        all[userKey] = normalized;
-        saveToStorage(all);
+      if (queryError) {
+        logSupabaseError("Failed to fetch employees from Supabase", queryError);
+        setError("თანამშრომლების ჩატვირთვა ვერ მოხერხდა");
+        setEmployees([]);
+        return;
       }
 
-      setEmployees(normalized);
+      setEmployees((data || []).map(mapEmployeeFromSupabase));
       setError(null);
-    } catch (e) {
-      console.error("Error loading employees:", e);
+    } catch (err) {
+      console.error("Unexpected error loading employees:", err);
       setError("თანამშრომლების ჩატვირთვა ვერ მოხერხდა");
       setEmployees([]);
     } finally {
       setLoading(false);
     }
-  }, [userKey]);
+  }, [user?.id]);
 
   useEffect(() => {
     loadEmployees();
+  }, [loadEmployees]);
 
-    const handler = (e) => {
-      if (e.key === STORAGE_KEY && userKey) loadEmployees();
-    };
-
-    window.addEventListener("storage", handler);
-    return () => window.removeEventListener("storage", handler);
-  }, [loadEmployees, userKey]);
-
-  // ─── Persist helper ────────────────────────────────────────────────────────
-
-  const persist = useCallback(
-    (updated) => {
-      if (!userKey) return false;
-
-      const normalized = Array.isArray(updated) ? updated.map(normalizeEmployee) : [];
-      const all = loadFromStorage();
-
-      all[userKey] = normalized;
-      return saveToStorage(all);
-    },
-    [userKey]
-  );
-
-  const updateAndPersist = useCallback(
-    (updater) => {
-      if (!userKey) return null;
-
-      const all = loadFromStorage();
-      const current = Array.isArray(all[userKey])
-        ? all[userKey].map(normalizeEmployee)
-        : employees.map(normalizeEmployee);
-
-      const next = updater(current).map(normalizeEmployee);
-
-      all[userKey] = next;
-      if (!saveToStorage(all)) return null;
-
-      setEmployees(next);
-      setError(null);
-      return next;
-    },
-    [userKey, employees]
-  );
-
-  // ─── CRUD ──────────────────────────────────────────────────────────────────
-
-  /**
-   * addEmployee
-   * @param {object} data
-   *   - firstName, lastName, position, department
-   *   - email, phone, address
-   *   - hireDate (YYYY-MM-DD)
-   *   - salaryType: "monthly" | "hourly" | "project"
-   *   - salary (base)
-   *   - schedule: { monday: {start,end}, tuesday: {...}, ... }
-   *   - contractType, contractEnd
-   *   - notes
-   */
   const addEmployee = useCallback(
-    (data = {}) => {
-      if (!userKey) return null;
+    async (data = {}) => {
+      if (!user?.id) return null;
 
-      const newEmp = normalizeEmployee({
+      const newEmp = {
         ...data,
-        id: generateId(),
-        hireDate: data.hireDate || todayISO(),
-        status: "active",
-        terminationDate: null,
-        terminationReason: "",
-        createdAt: new Date().toISOString(),
-        updatedAt: null,
-      });
+        ...normalizeEmployee({
+          ...data,
+          id: data.id || generateId(),
+          hireDate: data.hireDate || todayISO(),
+          status: "active",
+          terminationDate: null,
+          terminationReason: "",
+          createdAt: new Date().toISOString(),
+          updatedAt: null,
+        }),
+      };
 
-      const next = updateAndPersist((current) => [...current, newEmp]);
-      return next ? newEmp : null;
+      try {
+        const { data: inserted, error: insertError } = await supabase
+          .from("employees")
+          .insert(mapEmployeeToSupabase(newEmp, user.id))
+          .select("*")
+          .single();
+
+        if (insertError) {
+          logSupabaseError("Failed to insert employee into Supabase", insertError);
+          setError("თანამშრომლის დამატება ვერ მოხერხდა");
+          return null;
+        }
+
+        const mapped = mapEmployeeFromSupabase(inserted);
+        setEmployees((current) => [mapped, ...current.filter((emp) => emp.id !== mapped.id)]);
+        setError(null);
+        return mapped;
+      } catch (err) {
+        console.error("Unexpected error adding employee:", err);
+        setError("თანამშრომლის დამატება ვერ მოხერხდა");
+        return null;
+      }
     },
-    [userKey, updateAndPersist]
+    [user?.id],
   );
 
   const updateEmployee = useCallback(
-    (id, updates = {}) => {
-      if (!userKey || !id) return false;
+    async (id, updates = {}) => {
+      if (!user?.id || !id) return false;
 
-      const next = updateAndPersist((current) =>
-        current.map((employee) =>
-          String(employee.id) === String(id)
-            ? normalizeEmployee({
-                ...employee,
-                ...updates,
-                id: employee.id,
-                createdAt: employee.createdAt,
-                updatedAt: new Date().toISOString(),
-              })
-            : employee
-        )
-      );
+      const current = employees.find((employee) => String(employee.id) === String(id));
+      if (!current) return false;
 
-      return Boolean(next);
+      const next = {
+        ...current,
+        ...updates,
+        ...normalizeEmployee({
+          ...current,
+          ...updates,
+          id: current.id,
+          createdAt: current.createdAt,
+          updatedAt: new Date().toISOString(),
+        }),
+      };
+
+      const payload = mapEmployeeToSupabase(next, user.id);
+      delete payload.id;
+      delete payload.user_id;
+
+      try {
+        const { data: updated, error: updateError } = await supabase
+          .from("employees")
+          .update(payload)
+          .eq("id", id)
+          .eq("user_id", user.id)
+          .select("*")
+          .single();
+
+        if (updateError) {
+          logSupabaseError("Failed to update employee in Supabase", updateError);
+          setError("თანამშრომლის განახლება ვერ მოხერხდა");
+          return false;
+        }
+
+        const mapped = mapEmployeeFromSupabase(updated);
+        setEmployees((currentEmployees) =>
+          currentEmployees.map((employee) =>
+            String(employee.id) === String(id) ? mapped : employee,
+          ),
+        );
+        setError(null);
+        return true;
+      } catch (err) {
+        console.error("Unexpected error updating employee:", err);
+        setError("თანამშრომლის განახლება ვერ მოხერხდა");
+        return false;
+      }
     },
-    [userKey, updateAndPersist]
+    [employees, user?.id],
   );
 
   const deleteEmployee = useCallback(
-    (id) => {
-      if (!userKey || !id) return false;
+    async (id) => {
+      if (!user?.id || !id) return false;
 
-      const next = updateAndPersist((current) =>
-        current.filter((employee) => String(employee.id) !== String(id))
-      );
+      try {
+        const { count, error: countError } = await supabase
+          .from("expenses")
+          .select("id", { count: "exact", head: true })
+          .eq("user_id", user.id)
+          .eq("employee_id", id);
 
-      return Boolean(next);
+        if (countError) {
+          logSupabaseError("Failed to check employee payroll history", countError);
+          setError("თანამშრომლის წაშლამდე ისტორიის შემოწმება ვერ მოხერხდა");
+          return false;
+        }
+
+        if ((count || 0) > 0) {
+          setError("ამ თანამშრომელს აქვს ხელფასის/ხარჯის ისტორია. ისტორიის შესანარჩუნებლად გამოიყენეთ გათავისუფლება წაშლის ნაცვლად.");
+          return false;
+        }
+
+        const { error: deleteError } = await supabase
+          .from("employees")
+          .delete()
+          .eq("id", id)
+          .eq("user_id", user.id);
+
+        if (deleteError) {
+          logSupabaseError("Failed to delete employee from Supabase", deleteError);
+          setError("თანამშრომლის წაშლა ვერ მოხერხდა");
+          return false;
+        }
+
+        setEmployees((current) => current.filter((employee) => String(employee.id) !== String(id)));
+        setError(null);
+        return true;
+      } catch (err) {
+        console.error("Unexpected error deleting employee:", err);
+        setError("თანამშრომლის წაშლა ვერ მოხერხდა");
+        return false;
+      }
     },
-    [userKey, updateAndPersist]
+    [user?.id],
   );
 
-  /**
-   * terminateEmployee — გათავისუფლება delete-ის გარეშე, ისტორიის შესანარჩუნებლად
-   */
   const terminateEmployee = useCallback(
     (id, { terminationDate, reason } = {}) =>
       updateEmployee(id, {
@@ -266,12 +421,9 @@ export function EmployeesProvider({ children }) {
         terminationDate: terminationDate || todayISO(),
         terminationReason: reason || "",
       }),
-    [updateEmployee]
+    [updateEmployee],
   );
 
-  /**
-   * reactivateEmployee — თანამშრომლის დაბრუნება
-   */
   const reactivateEmployee = useCallback(
     (id) =>
       updateEmployee(id, {
@@ -279,27 +431,23 @@ export function EmployeesProvider({ children }) {
         terminationDate: null,
         terminationReason: "",
       }),
-    [updateEmployee]
+    [updateEmployee],
   );
-
-  // ─── Getters ───────────────────────────────────────────────────────────────
 
   const getEmployeeById = useCallback(
     (id) => employees.find((employee) => String(employee.id) === String(id)) || null,
-    [employees]
+    [employees],
   );
 
   const getActiveEmployees = useCallback(
     () => employees.filter((employee) => employee.status !== "inactive"),
-    [employees]
+    [employees],
   );
 
   const getInactiveEmployees = useCallback(
     () => employees.filter((employee) => employee.status === "inactive"),
-    [employees]
+    [employees],
   );
-
-  // ─── Stats Dashboard-ისთვის ────────────────────────────────────────────────
 
   const getEmployeeStats = useCallback(() => {
     const active = employees.filter((employee) => employee.status !== "inactive");
@@ -307,7 +455,7 @@ export function EmployeesProvider({ children }) {
 
     const monthlySalaryTotal = active.reduce(
       (sum, employee) => sum + getMonthlyEquivalent(employee),
-      0
+      0,
     );
 
     const byDepartment = active.reduce((acc, employee) => {
@@ -333,11 +481,18 @@ export function EmployeesProvider({ children }) {
   }, [employees]);
 
   const refresh = useCallback(() => {
-    setLoading(true);
     loadEmployees();
   }, [loadEmployees]);
 
-  // ─── Context value ─────────────────────────────────────────────────────────
+  const persist = useCallback(
+    async (updated) => {
+      if (!Array.isArray(updated) || !user?.id) return false;
+      setEmployees(updated.map(normalizeEmployee));
+      await loadEmployees();
+      return true;
+    },
+    [loadEmployees, user?.id],
+  );
 
   const value = useMemo(
     () => ({
@@ -358,7 +513,6 @@ export function EmployeesProvider({ children }) {
 
       refresh,
 
-      // Exported helpers for UI consistency
       getMonthlyEquivalent,
       parseMoney,
       persist,
@@ -378,7 +532,7 @@ export function EmployeesProvider({ children }) {
       getEmployeeStats,
       refresh,
       persist,
-    ]
+    ],
   );
 
   return <EmployeesContext.Provider value={value}>{children}</EmployeesContext.Provider>;

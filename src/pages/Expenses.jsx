@@ -76,6 +76,14 @@ const validateExpense = (data) => {
 };
 
 /* ───── CATEGORY ICON MAP (lucide) ──────────────────────── */
+const getSupplierNameForExpense = (expense, suppliers = []) => {
+  const supplierId = expense?.supplierId ?? expense?.supplier_id;
+  if (!supplierId) return expense?.vendor || "";
+
+  const supplier = suppliers.find((item) => String(item.id) === String(supplierId));
+  return supplier?.name || expense?.vendor || "";
+};
+
 const CATEGORY_ICON_MAP = {
   marketing: Megaphone,
   rent:      Home,
@@ -136,7 +144,7 @@ function KpiCard({ title, value, subtitle, icon: Icon, color = "purple" }) {
 }
 
 /* ───── MODAL ───────────────────────────────────────────── */
-function ExpenseModal({ expense, recurring = false, onClose, onSubmit }) {
+function ExpenseModal({ expense, recurring = false, suppliers = [], onClose, onSubmit }) {
   const [form, setForm] = useState(() => ({
     date: expense?.date || new Date().toISOString().split("T")[0],
     startDate: expense?.startDate || new Date().toISOString().split("T")[0],
@@ -144,6 +152,7 @@ function ExpenseModal({ expense, recurring = false, onClose, onSubmit }) {
     amount: expense?.amount || "",
     paymentStatus: expense?.paymentStatus || "paid",
     description: expense?.description || "",
+    supplierId: expense?.supplierId || expense?.supplier_id || "",
     vendor: expense?.vendor || "",
     note: expense?.note || "",
     frequency: expense?.frequency || "monthly",
@@ -157,6 +166,15 @@ function ExpenseModal({ expense, recurring = false, onClose, onSubmit }) {
     if (errors[field]) setErrors((p) => ({ ...p, [field]: null }));
   };
 
+  const handleSupplierChange = (value) => {
+    const selectedSupplier = suppliers.find((supplier) => String(supplier.id) === String(value));
+    setForm((prev) => ({
+      ...prev,
+      supplierId: value || "",
+      vendor: selectedSupplier?.name || prev.vendor,
+    }));
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     const errs = validateExpense(form);
@@ -166,7 +184,17 @@ function ExpenseModal({ expense, recurring = false, onClose, onSubmit }) {
     }
     setSubmitting(true);
     try {
-      await onSubmit({ ...form, paymentStatus: normalizePaymentStatus(form.paymentStatus) });
+      const selectedSupplier = suppliers.find(
+        (supplier) => String(supplier.id) === String(form.supplierId),
+      );
+
+      await onSubmit({
+        ...form,
+        supplierId: form.supplierId || null,
+        vendor: selectedSupplier?.name || form.vendor,
+        sourceType: recurring ? form.sourceType : "manual",
+        paymentStatus: normalizePaymentStatus(form.paymentStatus),
+      });
       onClose();
     } catch (err) {
       console.error(err);
@@ -296,6 +324,27 @@ function ExpenseModal({ expense, recurring = false, onClose, onSubmit }) {
             )}
           </div>
 
+          {!recurring && (
+            <div>
+              <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
+                მომწოდებელი / კონტრაგენტი
+              </label>
+              <select
+                className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none text-sm text-foreground focus:border-primary/40 transition"
+                value={form.supplierId || ""}
+                onChange={(e) => handleSupplierChange(e.target.value)}
+                disabled={submitting}
+              >
+                <option value="">ხელით შეყვანილი / არჩეული არ არის</option>
+                {suppliers.map((supplier) => (
+                  <option key={supplier.id} value={supplier.id}>
+                    {supplier.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           {/* Vendor */}
           <div>
             <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
@@ -409,7 +458,7 @@ function ExpenseModal({ expense, recurring = false, onClose, onSubmit }) {
 }
 
 /* ───── COGS DETAIL MODAL ───────────────────────────────── */
-function CogsDetailModal({ entry, onClose }) {
+function CogsDetailModal({ entry, suppliers = [], onClose }) {
   return (
     <div className="fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
       <div className="bg-surface border border-border rounded-3xl w-full max-w-md shadow-2xl">
@@ -462,7 +511,9 @@ function CogsDetailModal({ entry, onClose }) {
             )}
             <div className="flex justify-between items-center py-2 border-t border-border">
               <span className="text-xs text-muted-foreground">მომწოდებელი</span>
-              <span className="text-sm text-foreground">{entry.vendor || "—"}</span>
+              <span className="text-sm text-foreground">
+                {getSupplierNameForExpense(entry, suppliers) || "—"}
+              </span>
             </div>
             <div className="flex justify-between items-center py-2 border-t border-border">
               <span className="text-xs text-muted-foreground">შესყიდვის ID</span>
@@ -508,7 +559,7 @@ export default function Expenses() {
     refresh,
   } = useExpenses();
 
-  const { purchases } = useFinancial();
+  const { purchases, vendors: suppliers = [] } = useFinancial();
 
   const [tab, setTab] = useState("expenses");
   const [searchTerm, setSearchTerm] = useState("");
@@ -558,6 +609,7 @@ export default function Expenses() {
         entries.push({
           id: `${p.id}-${idx}`,
           purchaseId,
+          supplierId: p.supplierId || p.supplier_id || null,
           date,
           productName,
           vendor,
@@ -596,10 +648,12 @@ export default function Expenses() {
       .filter((e) => {
         if (categoryFilter !== "all" && e.category !== categoryFilter) return false;
         if (!term) return true;
-        return `${e.description} ${e.vendor} ${e.note}`.toLowerCase().includes(term);
+        return `${e.description} ${getSupplierNameForExpense(e, suppliers)} ${e.vendor} ${e.note}`
+          .toLowerCase()
+          .includes(term);
       })
       .sort((a, b) => new Date(b.date) - new Date(a.date));
-  }, [expenses, searchTerm, categoryFilter]);
+  }, [expenses, suppliers, searchTerm, categoryFilter]);
 
   const filteredRecurring = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
@@ -619,9 +673,11 @@ export default function Expenses() {
     const term = searchTerm.toLowerCase().trim();
     if (!term) return cogsEntries;
     return cogsEntries.filter((e) =>
-      `${e.productName} ${e.vendor} ${e.additionalLabels.join(" ")}`.toLowerCase().includes(term)
+      `${e.productName} ${getSupplierNameForExpense(e, suppliers)} ${e.vendor} ${e.additionalLabels.join(" ")}`
+        .toLowerCase()
+        .includes(term)
     );
-  }, [cogsEntries, searchTerm]);
+  }, [cogsEntries, suppliers, searchTerm]);
 
   /* ───── PAGINATION ────────────────────────────────────── */
   const activeList = tab === "expenses" ? filteredExpenses : tab === "cogs" ? filteredCogs : null;
@@ -656,18 +712,18 @@ export default function Expenses() {
     }
   }, [tab, editingItem, addExpense, updateExpense, addRecurring, updateRecurring]);
 
-  const confirmDelete = useCallback(() => {
+  const confirmDelete = useCallback(async () => {
     if (!deleteConfirm) return;
     if (deleteConfirm._type === "recurring") {
-      deleteRecurring(deleteConfirm.id);
+      await deleteRecurring(deleteConfirm.id);
     } else {
-      deleteExpense(deleteConfirm.id);
+      await deleteExpense(deleteConfirm.id);
     }
     setDeleteConfirm(null);
   }, [deleteConfirm, deleteExpense, deleteRecurring]);
 
-  const handleGenerate = useCallback(() => {
-    const result = generateDueExpenses();
+  const handleGenerate = useCallback(async () => {
+    const result = await generateDueExpenses();
     if (result.generated > 0) {
       setGenerateMessage(`✓ დაგენერირდა ${result.generated} ხარჯი`);
     } else {
@@ -921,6 +977,7 @@ export default function Expenses() {
           onPageChange={setCurrentPage}
           onEdit={handleOpenModal}
           onDelete={(item) => setDeleteConfirm({ ...item, _type: "expense" })}
+          suppliers={suppliers}
           emptyLabel={
             searchTerm || categoryFilter !== "all"
               ? "შედეგი არ მოიძებნა"
@@ -950,6 +1007,7 @@ export default function Expenses() {
           totalPages={totalPages}
           onPageChange={setCurrentPage}
           onView={setCogsDetailEntry}
+          suppliers={suppliers}
           stats={cogsStats}
           hasFilters={!!searchTerm}
         />
@@ -965,12 +1023,14 @@ export default function Expenses() {
             setEditingItem(null);
           }}
           onSubmit={handleSubmit}
+          suppliers={suppliers}
         />
       )}
 
       {cogsDetailEntry && (
         <CogsDetailModal
           entry={cogsDetailEntry}
+          suppliers={suppliers}
           onClose={() => setCogsDetailEntry(null)}
         />
       )}
@@ -1023,6 +1083,7 @@ function ExpensesTable({
   onPageChange,
   onEdit,
   onDelete,
+  suppliers = [],
   emptyLabel,
   onAddNew,
   hasFilters,
@@ -1105,7 +1166,7 @@ function ExpensesTable({
                     )}
                   </td>
                   <td className="px-6 py-4 text-sm text-muted-foreground">
-                    {e.vendor || "—"}
+                    {getSupplierNameForExpense(e, suppliers) || "—"}
                   </td>
                   <td className="px-6 py-4 text-xs font-mono text-muted-foreground whitespace-nowrap">
                     {formatDate(e.date)}
@@ -1154,7 +1215,7 @@ function ExpensesTable({
 }
 
 /* ───── COGS TABLE (read-only) ──────────────────────────── */
-function CogsTable({ items, total, currentPage, totalPages, onPageChange, onView, stats, hasFilters }) {
+function CogsTable({ items, total, currentPage, totalPages, onPageChange, onView, suppliers = [], stats, hasFilters }) {
   if (items.length === 0) {
     return (
       <div className="bg-card border border-border rounded-2xl p-12 text-center">
@@ -1248,7 +1309,7 @@ function CogsTable({ items, total, currentPage, totalPages, onPageChange, onView
                   </div>
                 </td>
                 <td className="px-6 py-4 text-sm text-muted-foreground truncate max-w-[200px]">
-                  {e.vendor || "—"}
+                  {getSupplierNameForExpense(e, suppliers) || "—"}
                 </td>
                 <td className="px-6 py-4 text-xs font-mono text-muted-foreground whitespace-nowrap">
                   {formatDate(e.date)}

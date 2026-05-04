@@ -722,22 +722,22 @@ export default function Employees() {
 
   const handleSubmit = useCallback(async (data) => {
     if (editingEmployee?.id) {
-      updateEmployee(editingEmployee.id, data);
+      await updateEmployee(editingEmployee.id, data);
     } else {
-      addEmployee(data);
+      await addEmployee(data);
     }
   }, [editingEmployee, addEmployee, updateEmployee]);
 
-  const confirmDelete = useCallback(() => {
+  const confirmDelete = useCallback(async () => {
     if (!deleteConfirm) return;
-    deleteEmployee(deleteConfirm.id);
-    setDeleteConfirm(null);
+    const deleted = await deleteEmployee(deleteConfirm.id);
+    if (deleted) setDeleteConfirm(null);
   }, [deleteConfirm, deleteEmployee]);
 
-  const confirmTerminate = useCallback(({ terminationDate, reason }) => {
+  const confirmTerminate = useCallback(async ({ terminationDate, reason }) => {
     if (!terminateTarget) return;
-    terminateEmployee(terminateTarget.id, { terminationDate, reason });
-    setTerminateTarget(null);
+    const terminated = await terminateEmployee(terminateTarget.id, { terminationDate, reason });
+    if (terminated) setTerminateTarget(null);
   }, [terminateTarget, terminateEmployee]);
 
   if (loading && !employees.length) {

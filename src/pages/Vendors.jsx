@@ -22,6 +22,8 @@ import {
   Save,
   Hash,
   Package,
+  Tag,
+  FileText,
 } from "lucide-react";
 import Button from "../components/Button";
 
@@ -50,6 +52,16 @@ const getAvatarColor = (str) => {
   if (!str) return AVATAR_COLORS[0];
   return AVATAR_COLORS[str.charCodeAt(0) % AVATAR_COLORS.length];
 };
+
+const SUPPLIER_TYPE_LABELS = {
+  product: "პროდუქტის მომწოდებელი",
+  service: "მომსახურების მომწოდებელი",
+  contractor: "კონტრაქტორი",
+  general: "ზოგადი",
+};
+
+const getSupplierTypeLabel = (type) =>
+  SUPPLIER_TYPE_LABELS[type] || SUPPLIER_TYPE_LABELS.general;
 
 /* ───── KPI CARD ────────────────────────────────────────── */
 function KpiCard({ title, value, subtitle, icon: Icon, color = "purple" }) {
@@ -107,6 +119,8 @@ export default function Vendors() {
     email: "",
     phone: "",
     address: "",
+    supplierType: "general",
+    notes: "",
   });
 
   /* ───── ENRICH VENDORS (purchases-დან totals) ─────────── */
@@ -136,7 +150,9 @@ export default function Vendors() {
         v.name?.toLowerCase().includes(term) ||
         v.code?.toLowerCase().includes(term) ||
         v.email?.toLowerCase().includes(term) ||
-        v.phone?.toLowerCase().includes(term)
+        v.phone?.toLowerCase().includes(term) ||
+        getSupplierTypeLabel(v.supplierType).toLowerCase().includes(term) ||
+        v.notes?.toLowerCase().includes(term)
     );
   }, [enrichedVendors, searchTerm]);
 
@@ -160,7 +176,15 @@ export default function Vendors() {
 
   /* ───── FORM HANDLERS ─────────────────────────────────── */
   const resetForm = useCallback(() => {
-    setFormData({ name: "", code: "", email: "", phone: "", address: "" });
+    setFormData({
+      name: "",
+      code: "",
+      email: "",
+      phone: "",
+      address: "",
+      supplierType: "general",
+      notes: "",
+    });
     setEditingId(null);
     setIsViewMode(false);
     setFormErrors({});
@@ -183,6 +207,8 @@ export default function Vendors() {
       email: vendor.email || "",
       phone: vendor.phone || "",
       address: vendor.address || "",
+      supplierType: vendor.supplierType || vendor.supplier_type || "general",
+      notes: vendor.notes || "",
     });
     setEditingId(vendor.id);
     setIsViewMode(true);
@@ -196,6 +222,8 @@ export default function Vendors() {
       email: vendor.email || "",
       phone: vendor.phone || "",
       address: vendor.address || "",
+      supplierType: vendor.supplierType || vendor.supplier_type || "general",
+      notes: vendor.notes || "",
     });
     setEditingId(vendor.id);
     setIsViewMode(false);
@@ -420,6 +448,16 @@ export default function Vendors() {
                                 {v.address}
                               </p>
                             )}
+                            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-bold bg-primary/10 text-primary border border-primary/20">
+                                <Tag size={9} /> {getSupplierTypeLabel(v.supplierType)}
+                              </span>
+                              {v.notes && (
+                                <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground max-w-[220px] truncate">
+                                  <FileText size={9} /> {v.notes}
+                                </span>
+                              )}
+                            </div>
                           </div>
                         </div>
                       </td>
@@ -625,6 +663,29 @@ export default function Vendors() {
                 )}
               </div>
 
+              {/* Type */}
+              <div>
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
+                  <Tag size={11} /> ტიპი
+                </label>
+                {isViewMode ? (
+                  <div className="p-3 bg-surface rounded-xl text-foreground text-sm">
+                    {getSupplierTypeLabel(formData.supplierType)}
+                  </div>
+                ) : (
+                  <select
+                    className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground transition"
+                    value={formData.supplierType || "general"}
+                    onChange={(e) => setFormData({ ...formData, supplierType: e.target.value })}
+                    disabled={submitting}
+                  >
+                    {Object.entries(SUPPLIER_TYPE_LABELS).map(([value, label]) => (
+                      <option key={value} value={value}>{label}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
               {/* Code */}
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
@@ -705,6 +766,27 @@ export default function Vendors() {
                     className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground transition"
                     value={formData.address}
                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                    disabled={submitting}
+                  />
+                )}
+              </div>
+
+              {/* Notes */}
+              <div>
+                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
+                  <FileText size={11} /> შენიშვნა
+                </label>
+                {isViewMode ? (
+                  <div className="p-3 bg-surface rounded-xl text-foreground text-sm min-h-[46px]">
+                    {formData.notes || "—"}
+                  </div>
+                ) : (
+                  <textarea
+                    rows={2}
+                    placeholder="მაგ: მომსახურების პირობები, საკონტაქტო დეტალები..."
+                    className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground resize-none transition"
+                    value={formData.notes}
+                    onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                     disabled={submitting}
                   />
                 )}

@@ -599,11 +599,13 @@ export default function EmployeeDetail() {
 
   const handleBack = useCallback(() => navigate("/employees"), [navigate]);
 
-  const confirmDelete = useCallback(() => {
+  const confirmDelete = useCallback(async () => {
     if (!employee) return;
-    deleteEmployee(employee.id);
-    setDeleteConfirm(false);
-    navigate("/employees");
+    const deleted = await deleteEmployee(employee.id);
+    if (deleted) {
+      setDeleteConfirm(false);
+      navigate("/employees");
+    }
   }, [employee, deleteEmployee, navigate]);
 
   /* ───── LOADING / ERROR ───────────────────────────────── */

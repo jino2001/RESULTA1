@@ -10,6 +10,7 @@ import {
   FileText,
   Package,
 } from "lucide-react";
+import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
 import { normalizePaymentStatus } from "../utils/paymentStatus";
 
@@ -21,7 +22,45 @@ export function useExpenses() {
   return ctx;
 }
 
-// ─── Helpers ────────────────────────────────────────────────────────────────
+const EXPENSE_COLUMNS = new Set([
+  "id",
+  "user_id",
+  "expense_date",
+  "category",
+  "amount",
+  "payment_status",
+  "description",
+  "vendor",
+  "note",
+  "source_type",
+  "supplier_id",
+  "purchase_id",
+  "employee_id",
+  "payroll_group_id",
+  "payroll_part",
+  "payroll_breakdown",
+  "is_employer_contribution",
+  "raw_data",
+  "created_at",
+  "updated_at",
+]);
+
+const RECURRING_COLUMNS = new Set([
+  "id",
+  "user_id",
+  "title",
+  "category",
+  "amount",
+  "vendor",
+  "description",
+  "note",
+  "frequency",
+  "next_date",
+  "payment_status",
+  "raw_data",
+  "created_at",
+  "updated_at",
+]);
 
 const generateId = () => {
   if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
@@ -29,9 +68,7 @@ const generateId = () => {
 };
 
 const parseNumber = (value, fallback = 0) => {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : fallback;
-  }
+  if (typeof value === "number") return Number.isFinite(value) ? value : fallback;
 
   if (typeof value === "string") {
     const parsed = Number.parseFloat(value.trim().replace(",", "."));
@@ -42,6 +79,28 @@ const parseNumber = (value, fallback = 0) => {
 };
 
 const safeTrim = (value) => (typeof value === "string" ? value.trim() : "");
+
+const logSupabaseError = (label, error) => {
+  if (!error) return;
+  console.error(label, {
+    message: error.message,
+    details: error.details,
+    hint: error.hint,
+    code: error.code,
+    error,
+  });
+};
+
+const detectSourceType = (expense = {}) => {
+  if (expense.sourceType) return expense.sourceType;
+  if (expense.source_type) return expense.source_type;
+  if (expense.purchaseId || expense.purchase_id) return "purchase";
+  if (expense.payrollGroupId || expense.payroll_group_id || expense.payrollPart || expense.payroll_part) {
+    return "payroll";
+  }
+  if (expense.employeeId || expense.employee_id) return "employee";
+  return "manual";
+};
 
 const normalizeExpense = (expense = {}) => ({
   id: expense.id || generateId(),
@@ -54,7 +113,9 @@ const normalizeExpense = (expense = {}) => ({
   note: safeTrim(expense.note),
   recurringId: expense.recurringId || null,
 
-  // Payroll/HR fields — important for employee salary split and breakdown
+  sourceType: detectSourceType(expense),
+  supplierId: expense.supplierId || null,
+  purchaseId: expense.purchaseId || null,
   employeeId: expense.employeeId || null,
   payrollBreakdown: expense.payrollBreakdown || null,
   payrollGroupId: expense.payrollGroupId || null,
@@ -67,21 +128,148 @@ const normalizeExpense = (expense = {}) => ({
 
 const normalizeRecurring = (rec = {}) => ({
   id: rec.id || generateId(),
+  title: safeTrim(rec.title) || safeTrim(rec.description),
   category: rec.category || "other",
   amount: parseNumber(rec.amount),
   paymentStatus: normalizePaymentStatus(rec.paymentStatus),
-  description: safeTrim(rec.description),
+  description: safeTrim(rec.description || rec.title),
   vendor: safeTrim(rec.vendor),
   frequency: rec.frequency || "monthly",
-  startDate: rec.startDate || new Date().toISOString().split("T")[0],
-  nextDueDate: rec.nextDueDate || rec.startDate || new Date().toISOString().split("T")[0],
+  startDate: rec.startDate || rec.nextDate || rec.nextDueDate || new Date().toISOString().split("T")[0],
+  nextDate: rec.nextDate || rec.nextDueDate || rec.startDate || new Date().toISOString().split("T")[0],
+  nextDueDate: rec.nextDueDate || rec.nextDate || rec.startDate || new Date().toISOString().split("T")[0],
   active: rec.active !== false,
   note: safeTrim(rec.note),
+  lastGenerated: rec.lastGenerated || null,
   createdAt: rec.createdAt || new Date().toISOString(),
   updatedAt: rec.updatedAt || null,
 });
 
-// ─── Categories ─────────────────────────────────────────────────────────────
+const expenseRawData = (expense = {}) => {
+  const raw = {
+    ...(expense.raw_data && typeof expense.raw_data === "object" ? expense.raw_data : {}),
+    ...(expense.rawData && typeof expense.rawData === "object" ? expense.rawData : {}),
+  };
+
+  Object.entries(expense).forEach(([key, value]) => {
+    const dbKey = key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+    if (!EXPENSE_COLUMNS.has(key) && !EXPENSE_COLUMNS.has(dbKey) && value !== undefined) {
+      raw[key] = value;
+    }
+  });
+
+  if (expense.recurringId !== undefined) raw.recurringId = expense.recurringId;
+  return raw;
+};
+
+const recurringRawData = (rec = {}) => {
+  const raw = {
+    ...(rec.raw_data && typeof rec.raw_data === "object" ? rec.raw_data : {}),
+    ...(rec.rawData && typeof rec.rawData === "object" ? rec.rawData : {}),
+  };
+
+  Object.entries(rec).forEach(([key, value]) => {
+    const dbKey = key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+    if (!RECURRING_COLUMNS.has(key) && !RECURRING_COLUMNS.has(dbKey) && value !== undefined) {
+      raw[key] = value;
+    }
+  });
+
+  ["startDate", "nextDueDate", "active", "lastGenerated"].forEach((key) => {
+    if (rec[key] !== undefined) raw[key] = rec[key];
+  });
+
+  return raw;
+};
+
+const mapExpenseFromSupabase = (row = {}) => {
+  const raw = row.raw_data && typeof row.raw_data === "object" ? row.raw_data : {};
+  const normalized = normalizeExpense({
+    ...raw,
+    id: row.id,
+    date: row.expense_date ?? raw.date,
+    category: row.category ?? raw.category,
+    amount: row.amount ?? raw.amount,
+    paymentStatus: row.payment_status ?? raw.paymentStatus,
+    description: row.description ?? raw.description,
+    vendor: row.vendor ?? raw.vendor,
+    note: row.note ?? raw.note,
+    sourceType: row.source_type ?? raw.sourceType,
+    supplierId: row.supplier_id ?? raw.supplierId,
+    purchaseId: row.purchase_id ?? raw.purchaseId,
+    employeeId: row.employee_id ?? raw.employeeId,
+    payrollGroupId: row.payroll_group_id ?? raw.payrollGroupId,
+    payrollPart: row.payroll_part ?? raw.payrollPart,
+    payrollBreakdown: row.payroll_breakdown ?? raw.payrollBreakdown,
+    isEmployerContribution: row.is_employer_contribution ?? raw.isEmployerContribution,
+    createdAt: row.created_at ?? raw.createdAt,
+    updatedAt: row.updated_at ?? raw.updatedAt,
+  });
+  return { ...raw, ...normalized };
+};
+
+const mapRecurringFromSupabase = (row = {}) => {
+  const raw = row.raw_data && typeof row.raw_data === "object" ? row.raw_data : {};
+  const normalized = normalizeRecurring({
+    ...raw,
+    id: row.id,
+    title: row.title ?? raw.title,
+    category: row.category ?? raw.category,
+    amount: row.amount ?? raw.amount,
+    vendor: row.vendor ?? raw.vendor,
+    description: row.description ?? raw.description ?? row.title,
+    note: row.note ?? raw.note,
+    frequency: row.frequency ?? raw.frequency,
+    nextDate: row.next_date ?? raw.nextDate,
+    nextDueDate: raw.nextDueDate ?? row.next_date,
+    paymentStatus: row.payment_status ?? raw.paymentStatus,
+    createdAt: row.created_at ?? raw.createdAt,
+    updatedAt: row.updated_at ?? raw.updatedAt,
+  });
+  return { ...raw, ...normalized };
+};
+
+const mapExpenseToSupabase = (expense = {}, userId) => {
+  const normalized = normalizeExpense(expense);
+  return {
+    id: normalized.id,
+    user_id: userId,
+    expense_date: normalized.date,
+    category: normalized.category,
+    amount: normalized.amount,
+    payment_status: normalized.paymentStatus,
+    description: normalized.description || null,
+    vendor: normalized.vendor || null,
+    note: normalized.note || null,
+    source_type: normalized.sourceType || "manual",
+    supplier_id: normalized.supplierId || null,
+    purchase_id: normalized.purchaseId || null,
+    employee_id: normalized.employeeId || null,
+    payroll_group_id: normalized.payrollGroupId || null,
+    payroll_part: normalized.payrollPart || null,
+    payroll_breakdown: normalized.payrollBreakdown || null,
+    is_employer_contribution: normalized.isEmployerContribution === true,
+    raw_data: expenseRawData({ ...expense, ...normalized }),
+  };
+};
+
+const mapRecurringToSupabase = (rec = {}, userId) => {
+  const normalized = normalizeRecurring(rec);
+  return {
+    id: normalized.id,
+    user_id: userId,
+    title: normalized.title || normalized.description || null,
+    category: normalized.category,
+    amount: normalized.amount,
+    vendor: normalized.vendor || null,
+    description: normalized.description || null,
+    note: normalized.note || null,
+    frequency: normalized.frequency,
+    next_date: normalized.nextDueDate || normalized.nextDate,
+    payment_status: normalized.paymentStatus,
+    raw_data: recurringRawData({ ...rec, ...normalized }),
+  };
+};
 
 export const EXPENSE_CATEGORIES = {
   marketing: { label: "მარკეტინგი", icon: Megaphone, color: "blue" },
@@ -90,6 +278,9 @@ export const EXPENSE_CATEGORIES = {
   bank: { label: "ბანკის მომსახურება", icon: Landmark, color: "purple" },
   office: { label: "საოფისე ხარჯები", icon: Briefcase, color: "yellow" },
   salary: { label: "ხელფასი", icon: Wallet, color: "emerald" },
+  net_salary: { label: "ხელზე ასაღები", icon: Wallet, color: "emerald" },
+  employee_pension: { label: "საპენსიო", icon: FileText, color: "red" },
+  income_tax: { label: "საშემოსავლო", icon: FileText, color: "red" },
   tax: { label: "გადასახადი", icon: FileText, color: "red" },
   other: { label: "სხვა", icon: Package, color: "gray" },
 };
@@ -101,32 +292,12 @@ export const FREQUENCY_LABELS = {
   yearly: "ყოველწლიურად",
 };
 
-// ─── localStorage ────────────────────────────────────────────────────────────
-
-const loadFromStorage = () => {
-  try {
-    const raw = localStorage.getItem("allExpenses");
-    if (!raw) return {};
-
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? parsed : {};
-  } catch (error) {
-    console.error("Failed to parse allExpenses:", error);
-    return {};
-  }
+export const SOURCE_TYPE_LABELS = {
+  manual: "ხელით დამატებული",
+  purchase: "შესყიდვიდან",
+  payroll: "ხელფასიდან",
+  employee: "თანამშრომლის ხარჯი",
 };
-
-const saveToStorage = (allData) => {
-  try {
-    localStorage.setItem("allExpenses", JSON.stringify(allData));
-    return true;
-  } catch (error) {
-    console.error("Failed to save expenses:", error);
-    return false;
-  }
-};
-
-// ─── Recurring helpers ──────────────────────────────────────────────────────
 
 const calculateNextDueDate = (currentDue, frequency) => {
   const d = new Date(currentDue);
@@ -164,8 +335,6 @@ const shouldGenerateExpense = (
   return rec.nextDueDate <= today;
 };
 
-// ─── Provider ────────────────────────────────────────────────────────────────
-
 export function ExpensesProvider({ children }) {
   const { user } = useAuth();
   const [expenses, setExpenses] = useState([]);
@@ -173,239 +342,307 @@ export function ExpensesProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  const loadExpenses = useCallback(() => {
-    if (!user?.email) {
+  const loadExpenses = useCallback(async () => {
+    if (!user?.id) {
       setExpenses([]);
       setRecurring([]);
+      setError(null);
       setLoading(false);
       return;
     }
 
+    setLoading(true);
     try {
-      const all = loadFromStorage();
-      const userData = all[user.email] || {};
+      const [expensesResult, recurringResult] = await Promise.all([
+        supabase
+          .from("expenses")
+          .select("*")
+          .eq("user_id", user.id)
+          .order("expense_date", { ascending: false })
+          .order("created_at", { ascending: false }),
+        supabase
+          .from("recurring_expenses")
+          .select("*")
+          .eq("user_id", user.id)
+          .order("next_date", { ascending: true }),
+      ]);
 
-      // Backward compatibility:
-      // old shape: allExpenses[email] = []
-      // new shape: allExpenses[email] = { expenses: [], recurring: [] }
-      const userExpenses = Array.isArray(userData)
-        ? userData
-        : Array.isArray(userData.expenses)
-          ? userData.expenses
-          : [];
+      if (expensesResult.error) {
+        logSupabaseError("Failed to fetch expenses from Supabase", expensesResult.error);
+        setError("ხარჯების ჩატვირთვა ვერ მოხერხდა");
+        setExpenses([]);
+      } else {
+        setExpenses((expensesResult.data || []).map(mapExpenseFromSupabase));
+      }
 
-      const userRecurring = Array.isArray(userData.recurring) ? userData.recurring : [];
+      if (recurringResult.error) {
+        logSupabaseError("Failed to fetch recurring expenses from Supabase", recurringResult.error);
+        setError("რეგულარული ხარჯების ჩატვირთვა ვერ მოხერხდა");
+        setRecurring([]);
+      } else {
+        setRecurring((recurringResult.data || []).map(mapRecurringFromSupabase));
+      }
 
-      setExpenses(userExpenses.map(normalizeExpense));
-      setRecurring(userRecurring.map(normalizeRecurring));
-      setError(null);
-    } catch (error) {
-      console.error("Error loading expenses:", error);
+      if (!expensesResult.error && !recurringResult.error) setError(null);
+    } catch (err) {
+      console.error("Unexpected error loading expenses:", err);
       setError("ხარჯების ჩატვირთვა ვერ მოხერხდა");
       setExpenses([]);
       setRecurring([]);
     } finally {
       setLoading(false);
     }
-  }, [user?.email]);
+  }, [user?.id]);
 
   useEffect(() => {
     loadExpenses();
-
-    const handler = (event) => {
-      if (event.key === "allExpenses" && user?.email) loadExpenses();
-    };
-
-    window.addEventListener("storage", handler);
-    return () => window.removeEventListener("storage", handler);
-  }, [loadExpenses, user?.email]);
-
-  const persist = useCallback(
-    (newExpenses, newRecurring) => {
-      if (!user?.email) return false;
-
-      const all = loadFromStorage();
-
-      all[user.email] = {
-        expenses: newExpenses.map(normalizeExpense),
-        recurring: newRecurring.map(normalizeRecurring),
-      };
-
-      return saveToStorage(all);
-    },
-    [user?.email],
-  );
-
-  // ─── Expenses CRUD ─────────────────────────────────────────────────────────
+  }, [loadExpenses]);
 
   const addExpense = useCallback(
-    (data = {}) => {
-      if (!user?.email) return null;
+    async (data = {}) => {
+      if (!user?.id) return null;
 
-      const newExpense = normalizeExpense({
+      const normalized = {
         ...data,
-        id: generateId(),
+        ...normalizeExpense({
+        ...data,
+        id: data.id || generateId(),
         date: data.date || new Date().toISOString().split("T")[0],
         category: data.category || "other",
         amount: parseNumber(data.amount),
-
-        // Payroll fields. These allow one gross payroll to be split into:
-        // salary net pay + tax rows for pension and income tax.
-        employeeId: data.employeeId || null,
-        payrollBreakdown: data.payrollBreakdown || null,
-        payrollGroupId: data.payrollGroupId || null,
-        payrollPart: data.payrollPart || null,
-        isEmployerContribution: data.isEmployerContribution === true,
-
+        sourceType: detectSourceType(data),
         createdAt: new Date().toISOString(),
-      });
+        }),
+      };
 
-      // Important: addExpense can be called several times in one payroll flow.
-      // Read latest storage to avoid stale React state overwriting previous rows.
-      const all = loadFromStorage();
-      const userData = all[user.email] || {};
-      const latestExpenses = Array.isArray(userData)
-        ? userData.map(normalizeExpense)
-        : Array.isArray(userData.expenses)
-          ? userData.expenses.map(normalizeExpense)
-          : expenses.map(normalizeExpense);
-      const latestRecurring = Array.isArray(userData.recurring)
-        ? userData.recurring.map(normalizeRecurring)
-        : recurring.map(normalizeRecurring);
+      try {
+        const { data: inserted, error: insertError } = await supabase
+          .from("expenses")
+          .insert(mapExpenseToSupabase(normalized, user.id))
+          .select("*")
+          .single();
 
-      const updatedExpenses = [...latestExpenses, newExpense];
+        if (insertError) {
+          logSupabaseError("Failed to insert expense into Supabase", insertError);
+          setError("ხარჯის დამატება ვერ მოხერხდა");
+          return null;
+        }
 
-      if (persist(updatedExpenses, latestRecurring)) {
-        setExpenses(updatedExpenses);
-        setRecurring(latestRecurring);
-        return newExpense;
+        const mapped = mapExpenseFromSupabase(inserted);
+        setExpenses((current) => [mapped, ...current.filter((expense) => expense.id !== mapped.id)]);
+        setError(null);
+        return mapped;
+      } catch (err) {
+        console.error("Unexpected error adding expense:", err);
+        setError("ხარჯის დამატება ვერ მოხერხდა");
+        return null;
       }
-
-      return null;
     },
-    [user?.email, expenses, recurring, persist],
+    [user?.id],
   );
 
   const updateExpense = useCallback(
-    (id, updates = {}) => {
-      if (!user?.email) return false;
+    async (id, updates = {}) => {
+      if (!user?.id || !id) return false;
 
-      const updatedExpenses = expenses.map((expense) => {
-        if (String(expense.id) !== String(id)) return expense;
+      const current = expenses.find((expense) => String(expense.id) === String(id));
+      if (!current) return false;
 
-        return normalizeExpense({
-          ...expense,
-          ...updates,
-          amount: parseNumber(updates.amount ?? expense.amount),
-          payrollBreakdown:
-            updates.payrollBreakdown !== undefined
-              ? updates.payrollBreakdown
-              : expense.payrollBreakdown,
-          payrollGroupId:
-            updates.payrollGroupId !== undefined
-              ? updates.payrollGroupId
-              : expense.payrollGroupId,
-          payrollPart:
-            updates.payrollPart !== undefined
-              ? updates.payrollPart
-              : expense.payrollPart,
-          isEmployerContribution:
-            updates.isEmployerContribution !== undefined
-              ? updates.isEmployerContribution === true
-              : expense.isEmployerContribution === true,
-          updatedAt: new Date().toISOString(),
-        });
-      });
+      const next = {
+        ...current,
+        ...updates,
+        ...normalizeExpense({
+        ...current,
+        ...updates,
+        amount: parseNumber(updates.amount ?? current.amount),
+        paymentStatus: normalizePaymentStatus(updates.paymentStatus ?? current.paymentStatus),
+        updatedAt: new Date().toISOString(),
+        }),
+      };
 
-      if (persist(updatedExpenses, recurring)) {
-        setExpenses(updatedExpenses);
+      const payload = mapExpenseToSupabase(next, user.id);
+      delete payload.id;
+      delete payload.user_id;
+
+      try {
+        const { data: updated, error: updateError } = await supabase
+          .from("expenses")
+          .update(payload)
+          .eq("id", id)
+          .eq("user_id", user.id)
+          .select("*")
+          .single();
+
+        if (updateError) {
+          logSupabaseError("Failed to update expense in Supabase", updateError);
+          setError("ხარჯის განახლება ვერ მოხერხდა");
+          return false;
+        }
+
+        const mapped = mapExpenseFromSupabase(updated);
+        setExpenses((currentExpenses) =>
+          currentExpenses.map((expense) =>
+            String(expense.id) === String(id) ? mapped : expense,
+          ),
+        );
+        setError(null);
         return true;
+      } catch (err) {
+        console.error("Unexpected error updating expense:", err);
+        setError("ხარჯის განახლება ვერ მოხერხდა");
+        return false;
       }
-
-      return false;
     },
-    [user?.email, expenses, recurring, persist],
+    [expenses, user?.id],
   );
 
   const deleteExpense = useCallback(
-    (id) => {
-      if (!user?.email) return false;
+    async (id) => {
+      if (!user?.id || !id) return false;
 
-      const updatedExpenses = expenses.filter((expense) => String(expense.id) !== String(id));
+      try {
+        const { error: deleteError } = await supabase
+          .from("expenses")
+          .delete()
+          .eq("id", id)
+          .eq("user_id", user.id);
 
-      if (persist(updatedExpenses, recurring)) {
-        setExpenses(updatedExpenses);
+        if (deleteError) {
+          logSupabaseError("Failed to delete expense from Supabase", deleteError);
+          setError("ხარჯის წაშლა ვერ მოხერხდა");
+          return false;
+        }
+
+        setExpenses((current) => current.filter((expense) => String(expense.id) !== String(id)));
+        setError(null);
         return true;
+      } catch (err) {
+        console.error("Unexpected error deleting expense:", err);
+        setError("ხარჯის წაშლა ვერ მოხერხდა");
+        return false;
       }
-
-      return false;
     },
-    [user?.email, expenses, recurring, persist],
+    [user?.id],
   );
 
-  // ─── Recurring CRUD ────────────────────────────────────────────────────────
-
   const addRecurring = useCallback(
-    (data = {}) => {
-      if (!user?.email) return null;
+    async (data = {}) => {
+      if (!user?.id) return null;
 
-      const newRec = normalizeRecurring({
+      const normalized = {
         ...data,
-        id: generateId(),
+        ...normalizeRecurring({
+        ...data,
+        id: data.id || generateId(),
         createdAt: new Date().toISOString(),
-      });
+        }),
+      };
 
-      const updatedRecurring = [...recurring, newRec];
+      try {
+        const { data: inserted, error: insertError } = await supabase
+          .from("recurring_expenses")
+          .insert(mapRecurringToSupabase(normalized, user.id))
+          .select("*")
+          .single();
 
-      if (persist(expenses, updatedRecurring)) {
-        setRecurring(updatedRecurring);
-        return newRec;
+        if (insertError) {
+          logSupabaseError("Failed to insert recurring expense into Supabase", insertError);
+          setError("რეგულარული ხარჯის დამატება ვერ მოხერხდა");
+          return null;
+        }
+
+        const mapped = mapRecurringFromSupabase(inserted);
+        setRecurring((current) => [mapped, ...current.filter((rec) => rec.id !== mapped.id)]);
+        setError(null);
+        return mapped;
+      } catch (err) {
+        console.error("Unexpected error adding recurring expense:", err);
+        setError("რეგულარული ხარჯის დამატება ვერ მოხერხდა");
+        return null;
       }
-
-      return null;
     },
-    [user?.email, expenses, recurring, persist],
+    [user?.id],
   );
 
   const updateRecurring = useCallback(
-    (id, updates = {}) => {
-      if (!user?.email) return false;
+    async (id, updates = {}) => {
+      if (!user?.id || !id) return false;
 
-      const updatedRecurring = recurring.map((rec) => {
-        if (String(rec.id) !== String(id)) return rec;
+      const current = recurring.find((rec) => String(rec.id) === String(id));
+      if (!current) return false;
 
-        return normalizeRecurring({
-          ...rec,
-          ...updates,
-          amount: parseNumber(updates.amount ?? rec.amount),
-          updatedAt: new Date().toISOString(),
-        });
-      });
+      const next = {
+        ...current,
+        ...updates,
+        ...normalizeRecurring({
+        ...current,
+        ...updates,
+        amount: parseNumber(updates.amount ?? current.amount),
+        updatedAt: new Date().toISOString(),
+        }),
+      };
 
-      if (persist(expenses, updatedRecurring)) {
-        setRecurring(updatedRecurring);
+      const payload = mapRecurringToSupabase(next, user.id);
+      delete payload.id;
+      delete payload.user_id;
+
+      try {
+        const { data: updated, error: updateError } = await supabase
+          .from("recurring_expenses")
+          .update(payload)
+          .eq("id", id)
+          .eq("user_id", user.id)
+          .select("*")
+          .single();
+
+        if (updateError) {
+          logSupabaseError("Failed to update recurring expense in Supabase", updateError);
+          setError("რეგულარული ხარჯის განახლება ვერ მოხერხდა");
+          return false;
+        }
+
+        const mapped = mapRecurringFromSupabase(updated);
+        setRecurring((currentRecurring) =>
+          currentRecurring.map((rec) => (String(rec.id) === String(id) ? mapped : rec)),
+        );
+        setError(null);
         return true;
+      } catch (err) {
+        console.error("Unexpected error updating recurring expense:", err);
+        setError("რეგულარული ხარჯის განახლება ვერ მოხერხდა");
+        return false;
       }
-
-      return false;
     },
-    [user?.email, expenses, recurring, persist],
+    [recurring, user?.id],
   );
 
   const deleteRecurring = useCallback(
-    (id) => {
-      if (!user?.email) return false;
+    async (id) => {
+      if (!user?.id || !id) return false;
 
-      const updatedRecurring = recurring.filter((rec) => String(rec.id) !== String(id));
+      try {
+        const { error: deleteError } = await supabase
+          .from("recurring_expenses")
+          .delete()
+          .eq("id", id)
+          .eq("user_id", user.id);
 
-      if (persist(expenses, updatedRecurring)) {
-        setRecurring(updatedRecurring);
+        if (deleteError) {
+          logSupabaseError("Failed to delete recurring expense from Supabase", deleteError);
+          setError("რეგულარული ხარჯის წაშლა ვერ მოხერხდა");
+          return false;
+        }
+
+        setRecurring((current) => current.filter((rec) => String(rec.id) !== String(id)));
+        setError(null);
         return true;
+      } catch (err) {
+        console.error("Unexpected error deleting recurring expense:", err);
+        setError("რეგულარული ხარჯის წაშლა ვერ მოხერხდა");
+        return false;
       }
-
-      return false;
     },
-    [user?.email, expenses, recurring, persist],
+    [user?.id],
   );
 
   const toggleRecurring = useCallback(
@@ -418,53 +655,88 @@ export function ExpensesProvider({ children }) {
     [recurring, updateRecurring],
   );
 
-  // ─── Auto-generate from recurring ──────────────────────────────────────────
-
-  const generateDueExpenses = useCallback(() => {
-    if (!user?.email) return { generated: 0, updated: [] };
+  const generateDueExpenses = useCallback(async () => {
+    if (!user?.id) return { generated: 0, updated: [] };
 
     const today = new Date().toISOString().split("T")[0];
+    const dueRecurring = recurring.filter((rec) => shouldGenerateExpense(rec, today));
+    if (dueRecurring.length === 0) return { generated: 0, updated: [] };
 
-    const newExpenses = [];
-    const updatedRecurring = recurring.map((rec) => {
-      if (!shouldGenerateExpense(rec, today)) return rec;
+    const newExpenses = dueRecurring.map((rec) =>
+      normalizeExpense({
+        id: generateId(),
+        date: rec.nextDueDate,
+        category: rec.category,
+        amount: parseNumber(rec.amount),
+        paymentStatus: rec.paymentStatus,
+        description: rec.description,
+        vendor: rec.vendor,
+        note: rec.note ? `${rec.note} (ავტო-გენერ.)` : "ავტო-გენერაცია რეგულარული ხარჯიდან",
+        recurringId: rec.id,
+        sourceType: "manual",
+        createdAt: new Date().toISOString(),
+      }),
+    );
 
-      newExpenses.push(
-        normalizeExpense({
-          id: generateId(),
-          date: rec.nextDueDate,
-          category: rec.category,
-          amount: parseNumber(rec.amount),
-          description: rec.description,
-          vendor: rec.vendor,
-          note: rec.note ? `${rec.note} (ავტო-გენერ.)` : "ავტო-გენერაცია რეგულარული ხარჯიდან",
-          recurringId: rec.id,
-          createdAt: new Date().toISOString(),
-        }),
-      );
-
-      return normalizeRecurring({
+    const updatedRecurring = dueRecurring.map((rec) =>
+      normalizeRecurring({
         ...rec,
         nextDueDate: calculateNextDueDate(rec.nextDueDate, rec.frequency),
         lastGenerated: today,
         updatedAt: new Date().toISOString(),
-      });
-    });
+      }),
+    );
 
-    if (newExpenses.length === 0) return { generated: 0, updated: [] };
+    try {
+      const { data: insertedExpenses, error: insertError } = await supabase
+        .from("expenses")
+        .insert(newExpenses.map((expense) => mapExpenseToSupabase(expense, user.id)))
+        .select("*");
 
-    const updatedExpenses = [...expenses, ...newExpenses];
+      if (insertError) {
+        logSupabaseError("Failed to generate recurring expenses in Supabase", insertError);
+        setError("რეგულარული ხარჯების გენერაცია ვერ მოხერხდა");
+        return { generated: 0, updated: [] };
+      }
 
-    if (persist(updatedExpenses, updatedRecurring)) {
-      setExpenses(updatedExpenses);
-      setRecurring(updatedRecurring);
-      return { generated: newExpenses.length, updated: newExpenses };
+      const updates = await Promise.all(
+        updatedRecurring.map((rec) => {
+          const payload = mapRecurringToSupabase(rec, user.id);
+          delete payload.id;
+          delete payload.user_id;
+          return supabase
+            .from("recurring_expenses")
+            .update(payload)
+            .eq("id", rec.id)
+            .eq("user_id", user.id)
+            .select("*")
+            .single();
+        }),
+      );
+
+      const updateError = updates.find((result) => result.error)?.error;
+      if (updateError) {
+        logSupabaseError("Failed to update recurring schedules in Supabase", updateError);
+        setError("რეგულარული ხარჯების განრიგის განახლება ვერ მოხერხდა");
+        await loadExpenses();
+        return { generated: insertedExpenses?.length || 0, updated: insertedExpenses || [] };
+      }
+
+      const mappedExpenses = (insertedExpenses || []).map(mapExpenseFromSupabase);
+      const mappedRecurring = updates.map((result) => mapRecurringFromSupabase(result.data));
+
+      setExpenses((current) => [...mappedExpenses, ...current]);
+      setRecurring((current) =>
+        current.map((rec) => mappedRecurring.find((updated) => updated.id === rec.id) || rec),
+      );
+      setError(null);
+      return { generated: mappedExpenses.length, updated: mappedExpenses };
+    } catch (err) {
+      console.error("Unexpected error generating recurring expenses:", err);
+      setError("რეგულარული ხარჯების გენერაცია ვერ მოხერხდა");
+      return { generated: 0, updated: [] };
     }
-
-    return { generated: 0, updated: [] };
-  }, [user?.email, expenses, recurring, persist]);
-
-  // ─── Stats ─────────────────────────────────────────────────────────────────
+  }, [loadExpenses, recurring, user?.id]);
 
   const getExpenseStats = useCallback(() => {
     const now = new Date();
@@ -558,7 +830,6 @@ export function ExpensesProvider({ children }) {
         };
       }
 
-      // Salary stats count the amount actually paid to the employee.
       const salaryPayments = expenses
         .filter(
           (expense) =>
@@ -588,7 +859,6 @@ export function ExpensesProvider({ children }) {
   );
 
   const refresh = useCallback(() => {
-    setLoading(true);
     loadExpenses();
   }, [loadExpenses]);
 
