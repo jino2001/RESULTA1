@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
+import { Link } from "react-router-dom";
 import {
   Plus,
   Trash2,
@@ -26,11 +27,6 @@ import { useFinancial } from "../context/FinancialContext";
 import { useClients } from "../context/ClientsContext";
 import { useInvoices } from "../context/InvoicesContext";
 import Button from "../components/Button";
-import {
-  getPaymentStatusClassName,
-  getPaymentStatusLabel,
-  normalizePaymentStatus,
-} from "../utils/paymentStatus";
 
 /* ───── UTILS ───────────────────────────────────────────── */
 const parseNumber = (value, fallback = 0) => {
@@ -55,9 +51,47 @@ const formatDate = (dateString) => {
   }
 };
 
+const normalizeSaleStatus = (status) => {
+  if (["paid", "unpaid", "refunded", "cancelled"].includes(status)) return status;
+  return status === "payable" ? "unpaid" : "paid";
+};
+
+const getLocalDateString = () => {
+  const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+};
+
+const getSaleDisplayStatus = (sale) => {
+  const status = normalizeSaleStatus(sale.status || sale.paymentStatus);
+  const invoiceStatus = sale.invoiceStatus || sale.invoice_status;
+  const dueDate = sale.invoiceDueDate || sale.dueDate || sale.due_date;
+  if (status === "refunded" || status === "cancelled") return status;
+  if (invoiceStatus === "paid" || status === "paid") return "paid";
+  if ((invoiceStatus === "unpaid" || status === "unpaid") && dueDate && dueDate < getLocalDateString()) return "overdue";
+  return "unpaid";
+};
+
+const SALE_STATUS_LABELS = {
+  paid: "გადახდილია",
+  unpaid: "გადაუხდელია",
+  overdue: "ვადაგადაცილებული",
+  refunded: "დაბრუნებულია",
+  cancelled: "გაუქმებულია",
+};
+
+const SALE_STATUS_CLASSES = {
+  paid: "bg-green-500/10 text-green-400 border-green-500/20",
+  unpaid: "bg-yellow-500/10 text-yellow-400 border-yellow-500/20",
+  overdue: "bg-red-500/10 text-red-400 border-red-500/20",
+  refunded: "bg-blue-500/10 text-blue-400 border-blue-500/20",
+  cancelled: "bg-gray-500/10 text-gray-400 border-gray-500/20",
+};
+
 const validateSaleForm = (formData) => {
   const errors = {};
+  if (!(formData.clientId || formData.client_id)) errors.client = "კლიენტი აუცილებელია";
   if (!formData.client?.trim()) errors.client = "კლიენტი აუცილებელია";
+  if (formData.clientId || formData.client_id) delete errors.client;
   if (!formData.date) errors.date = "თარიღი აუცილებელია";
   const validItems = formData.items.filter((item) => {
     const hasProduct = item.product?.trim();
@@ -71,6 +105,8 @@ const validateSaleForm = (formData) => {
 
 const createInitialFormData = () => ({
   client: "",
+  clientId: "",
+  client_id: "",
   date: new Date().toISOString().split("T")[0],
   paymentStatus: "paid",
   items: [{ id: crypto.randomUUID?.() || Date.now(), product: "", qty: 1, price: 0, _priceSource: null }],
@@ -135,8 +171,9 @@ export default function Sales() {
     inventory,
     loading: financialLoading,
     error: financialError,
+    refresh: refreshFinancial,
   } = useFinancial();
-  const { invoices, updateInvoice } = useInvoices();
+  const { invoices, refresh: refreshInvoices } = useInvoices();
 
   const { clients, loading: clientsLoading } = useClients();
 
@@ -153,7 +190,7 @@ export default function Sales() {
   const ITEMS_PER_PAGE = 10;
 
   const clientOptions = useMemo(
-    () => clients.map((c) => ({ id: c.id, company: c.company, contact: c.contact })),
+    () => clients.map((c) => ({ id: c.id, company: c.company || c.name, contact: c.contact })),
     [clients]
   );
 
@@ -168,6 +205,63 @@ export default function Sales() {
     [inventory]
   );
 
+  const salesWithClientNames = useMemo(
+    () =>
+      sales.map((sale) => {
+        const client = clientOptions.find(
+          (item) => String(item.id) === String(sale.clientId || sale.client_id)
+        );
+        return {
+          ...sale,
+          client: client?.company || sale.client || "",
+        };
+      }),
+    [clientOptions, sales]
+  );
+
+  const sourceInvoice = useMemo(() => {
+    const invoiceId = formData.invoiceId || formData.invoice_id;
+    if (!invoiceId) return null;
+    return invoices.find((invoice) => String(invoice.id) === String(invoiceId)) || null;
+  }, [formData.invoiceId, formData.invoice_id, invoices]);
+
+  useEffect(() => {
+    if (!isModalOpen || !sourceInvoice) return;
+
+    const invoiceClientId = sourceInvoice.clientId || sourceInvoice.client_id;
+    const matchedClient = clients.find(
+      (client) => String(client.id) === String(invoiceClientId)
+    );
+
+    console.log("sourceInvoice", sourceInvoice);
+    console.log("sourceInvoice.client_id / sourceInvoice.clientId", sourceInvoice.client_id, sourceInvoice.clientId);
+    console.log("clients.length", clients.length);
+    console.log("matchedClient", matchedClient);
+    console.log("saleForm.clientId", formData.clientId || formData.client_id);
+
+    if (!invoiceClientId) return;
+
+    setFormData((prev) => {
+      const currentClientId = prev.clientId || prev.client_id;
+      if (String(currentClientId || "") === String(invoiceClientId) && prev.client) return prev;
+
+      const clientName =
+        matchedClient?.company ||
+        matchedClient?.name ||
+        sourceInvoice.client?.company ||
+        sourceInvoice.client?.name ||
+        prev.client ||
+        String(invoiceClientId);
+
+      return {
+        ...prev,
+        client: clientName,
+        clientId: invoiceClientId,
+        client_id: invoiceClientId,
+      };
+    });
+  }, [isModalOpen, sourceInvoice, clients]);
+
   const calculateItemTotal = useCallback((item) => {
     return parseNumber(item.qty, 0) * parseNumber(item.price, 0);
   }, []);
@@ -179,7 +273,7 @@ export default function Sales() {
   /* ───── FILTER + SORT ─────────────────────────────────── */
   const filtered = useMemo(() => {
     const term = query.toLowerCase().trim();
-    let result = sales;
+    let result = salesWithClientNames;
     if (term) {
       result = result.filter((s) => {
         const client = s.client?.toLowerCase() || "";
@@ -189,7 +283,7 @@ export default function Sales() {
       });
     }
     return [...result].sort((a, b) => new Date(b.date) - new Date(a.date));
-  }, [sales, query]);
+  }, [salesWithClientNames, query]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const paginatedItems = useMemo(() => {
@@ -206,27 +300,27 @@ export default function Sales() {
     const prevMonthDate = new Date(now.getFullYear(), now.getMonth() - 1, 1);
     const prevMonth = prevMonthDate.toISOString().slice(0, 7);
 
-    const currMonthSales = sales.filter((s) => s.date?.startsWith(thisMonth));
-    const prevMonthSales = sales.filter((s) => s.date?.startsWith(prevMonth));
+    const currMonthSales = salesWithClientNames.filter((s) => s.date?.startsWith(thisMonth));
+    const prevMonthSales = salesWithClientNames.filter((s) => s.date?.startsWith(prevMonth));
 
-    const totalAmount = sales.reduce((s, x) => s + parseNumber(x.amount), 0);
+    const totalAmount = salesWithClientNames.reduce((s, x) => s + parseNumber(x.amount), 0);
     const currTotal = currMonthSales.reduce((s, x) => s + parseNumber(x.amount), 0);
     const prevTotal = prevMonthSales.reduce((s, x) => s + parseNumber(x.amount), 0);
 
     const change = prevTotal > 0 ? ((currTotal - prevTotal) / prevTotal) * 100 : 0;
 
-    const uniqueClients = new Set(sales.map((s) => s.client).filter(Boolean)).size;
-    const avgAmount = sales.length > 0 ? totalAmount / sales.length : 0;
+    const uniqueClients = new Set(salesWithClientNames.map((s) => s.client).filter(Boolean)).size;
+    const avgAmount = salesWithClientNames.length > 0 ? totalAmount / salesWithClientNames.length : 0;
 
     return {
       total: totalAmount,
       thisMonth: currTotal,
       change,
       uniqueClients,
-      count: sales.length,
+      count: salesWithClientNames.length,
       avgAmount,
     };
-  }, [sales]);
+  }, [salesWithClientNames]);
 
   /* ───── FORM HANDLERS ─────────────────────────────────── */
   const resetForm = useCallback(() => {
@@ -292,6 +386,7 @@ export default function Sales() {
   const prepareFormData = useCallback((sale) => {
     return {
       ...sale,
+      paymentStatus: normalizeSaleStatus(sale.status || sale.paymentStatus),
       items: (sale.items || []).map((i) => ({
         id: i.id || crypto.randomUUID?.() || Date.now(),
         product: i.product || "",
@@ -343,34 +438,42 @@ export default function Sales() {
     try {
       const totalAmount = calculateTotal();
       const cleanItems = formData.items.map(({ _priceSource, ...item }) => item);
+      const selectedClient = clientOptions.find(
+        (client) => String(client.id) === String(formData.clientId || formData.client_id)
+      );
+      const sourceInvoiceClientId = sourceInvoice?.clientId || sourceInvoice?.client_id || null;
+      const selectedClientId = sourceInvoiceClientId || formData.clientId || formData.client_id || selectedClient?.id || null;
+      const status = normalizeSaleStatus(formData.paymentStatus || formData.status);
       const saleData = {
         ...formData,
-        paymentStatus: normalizePaymentStatus(formData.paymentStatus),
+        client: selectedClient?.company || formData.client,
+        clientId: selectedClientId,
+        client_id: selectedClientId,
+        status,
+        paymentStatus: status,
         items: cleanItems,
         amount: totalAmount,
+        totalAmount,
+        total_amount: totalAmount,
+        subtotal: totalAmount,
         updatedAt: new Date().toISOString(),
       };
 
+      console.log("selectedClientId", selectedClientId);
+      console.log("saleForm before save", formData);
+      if (sourceInvoice) {
+        console.log("sourceInvoice client id if sale is from invoice", sourceInvoiceClientId);
+      }
+      console.log("createSale payload", saleData);
+
       if (editingId) {
         await updateSale(editingId, saleData);
-        const currentSale = sales.find((sale) => String(sale.id) === String(editingId));
-        if (currentSale?.source === "invoice") {
-          const linkedInvoice = invoices.find(
-            (invoice) =>
-              String(invoice.id) === String(currentSale.invoiceId || "") ||
-              String(invoice.invoiceNumber || invoice.invoice_number || "") ===
-                String(currentSale.invoiceNumber || "")
-          );
-
-          if (linkedInvoice) {
-            await updateInvoice(linkedInvoice.id, {
-              ...linkedInvoice,
-              status: normalizePaymentStatus(saleData.paymentStatus) === "paid" ? "paid" : "unpaid",
-            });
-          }
-        }
+        await refreshInvoices?.();
+        await refreshFinancial?.();
       } else {
         await addSale({ ...saleData, createdAt: new Date().toISOString() });
+        await refreshFinancial?.();
+        await refreshInvoices?.();
       }
       closeModal();
     } catch (err) {
@@ -379,7 +482,7 @@ export default function Sales() {
     } finally {
       setSubmitting(false);
     }
-  }, [formData, editingId, calculateTotal, addSale, updateSale, closeModal, invoices, sales, updateInvoice]);
+  }, [formData, editingId, calculateTotal, addSale, updateSale, closeModal, refreshInvoices, refreshFinancial, clientOptions, sourceInvoice]);
 
   const handleModalKeyDown = useCallback((e) => {
     if (e.key === "Escape" && !isViewMode) {
@@ -552,13 +655,28 @@ export default function Sales() {
                   const clientName = s.client || "უცნობი";
                   const initial = (clientName?.[0] || "?").toUpperCase();
                   const avatar = getAvatarColor(clientName);
+                  const displayStatus = getSaleDisplayStatus(s);
+                  const invoiceNumber = s.invoiceNumber || s.invoice_number;
+                  const invoiceId = s.invoiceId || s.invoice_id;
 
                   return (
                     <tr key={s.id} className="group hover:bg-surface transition">
                       <td className="px-6 py-4">
                         <span className="font-mono text-xs text-foreground font-medium">
-                          SAL-{String(s.id).slice(-8).toUpperCase()}
+                          {s.saleNumber || s.sale_number || `SAL-${String(s.id).slice(-8).toUpperCase()}`}
                         </span>
+                        {invoiceId ? (
+                          <div className="mt-1">
+                            <Link
+                              to={`/invoices/${invoiceId}`}
+                              className="text-[10px] text-primary hover:text-purple-300 font-mono"
+                            >
+                              {invoiceNumber || "Invoice"}
+                            </Link>
+                          </div>
+                        ) : (
+                          <div className="mt-1 text-[10px] text-muted-foreground/50">რეგულარული</div>
+                        )}
                       </td>
 
                       <td className="px-6 py-4">
@@ -587,9 +705,12 @@ export default function Sales() {
                         {formatDate(s.date)}
                       </td>
                       <td className="px-6 py-4">
-                        <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold ${getPaymentStatusClassName(s.paymentStatus)}`}>
-                          {getPaymentStatusLabel(s.paymentStatus, "income")}
+                        <span className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold ${SALE_STATUS_CLASSES[displayStatus] || SALE_STATUS_CLASSES.unpaid}`}>
+                          {SALE_STATUS_LABELS[displayStatus] || displayStatus}
                         </span>
+                        <div className="mt-1 text-[10px] text-muted-foreground/60">
+                          {s.paymentMethod || s.payment_method || "—"}
+                        </div>
                       </td>
 
                       <td className="px-6 py-4 text-xs text-muted-foreground/70 font-mono whitespace-nowrap">
@@ -756,16 +877,24 @@ export default function Sales() {
                         className={`w-full bg-input border rounded-xl p-3 text-sm text-foreground outline-none focus:border-primary/40 transition ${
                           formErrors.client ? "border-red-500" : "border-border"
                         }`}
-                        value={formData.client || ""}
+                        value={formData.clientId || formData.client_id || ""}
                         onChange={(e) => {
-                          setFormData({ ...formData, client: e.target.value });
+                          const selectedClient = clientOptions.find(
+                            (client) => String(client.id) === String(e.target.value)
+                          );
+                          setFormData({
+                            ...formData,
+                            client: selectedClient?.company || "",
+                            clientId: e.target.value,
+                            client_id: e.target.value,
+                          });
                           if (formErrors.client) setFormErrors({ ...formErrors, client: null });
                         }}
                         disabled={submitting}
                       >
                         <option value="">აირჩიეთ კლიენტი</option>
                         {clientOptions.map((c) => (
-                          <option key={c.id} value={c.company}>{c.company}</option>
+                          <option key={c.id} value={c.id}>{c.company}</option>
                         ))}
                       </select>
                       {formErrors.client && (
@@ -811,18 +940,18 @@ export default function Sales() {
                   გადახდის სტატუსი
                 </label>
                 {isViewMode ? (
-                  <div className={`inline-flex rounded-full border px-3 py-2 text-xs font-bold ${getPaymentStatusClassName(formData.paymentStatus)}`}>
-                    {getPaymentStatusLabel(formData.paymentStatus, "income")}
+                  <div className={`inline-flex rounded-full border px-3 py-2 text-xs font-bold ${SALE_STATUS_CLASSES[normalizeSaleStatus(formData.paymentStatus)] || SALE_STATUS_CLASSES.unpaid}`}>
+                    {SALE_STATUS_LABELS[normalizeSaleStatus(formData.paymentStatus)]}
                   </div>
                 ) : (
                   <select
                     className="w-full bg-input border border-border rounded-xl p-3 text-sm text-foreground outline-none focus:border-primary/40 transition"
-                    value={normalizePaymentStatus(formData.paymentStatus)}
-                    onChange={(e) => setFormData({ ...formData, paymentStatus: e.target.value })}
+                    value={normalizeSaleStatus(formData.paymentStatus)}
+                    onChange={(e) => setFormData({ ...formData, paymentStatus: normalizeSaleStatus(e.target.value) })}
                     disabled={submitting}
                   >
-                    <option value="paid">მიღებული</option>
-                    <option value="payable">მისაღები</option>
+                    <option value="paid">გადახდილია</option>
+                    <option value="unpaid">გადაუხდელია</option>
                   </select>
                 )}
               </div>

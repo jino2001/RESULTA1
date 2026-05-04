@@ -9,6 +9,18 @@ const variants = {
     classes: "bg-warning/10 text-warning border-warning/60",
     label: "გადაუხდელი",
   },
+  overdue: {
+    classes: "bg-red-500/10 text-red-400 border-red-500/60",
+    label: "ვადაგადაცილებული",
+  },
+  refunded: {
+    classes: "bg-blue-500/10 text-blue-400 border-blue-500/60",
+    label: "დაბრუნებულია",
+  },
+  cancelled: {
+    classes: "bg-gray-500/10 text-gray-400 border-gray-500/60",
+    label: "გაუქმებულია",
+  },
   draft: {
     classes: "bg-muted/10 text-muted border-muted/50",
     label: "დრაფტი",

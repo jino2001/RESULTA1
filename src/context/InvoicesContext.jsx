@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "./AuthContext";
 import { supabase } from "../lib/supabaseClient";
+import { updateLinkedPaymentStatus } from "../utils/paymentStatusSync";
 
 const InvoicesContext = createContext();
 
@@ -15,7 +16,7 @@ const getLocalDateString = () => {
 };
 
 const invoiceSelect =
-  "id, user_id, client_id, invoice_number, issue_date, due_date, status, subtotal, tax_amount, total_amount, notes, created_at";
+  "id, user_id, client_id, sale_id, invoice_number, issue_date, due_date, status, subtotal, tax_amount, total_amount, notes, created_at";
 
 const itemSelect =
   "id, invoice_id, product_id, description, quantity, unit_price, total, created_at";
@@ -74,6 +75,8 @@ const toInvoiceView = (invoice, items = [], client = null) => {
     user_id: invoice.user_id,
     clientId: invoice.client_id,
     client_id: invoice.client_id,
+    saleId: invoice.sale_id,
+    sale_id: invoice.sale_id,
     invoiceNumber: invoice.invoice_number || "",
     invoice_number: invoice.invoice_number || "",
     issueDate: invoice.issue_date,
@@ -107,6 +110,7 @@ const toInvoiceRow = (invoice, userId) => {
   return {
     user_id: userId,
     client_id: invoice.clientId || invoice.client_id || invoice.client?.clientId || invoice.client?.client_id || null,
+    sale_id: invoice.saleId || invoice.sale_id || null,
     invoice_number: invoice.invoiceNumber || invoice.invoice_number || String(invoice.id || ""),
     issue_date: invoice.issueDate || invoice.issue_date || invoice.date || getLocalDateString(),
     due_date: invoice.dueDate || invoice.due_date || null,
@@ -312,6 +316,16 @@ export function InvoicesProvider({ children }) {
       }
 
       if (!data) return false;
+
+      if (["paid", "unpaid"].includes(data.status)) {
+        await updateLinkedPaymentStatus({
+          supabase,
+          userId: user.id,
+          type: "invoice",
+          id,
+          status: data.status,
+        });
+      }
 
       setInvoices((current) =>
         current.map((invoice) =>

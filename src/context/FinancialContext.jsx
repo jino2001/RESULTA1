@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useMemo } 
 import { useAuth } from "./AuthContext";
 import { supabase } from "../lib/supabaseClient";
 import { normalizePaymentStatus } from "../utils/paymentStatus";
+import { updateLinkedPaymentStatus } from "../utils/paymentStatusSync";
 
 const FinancialContext = createContext(null);
 
@@ -28,6 +29,12 @@ const productSelect =
 
 const supplierSelect =
   "id, user_id, name, identification_number, email, phone, address, created_at";
+
+const saleSelect =
+  "id, user_id, client_id, invoice_id, sale_number, sale_date, status, payment_method, subtotal, discount_amount, tax_amount, total_amount, notes, created_at, updated_at";
+
+const saleItemSelect =
+  "id, sale_id, product_id, description, quantity, unit_price, total, created_at";
 
 const toInventoryProduct = (product) => {
   const qty = parseNumber(product.stock_quantity, 0);
@@ -124,6 +131,126 @@ const toSupplierRow = (data, userId) => ({
   phone: data.phone?.trim() || null,
   address: data.address?.trim() || null,
 });
+
+const normalizeSaleStatus = (status) => {
+  if (["paid", "unpaid", "refunded", "cancelled"].includes(status)) return status;
+  return normalizePaymentStatus(status) === "paid" ? "paid" : "unpaid";
+};
+
+const toSaleItemView = (item, product = null) => {
+  const quantity = parseNumber(item.quantity ?? item.qty, 0);
+  const unitPrice = parseNumber(item.unit_price ?? item.unitPrice ?? item.price, 0);
+  const description = item.description || product?.name || item.product || item.item || "";
+
+  return {
+    id: item.id,
+    saleId: item.sale_id,
+    sale_id: item.sale_id,
+    productId: item.product_id,
+    product_id: item.product_id,
+    description,
+    product: description,
+    item: description,
+    qty: quantity,
+    quantity,
+    price: unitPrice,
+    unitPrice,
+    unit_price: unitPrice,
+    total: parseNumber(item.total, quantity * unitPrice),
+    createdAt: item.created_at,
+    created_at: item.created_at,
+  };
+};
+
+const toSaleView = (sale, items = [], client = null, invoice = null, productsById = {}) => {
+  const status = normalizeSaleStatus(sale.status || sale.paymentStatus);
+  const mappedItems = items.map((item) => toSaleItemView(item, productsById[item.product_id]));
+  const clientName = client?.name || sale.client || "";
+  const invoiceNumber = invoice?.invoice_number || sale.invoiceNumber || "";
+
+  return {
+    id: sale.id,
+    userId: sale.user_id,
+    user_id: sale.user_id,
+    clientId: sale.client_id,
+    client_id: sale.client_id,
+    client: clientName,
+    invoiceId: sale.invoice_id,
+    invoice_id: sale.invoice_id,
+    invoiceNumber,
+    invoice_number: invoiceNumber,
+    invoiceDueDate: invoice?.due_date || sale.invoiceDueDate || null,
+    invoiceStatus: invoice?.status || sale.invoiceStatus || null,
+    saleNumber: sale.sale_number || `SAL-${String(sale.id || "").slice(-8).toUpperCase()}`,
+    sale_number: sale.sale_number || "",
+    date: sale.sale_date,
+    saleDate: sale.sale_date,
+    sale_date: sale.sale_date,
+    status,
+    paymentStatus: status === "paid" ? "paid" : "payable",
+    paymentMethod: sale.payment_method || "",
+    payment_method: sale.payment_method || "",
+    subtotal: parseNumber(sale.subtotal, 0),
+    discountAmount: parseNumber(sale.discount_amount, 0),
+    discount_amount: parseNumber(sale.discount_amount, 0),
+    taxAmount: parseNumber(sale.tax_amount, 0),
+    tax_amount: parseNumber(sale.tax_amount, 0),
+    totalAmount: parseNumber(sale.total_amount, 0),
+    total_amount: parseNumber(sale.total_amount, 0),
+    amount: parseNumber(sale.total_amount, 0),
+    notes: sale.notes || "",
+    comment: sale.notes || "",
+    source: sale.invoice_id ? "invoice" : "sale",
+    items: mappedItems,
+    createdAt: sale.created_at,
+    created_at: sale.created_at,
+    updatedAt: sale.updated_at,
+    updated_at: sale.updated_at,
+    raw: sale,
+  };
+};
+
+const toSaleRow = (data, userId, fallbackSaleNumber) => {
+  const items = data.items || [];
+  const subtotal = parseNumber(
+    data.subtotal ?? data.total ?? data.amount,
+    items.reduce((sum, item) => sum + parseNumber(item.qty ?? item.quantity, 0) * parseNumber(item.price ?? item.unitPrice ?? item.unit_price, 0), 0),
+  );
+  const discountAmount = parseNumber(data.discountAmount ?? data.discount_amount, 0);
+  const taxAmount = parseNumber(data.taxAmount ?? data.tax_amount, 0);
+  const totalAmount = parseNumber(data.totalAmount ?? data.total_amount ?? data.amount, subtotal - discountAmount + taxAmount);
+
+  const clientId = data.clientId || data.client_id || null;
+
+  return {
+    ...(userId ? { user_id: userId } : {}),
+    client_id: clientId,
+    invoice_id: data.invoiceId || data.invoice_id || null,
+    sale_number: data.saleNumber || data.sale_number || fallbackSaleNumber,
+    sale_date: data.saleDate || data.sale_date || data.date || new Date().toISOString().slice(0, 10),
+    status: normalizeSaleStatus(data.status || data.paymentStatus),
+    payment_method: data.paymentMethod || data.payment_method || null,
+    subtotal,
+    discount_amount: discountAmount,
+    tax_amount: taxAmount,
+    total_amount: totalAmount,
+    notes: data.notes ?? data.comment ?? "",
+  };
+};
+
+const toSaleItemRow = (saleId, item) => {
+  const quantity = parseNumber(item.quantity ?? item.qty, 0);
+  const unitPrice = parseNumber(item.unitPrice ?? item.unit_price ?? item.price, 0);
+
+  return {
+    sale_id: saleId,
+    product_id: item.productId || item.product_id || null,
+    description: item.description || item.product || item.name || item.item || "",
+    quantity,
+    unit_price: unitPrice,
+    total: parseNumber(item.total, quantity * unitPrice),
+  };
+};
 
 // ─── localStorage ────────────────────────────────────────────────────────────
 
@@ -394,6 +521,89 @@ export function FinancialProvider({ children }) {
     }
   }, [user?.id]);
 
+  const loadSales = useCallback(async () => {
+    if (!user?.id) {
+      setSales([]);
+      return [];
+    }
+
+    try {
+      const { data: saleRows, error: salesError } = await supabase
+        .from("sales")
+        .select("*")
+        .eq("user_id", user.id)
+        .order("created_at", { ascending: false });
+
+      if (salesError) throw salesError;
+
+      const rows = saleRows || [];
+      const saleIds = rows.map((sale) => sale.id);
+      const clientIds = [...new Set(rows.map((sale) => sale.client_id).filter(Boolean))];
+      const invoiceIds = [...new Set(rows.map((sale) => sale.invoice_id).filter(Boolean))];
+
+      const [
+        { data: itemRows, error: itemsError },
+        { data: clientRows, error: clientsError },
+        { data: invoiceRows, error: invoicesError },
+        { data: productRows, error: productsError },
+      ] = await Promise.all([
+        saleIds.length
+          ? supabase.from("sale_items").select(saleItemSelect).in("sale_id", saleIds)
+          : Promise.resolve({ data: [], error: null }),
+        clientIds.length
+          ? supabase.from("clients").select("id, name").in("id", clientIds).eq("user_id", user.id)
+          : Promise.resolve({ data: [], error: null }),
+        invoiceIds.length
+          ? supabase
+              .from("invoices")
+              .select("id, invoice_number, due_date, status")
+              .in("id", invoiceIds)
+              .eq("user_id", user.id)
+          : Promise.resolve({ data: [], error: null }),
+        supabase.from("products").select("id, name").eq("user_id", user.id),
+      ]);
+
+      if (itemsError) throw itemsError;
+      if (clientsError) throw clientsError;
+      if (invoicesError) throw invoicesError;
+      if (productsError) throw productsError;
+
+      const itemsBySale = (itemRows || []).reduce((acc, item) => {
+        acc[item.sale_id] = [...(acc[item.sale_id] || []), item];
+        return acc;
+      }, {});
+      const clientsById = (clientRows || []).reduce((acc, client) => {
+        acc[client.id] = client;
+        return acc;
+      }, {});
+      const invoicesById = (invoiceRows || []).reduce((acc, invoice) => {
+        acc[invoice.id] = invoice;
+        return acc;
+      }, {});
+      const productsById = (productRows || []).reduce((acc, product) => {
+        acc[product.id] = product;
+        return acc;
+      }, {});
+
+      const mapped = rows.map((sale) =>
+        toSaleView(
+          sale,
+          itemsBySale[sale.id] || [],
+          clientsById[sale.client_id],
+          invoicesById[sale.invoice_id],
+          productsById,
+        ),
+      );
+
+      setSales(mapped);
+      return mapped;
+    } catch (err) {
+      logSupabaseError("Error loading sales from Supabase", err);
+      setSales([]);
+      throw toSafeError(err, "გაყიდვების ჩატვირთვა ვერ მოხერხდა");
+    }
+  }, [user?.id]);
+
   const loadFinancialData = useCallback(async () => {
     if (!user?.email || !user?.id) {
       setSales([]); setPurchases([]); setVendors([]);
@@ -405,10 +615,6 @@ export function FinancialProvider({ children }) {
     try {
       const data = loadFromStorage(user.email);
       if (data) {
-        setSales((data.sales || []).map((sale) => ({
-          ...sale,
-          paymentStatus: normalizePaymentStatus(sale.paymentStatus),
-        })));
         setPurchases((data.purchases || []).map((purchase) => ({
           ...purchase,
           paymentStatus: normalizePaymentStatus(purchase.paymentStatus),
@@ -416,12 +622,11 @@ export function FinancialProvider({ children }) {
         setStockMovements(data.stockMovements || []); // ← ახალი
       } else {
         saveToStorage(user.email, {
-          sales: [], purchases: [],
+          purchases: [],
           stockMovements: [],
         });
       }
-      await loadVendors();
-      await loadProducts();
+      await Promise.all([loadSales(), loadVendors(), loadProducts()]);
       setError(null);
     } catch (e) {
       console.error("Error loading data:", {
@@ -436,7 +641,7 @@ export function FinancialProvider({ children }) {
       setLoading(false);
       setLastSync(new Date().toISOString());
     }
-  }, [loadProducts, loadVendors, user?.email, user?.id]);
+  }, [loadProducts, loadSales, loadVendors, user?.email, user?.id]);
 
   useEffect(() => {
     loadFinancialData();
@@ -452,7 +657,7 @@ export function FinancialProvider({ children }) {
   const persistData = useCallback((s, p, _v, _inv, movements) => {
     if (!user?.email) return false;
     const ok = saveToStorage(user.email, {
-      sales: s, purchases: p,
+      purchases: p,
       stockMovements: movements,
     });
     if (ok) setLastSync(new Date().toISOString());
@@ -721,6 +926,218 @@ export function FinancialProvider({ children }) {
     }
     return false;
   }, [user?.email, sales, purchases, vendors, inventory, stockMovements, persistData]);
+
+  const addSupabaseSale = useCallback(async (data) => {
+    if (!user?.id) {
+      const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+      setError(authError.message);
+      throw authError;
+    }
+
+    setError(null);
+
+    const invoiceId = data.invoiceId || data.invoice_id || null;
+    const existingLinkedSale = invoiceId
+      ? sales.find((sale) => String(sale.invoiceId || sale.invoice_id || "") === String(invoiceId))
+      : null;
+
+    if (existingLinkedSale) {
+      await updateSupabaseSale(existingLinkedSale.id, { ...existingLinkedSale, ...data, invoiceId });
+      return existingLinkedSale;
+    }
+
+    if (invoiceId) {
+      const { data: existingSaleRow, error: existingSaleError } = await supabase
+        .from("sales")
+        .select(saleSelect)
+        .eq("user_id", user.id)
+        .eq("invoice_id", invoiceId)
+        .maybeSingle();
+
+      if (existingSaleError) {
+        logSupabaseError("Failed to check existing sale for invoice", existingSaleError);
+        const safeError = toSafeError(existingSaleError, "ინვოისზე არსებული გაყიდვის შემოწმება ვერ მოხერხდა");
+        setError(safeError.message);
+        throw safeError;
+      }
+
+      if (existingSaleRow) {
+        await updateSupabaseSale(existingSaleRow.id, { ...toSaleView(existingSaleRow), ...data, invoiceId });
+        return toSaleView(existingSaleRow);
+      }
+    }
+
+    const saleNumber = data.saleNumber || data.sale_number || `SAL-${Date.now().toString().slice(-8)}`;
+    const createSalePayload = toSaleRow(data, user.id, saleNumber);
+    console.log("createSale payload", createSalePayload);
+    const { data: insertedSale, error: insertError } = await supabase
+      .from("sales")
+      .insert(createSalePayload)
+      .select(saleSelect)
+      .single();
+
+    if (insertError) {
+      logSupabaseError("Failed to create sale in Supabase", insertError);
+      const safeError = toSafeError(insertError, "გაყიდვის შენახვა ვერ მოხერხდა");
+      setError(safeError.message);
+      throw safeError;
+    }
+    console.log("inserted sale response", insertedSale);
+
+    const itemRows = (data.items || [])
+      .filter((item) => (item.description || item.product || item.name || item.item)?.trim?.())
+      .map((item) => {
+        const product = item.productId || item.product_id ? null : findProductByName(item.product || item.name || item.item);
+        return toSaleItemRow(insertedSale.id, {
+          ...item,
+          productId: item.productId || item.product_id || product?.id || null,
+        });
+      });
+
+    let insertedItems = [];
+    if (itemRows.length > 0) {
+      const { data: itemsData, error: itemsError } = await supabase
+        .from("sale_items")
+        .insert(itemRows)
+        .select(saleItemSelect);
+
+      if (itemsError) {
+        logSupabaseError("Failed to create sale items in Supabase", itemsError);
+        await supabase.from("sales").delete().eq("id", insertedSale.id).eq("user_id", user.id);
+        const safeError = toSafeError(itemsError, "გაყიდვის პოზიციების შენახვა ვერ მოხერხდა");
+        setError(safeError.message);
+        throw safeError;
+      }
+      insertedItems = itemsData || [];
+    }
+
+    if (invoiceId) {
+      const nextStatus = normalizeSaleStatus(insertedSale.status);
+      const { error: invoiceLinkError } = await supabase
+        .from("invoices")
+        .update({ sale_id: insertedSale.id, status: nextStatus })
+        .eq("id", invoiceId)
+        .eq("user_id", user.id);
+
+      if (invoiceLinkError) {
+        logSupabaseError("Failed to link invoice to sale", invoiceLinkError);
+        const safeError = toSafeError(invoiceLinkError, "ინვოისთან გაყიდვის დაკავშირება ვერ მოხერხდა");
+        setError(safeError.message);
+        throw safeError;
+      }
+    }
+
+    const mappedSale = toSaleView(insertedSale, insertedItems);
+    const refreshedSales = await loadSales();
+    return refreshedSales.find((sale) => String(sale.id) === String(insertedSale.id)) || mappedSale;
+  }, [findProductByName, loadSales, sales, user?.id]);
+
+  const updateSupabaseSale = useCallback(async (id, updatedData) => {
+    if (!user?.id) {
+      const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+      setError(authError.message);
+      throw authError;
+    }
+
+    const currentSale = sales.find((sale) => String(sale.id) === String(id));
+    const nextData = { ...(currentSale || {}), ...updatedData };
+    setError(null);
+
+    const { data: updatedSaleRow, error: updateError } = await supabase
+      .from("sales")
+      .update(toSaleRow(nextData, null, currentSale?.saleNumber || currentSale?.sale_number))
+      .eq("id", id)
+      .eq("user_id", user.id)
+      .select(saleSelect)
+      .maybeSingle();
+
+    if (updateError) {
+      logSupabaseError("Failed to update sale in Supabase", updateError);
+      const safeError = toSafeError(updateError, "გაყიდვის განახლება ვერ მოხერხდა");
+      setError(safeError.message);
+      throw safeError;
+    }
+
+    if (!updatedSaleRow) return false;
+
+    if (updatedData.items) {
+      const { error: deleteItemsError } = await supabase.from("sale_items").delete().eq("sale_id", id);
+      if (deleteItemsError) {
+        logSupabaseError("Failed to replace sale items", deleteItemsError);
+        const safeError = toSafeError(deleteItemsError, "გაყიდვის პოზიციების განახლება ვერ მოხერხდა");
+        setError(safeError.message);
+        throw safeError;
+      }
+
+      const itemRows = (updatedData.items || [])
+        .filter((item) => (item.description || item.product || item.name || item.item)?.trim?.())
+        .map((item) => {
+          const product = item.productId || item.product_id ? null : findProductByName(item.product || item.name || item.item);
+          return toSaleItemRow(id, {
+            ...item,
+            productId: item.productId || item.product_id || product?.id || null,
+          });
+        });
+
+      if (itemRows.length > 0) {
+        const { error: insertItemsError } = await supabase.from("sale_items").insert(itemRows);
+        if (insertItemsError) {
+          logSupabaseError("Failed to insert updated sale items", insertItemsError);
+          const safeError = toSafeError(insertItemsError, "გაყიდვის პოზიციების განახლება ვერ მოხერხდა");
+          setError(safeError.message);
+          throw safeError;
+        }
+      }
+    }
+
+    const nextStatus = normalizeSaleStatus(updatedSaleRow.status);
+    if (["paid", "unpaid", "refunded", "cancelled"].includes(nextStatus)) {
+      await updateLinkedPaymentStatus({
+        supabase,
+        userId: user.id,
+        type: "sale",
+        id,
+        status: nextStatus,
+      });
+    }
+
+    await loadSales();
+    return true;
+  }, [findProductByName, loadSales, sales, user?.id]);
+
+  const deleteSupabaseSale = useCallback(async (id) => {
+    if (!user?.id) {
+      const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
+      setError(authError.message);
+      throw authError;
+    }
+
+    setError(null);
+    const saleToDelete = sales.find((sale) => String(sale.id) === String(id));
+    const linkedInvoiceId = saleToDelete?.invoiceId || saleToDelete?.invoice_id;
+    if (linkedInvoiceId) {
+      await supabase.from("invoices").update({ sale_id: null }).eq("id", linkedInvoiceId).eq("user_id", user.id);
+    }
+
+    const { error: deleteItemsError } = await supabase.from("sale_items").delete().eq("sale_id", id);
+    if (deleteItemsError) {
+      logSupabaseError("Failed to delete sale items", deleteItemsError);
+      const safeError = toSafeError(deleteItemsError, "გაყიდვის პოზიციების წაშლა ვერ მოხერხდა");
+      setError(safeError.message);
+      throw safeError;
+    }
+
+    const { error: deleteError } = await supabase.from("sales").delete().eq("id", id).eq("user_id", user.id);
+    if (deleteError) {
+      logSupabaseError("Failed to delete sale from Supabase", deleteError);
+      const safeError = toSafeError(deleteError, "გაყიდვის წაშლა ვერ მოხერხდა");
+      setError(safeError.message);
+      throw safeError;
+    }
+
+    setSales((current) => current.filter((sale) => String(sale.id) !== String(id)));
+    return true;
+  }, [sales, user?.id]);
 
   // ─── Purchases ─────────────────────────────────────────────────────────────
 
@@ -1089,7 +1506,7 @@ export function FinancialProvider({ children }) {
 
   const refresh = useCallback(() => {
     setLoading(true);
-    loadFinancialData();
+    return loadFinancialData();
   }, [loadFinancialData]);
 
   /**
@@ -1119,7 +1536,10 @@ export function FinancialProvider({ children }) {
     stockMovements,  // ← ახალი
     loading, error, lastSync,
 
-    addSale, updateSale, deleteSale, getSaleById,
+    addSale: addSupabaseSale,
+    updateSale: updateSupabaseSale,
+    deleteSale: deleteSupabaseSale,
+    getSaleById,
     addPurchase, updatePurchase, deletePurchase, getPurchaseById,
     addVendor, updateVendor, deleteVendor, getVendorById,
     addInventoryProduct,      // ← ახალი
@@ -1136,7 +1556,7 @@ export function FinancialProvider({ children }) {
   }), [
     sales, purchases, vendors, inventory, stockMovements,
     loading, error, lastSync,
-    addSale, updateSale, deleteSale, getSaleById,
+    addSupabaseSale, updateSupabaseSale, deleteSupabaseSale, getSaleById,
     addPurchase, updatePurchase, deletePurchase, getPurchaseById,
     addVendor, updateVendor, deleteVendor, getVendorById,
     addInventoryProduct,

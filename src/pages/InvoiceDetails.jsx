@@ -343,7 +343,7 @@ export default function InvoiceDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { invoices, updateInvoice, getInvoiceById, loading, error } = useInvoices();
-  const { sales, updateSale } = useFinancial();
+  const { refresh: refreshFinancial } = useFinancial();
   const { settings } = useSettings();
   const { templates } = useDocumentTemplates();
   const [variant, setVariant] = useState("modern");
@@ -465,20 +465,7 @@ export default function InvoiceDetails() {
   const handleStatusToggle = async () => {
     const newStatus = status === "paid" ? "unpaid" : "paid";
     await updateInvoice(invoice.id, { ...invoice, status: newStatus });
-
-    const linkedSale = sales.find(
-      (sale) =>
-        sale.source === "invoice" &&
-        (String(sale.invoiceId || "") === String(invoice.id) ||
-          String(sale.invoiceNumber || "") === String(invoice.invoiceNumber || invoice.invoice_number || ""))
-    );
-
-    if (linkedSale) {
-      await updateSale(linkedSale.id, {
-        ...linkedSale,
-        paymentStatus: newStatus === "paid" ? "paid" : "payable",
-      });
-    }
+    await refreshFinancial?.();
   };
 
   const variants = PDF_DESIGNS;
