@@ -141,6 +141,15 @@ export function InventoryProvider({ children }) {
 
   useEffect(() => {
     refresh();
+
+    if (typeof window === "undefined") return undefined;
+
+    const handleRefresh = () => {
+      refresh();
+    };
+
+    window.addEventListener("inventory:refresh", handleRefresh);
+    return () => window.removeEventListener("inventory:refresh", handleRefresh);
   }, [refresh]);
 
   const addProduct = useCallback(

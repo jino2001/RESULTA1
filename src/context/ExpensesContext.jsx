@@ -208,6 +208,19 @@ const mapExpenseFromSupabase = (row = {}) => {
   return { ...raw, ...normalized };
 };
 
+const dedupePurchaseExpenses = (rows = []) => {
+  const seenPurchaseIds = new Set();
+  return rows.filter((expense) => {
+    const sourceType = expense.sourceType || expense.source_type;
+    const purchaseId = expense.purchaseId || expense.purchase_id;
+    if (sourceType !== "purchase" || !purchaseId) return true;
+    const key = String(purchaseId);
+    if (seenPurchaseIds.has(key)) return false;
+    seenPurchaseIds.add(key);
+    return true;
+  });
+};
+
 const mapRecurringFromSupabase = (row = {}) => {
   const raw = row.raw_data && typeof row.raw_data === "object" ? row.raw_data : {};
   const normalized = normalizeRecurring({
@@ -278,6 +291,7 @@ export const EXPENSE_CATEGORIES = {
   bank: { label: "ბანკის მომსახურება", icon: Landmark, color: "purple" },
   office: { label: "საოფისე ხარჯები", icon: Briefcase, color: "yellow" },
   salary: { label: "ხელფასი", icon: Wallet, color: "emerald" },
+  inventory_purchase: { label: "შესყიდვა", icon: Package, color: "blue" },
   net_salary: { label: "ხელზე ასაღები", icon: Wallet, color: "emerald" },
   employee_pension: { label: "საპენსიო", icon: FileText, color: "red" },
   income_tax: { label: "საშემოსავლო", icon: FileText, color: "red" },
@@ -372,7 +386,7 @@ export function ExpensesProvider({ children }) {
         setError("ხარჯების ჩატვირთვა ვერ მოხერხდა");
         setExpenses([]);
       } else {
-        setExpenses((expensesResult.data || []).map(mapExpenseFromSupabase));
+        setExpenses(dedupePurchaseExpenses((expensesResult.data || []).map(mapExpenseFromSupabase)));
       }
 
       if (recurringResult.error) {
@@ -396,6 +410,15 @@ export function ExpensesProvider({ children }) {
 
   useEffect(() => {
     loadExpenses();
+
+    if (typeof window === "undefined") return undefined;
+
+    const handleRefresh = () => {
+      loadExpenses();
+    };
+
+    window.addEventListener("expenses:refresh", handleRefresh);
+    return () => window.removeEventListener("expenses:refresh", handleRefresh);
   }, [loadExpenses]);
 
   const addExpense = useCallback(
@@ -429,7 +452,9 @@ export function ExpensesProvider({ children }) {
         }
 
         const mapped = mapExpenseFromSupabase(inserted);
-        setExpenses((current) => [mapped, ...current.filter((expense) => expense.id !== mapped.id)]);
+        setExpenses((current) =>
+          dedupePurchaseExpenses([mapped, ...current.filter((expense) => expense.id !== mapped.id)]),
+        );
         setError(null);
         return mapped;
       } catch (err) {
@@ -481,9 +506,9 @@ export function ExpensesProvider({ children }) {
 
         const mapped = mapExpenseFromSupabase(updated);
         setExpenses((currentExpenses) =>
-          currentExpenses.map((expense) =>
+          dedupePurchaseExpenses(currentExpenses.map((expense) =>
             String(expense.id) === String(id) ? mapped : expense,
-          ),
+          )),
         );
         setError(null);
         return true;
@@ -725,7 +750,7 @@ export function ExpensesProvider({ children }) {
       const mappedExpenses = (insertedExpenses || []).map(mapExpenseFromSupabase);
       const mappedRecurring = updates.map((result) => mapRecurringFromSupabase(result.data));
 
-      setExpenses((current) => [...mappedExpenses, ...current]);
+      setExpenses((current) => dedupePurchaseExpenses([...mappedExpenses, ...current]));
       setRecurring((current) =>
         current.map((rec) => mappedRecurring.find((updated) => updated.id === rec.id) || rec),
       );

@@ -30,6 +30,15 @@ const productSelect =
 const supplierSelect =
   "id, user_id, name, identification_number, email, phone, address, supplier_type, notes, created_at";
 
+const purchaseSelect =
+  "id, user_id, supplier_id, purchase_number, purchase_date, total_amount, additional_cost_amount, status, notes, created_at";
+
+const purchaseItemSelect =
+  "id, purchase_id, product_id, quantity, unit_cost, allocated_additional_cost, landed_unit_cost, total, created_at";
+
+const stockMovementSelect =
+  "id, user_id, product_id, purchase_id, sale_id, invoice_id, movement_type, movement_date, quantity, unit_cost, unit_price, note, created_at";
+
 const saleSelect =
   "id, user_id, client_id, invoice_id, sale_number, sale_date, status, payment_method, subtotal, discount_amount, tax_amount, total_amount, notes, created_at, updated_at";
 
@@ -257,31 +266,156 @@ const toSaleItemRow = (saleId, item) => {
   };
 };
 
+const purchaseStatusToPaymentStatus = (status) => {
+  if (status === "completed" || status === "paid") return "paid";
+  return "payable";
+};
+
+const paymentStatusToPurchaseStatus = (status) => {
+  const normalized = normalizePaymentStatus(status);
+  return normalized === "paid" ? "paid" : "unpaid";
+};
+
+const purchaseStatusToExpensePaymentStatus = (status) => {
+  if (status === "completed" || status === "paid") return "paid";
+  if (status === "cancelled") return "cancelled";
+  return "unpaid";
+};
+
+const getItemAdditionalCostsTotal = (item = {}) => {
+  if (Array.isArray(item.additionalCosts) && item.additionalCosts.length > 0) {
+    return item.additionalCosts.reduce((sum, cost) => sum + parseNumber(cost?.amount, 0), 0);
+  }
+  return parseNumber(
+    item.additionalCostsTotal ??
+      item.allocatedAdditionalCost ??
+      item.allocated_additional_cost,
+    0,
+  );
+};
+
+const toPurchaseView = (purchase, items = [], suppliersById = {}, productsById = {}) => {
+  const supplier = suppliersById[purchase.supplier_id];
+  const mappedItems = items.map((item) => {
+    const product = productsById[item.product_id];
+    const quantity = parseNumber(item.quantity, 0);
+    const unitCost = parseNumber(item.unit_cost, 0);
+    const allocatedAdditionalCost = parseNumber(item.allocated_additional_cost, 0);
+    const landedUnitCost = parseNumber(item.landed_unit_cost, unitCost);
+    const baseAmount = quantity * unitCost;
+    const total = parseNumber(item.total, baseAmount + allocatedAdditionalCost);
+
+    return {
+      id: item.id,
+      purchaseItemId: item.id,
+      purchase_id: item.purchase_id,
+      productId: item.product_id,
+      product_id: item.product_id,
+      item: product?.name || "",
+      product: product?.name || "",
+      qty: quantity,
+      quantity,
+      price: unitCost,
+      unitCost,
+      unit_cost: unitCost,
+      landedUnitCost,
+      landed_unit_cost: landedUnitCost,
+      allocatedAdditionalCost,
+      allocated_additional_cost: allocatedAdditionalCost,
+      costPrice: landedUnitCost,
+      baseAmount,
+      total,
+      amount: total,
+      additionalCosts: allocatedAdditionalCost > 0
+        ? [{ id: `${item.id}-allocated-cost`, label: "დამატებითი ხარჯი", amount: allocatedAdditionalCost }]
+        : [],
+      additionalCostsTotal: allocatedAdditionalCost,
+      createdAt: item.created_at,
+      created_at: item.created_at,
+    };
+  });
+
+  const amount = parseNumber(
+    purchase.total_amount,
+    mappedItems.reduce((sum, item) => sum + parseNumber(item.total), 0),
+  );
+
+  return {
+    id: purchase.id,
+    userId: purchase.user_id,
+    user_id: purchase.user_id,
+    supplierId: purchase.supplier_id,
+    supplier_id: purchase.supplier_id,
+    vendor: supplier?.name || "",
+    supplier: supplier?.name || "",
+    purchaseNumber: purchase.purchase_number || `PUR-${String(purchase.id || "").slice(-8).toUpperCase()}`,
+    purchase_number: purchase.purchase_number || "",
+    date: purchase.purchase_date,
+    purchaseDate: purchase.purchase_date,
+    purchase_date: purchase.purchase_date,
+    status: purchase.status || "paid",
+    paymentStatus: purchaseStatusToPaymentStatus(purchase.status),
+    additionalCostAmount: parseNumber(purchase.additional_cost_amount, 0),
+    additional_cost_amount: parseNumber(purchase.additional_cost_amount, 0),
+    amount,
+    totalAmount: amount,
+    total_amount: amount,
+    comment: purchase.notes || "",
+    note: purchase.notes || "",
+    items: mappedItems,
+    createdAt: purchase.created_at,
+    created_at: purchase.created_at,
+    raw: purchase,
+  };
+};
+
+const toStockMovementView = (movement, productsById = {}) => {
+  const product = productsById[movement.product_id];
+  return {
+    id: movement.id,
+    userId: movement.user_id,
+    user_id: movement.user_id,
+    type: movement.movement_type,
+    movementType: movement.movement_type,
+    movement_type: movement.movement_type,
+    productId: movement.product_id,
+    product_id: movement.product_id,
+    productName: product?.name || "",
+    purchaseId: movement.purchase_id,
+    purchase_id: movement.purchase_id,
+    saleId: movement.sale_id,
+    sale_id: movement.sale_id,
+    invoiceId: movement.invoice_id,
+    invoice_id: movement.invoice_id,
+    refId: movement.purchase_id || movement.sale_id || movement.invoice_id || null,
+    refType: movement.purchase_id ? "purchase" : movement.sale_id ? "sale" : movement.invoice_id ? "invoice" : null,
+    date: movement.movement_date,
+    movementDate: movement.movement_date,
+    movement_date: movement.movement_date,
+    qty: parseNumber(movement.quantity, 0),
+    quantity: parseNumber(movement.quantity, 0),
+    unitCost: parseNumber(movement.unit_cost, 0),
+    unit_cost: parseNumber(movement.unit_cost, 0),
+    unitPrice: parseNumber(movement.unit_price, 0),
+    unit_price: parseNumber(movement.unit_price, 0),
+    note: movement.note || "",
+    createdAt: movement.created_at,
+    created_at: movement.created_at,
+  };
+};
+
+const toPurchaseRow = (data, userId, supplierId, fallbackPurchaseNumber) => ({
+  user_id: userId,
+  supplier_id: supplierId || null,
+  purchase_number: data.purchaseNumber || data.purchase_number || fallbackPurchaseNumber,
+  purchase_date: data.purchaseDate || data.purchase_date || data.date || new Date().toISOString().slice(0, 10),
+  total_amount: parseNumber(data.totalAmount ?? data.total_amount ?? data.amount, 0),
+  additional_cost_amount: parseNumber(data.additionalCostAmount ?? data.additional_cost_amount ?? data.additionalCost, 0),
+  status: data.status || paymentStatusToPurchaseStatus(data.paymentStatus),
+  notes: data.notes ?? data.note ?? data.comment ?? null,
+});
+
 // ─── localStorage ────────────────────────────────────────────────────────────
-
-const loadFromStorage = (email) => {
-  try {
-    const raw = localStorage.getItem("allFinancialData");
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed?.[email] || null;
-  } catch (e) {
-    console.error("Failed to parse financial data:", e);
-    return null;
-  }
-};
-
-const saveToStorage = (email, data) => {
-  try {
-    const all = JSON.parse(localStorage.getItem("allFinancialData") || "{}");
-    all[email] = data;
-    localStorage.setItem("allFinancialData", JSON.stringify(all));
-    return true;
-  } catch (e) {
-    console.error("Failed to save financial data:", e);
-    return false;
-  }
-};
 
 // ─── WAC (Weighted Average Cost) ────────────────────────────────────────────
 //
@@ -609,6 +743,115 @@ export function FinancialProvider({ children }) {
     }
   }, [user?.id]);
 
+  const loadPurchases = useCallback(async () => {
+    if (!user?.id) {
+      setPurchases([]);
+      return [];
+    }
+
+    try {
+      const { data: purchaseRows, error: purchasesError } = await supabase
+        .from("purchases")
+        .select(purchaseSelect)
+        .eq("user_id", user.id)
+        .order("purchase_date", { ascending: false })
+        .order("created_at", { ascending: false });
+
+      if (purchasesError) throw purchasesError;
+
+      const rows = purchaseRows || [];
+      const purchaseIds = rows.map((purchase) => purchase.id);
+      const supplierIds = [...new Set(rows.map((purchase) => purchase.supplier_id).filter(Boolean))];
+
+      const [
+        { data: itemRows, error: itemsError },
+        { data: supplierRows, error: suppliersError },
+        { data: productRows, error: productsError },
+      ] = await Promise.all([
+        purchaseIds.length
+          ? supabase.from("purchase_items").select(purchaseItemSelect).in("purchase_id", purchaseIds)
+          : Promise.resolve({ data: [], error: null }),
+        supplierIds.length
+          ? supabase.from("suppliers").select(supplierSelect).in("id", supplierIds).eq("user_id", user.id)
+          : Promise.resolve({ data: [], error: null }),
+        supabase.from("products").select("id, name").eq("user_id", user.id),
+      ]);
+
+      if (itemsError) throw itemsError;
+      if (suppliersError) throw suppliersError;
+      if (productsError) throw productsError;
+
+      const itemsByPurchase = (itemRows || []).reduce((acc, item) => {
+        acc[item.purchase_id] = [...(acc[item.purchase_id] || []), item];
+        return acc;
+      }, {});
+      const suppliersById = (supplierRows || []).reduce((acc, supplier) => {
+        acc[supplier.id] = toVendorView(supplier);
+        return acc;
+      }, {});
+      const productsById = (productRows || []).reduce((acc, product) => {
+        acc[product.id] = product;
+        return acc;
+      }, {});
+
+      const mapped = rows.map((purchase) =>
+        toPurchaseView(
+          purchase,
+          itemsByPurchase[purchase.id] || [],
+          suppliersById,
+          productsById,
+        ),
+      );
+
+      setPurchases(mapped);
+      return mapped;
+    } catch (err) {
+      logSupabaseError("Error loading purchases from Supabase", err);
+      setPurchases([]);
+      throw toSafeError(err, "შესყიდვების ჩატვირთვა ვერ მოხერხდა");
+    }
+  }, [user?.id]);
+
+  const loadStockMovements = useCallback(async () => {
+    if (!user?.id) {
+      setStockMovements([]);
+      return [];
+    }
+
+    try {
+      const [
+        { data: movementRows, error: movementsError },
+        { data: productRows, error: productsError },
+      ] = await Promise.all([
+        supabase
+          .from("stock_movements")
+          .select(stockMovementSelect)
+          .eq("user_id", user.id)
+          .order("movement_date", { ascending: false })
+          .order("created_at", { ascending: false }),
+        supabase.from("products").select("id, name").eq("user_id", user.id),
+      ]);
+
+      if (movementsError) throw movementsError;
+      if (productsError) throw productsError;
+
+      const productsById = (productRows || []).reduce((acc, product) => {
+        acc[product.id] = product;
+        return acc;
+      }, {});
+      const mapped = (movementRows || []).map((movement) =>
+        toStockMovementView(movement, productsById),
+      );
+
+      setStockMovements(mapped);
+      return mapped;
+    } catch (err) {
+      logSupabaseError("Error loading stock movements from Supabase", err);
+      setStockMovements([]);
+      throw toSafeError(err, "მარაგის მოძრაობების ჩატვირთვა ვერ მოხერხდა");
+    }
+  }, [user?.id]);
+
   const loadFinancialData = useCallback(async () => {
     if (!user?.email || !user?.id) {
       setSales([]); setPurchases([]); setVendors([]);
@@ -618,7 +861,14 @@ export function FinancialProvider({ children }) {
     }
     setLoading(true);
     try {
-      const data = loadFromStorage(user.email);
+      await Promise.all([
+        loadSales(),
+        loadVendors(),
+        loadProducts(),
+        loadPurchases(),
+        loadStockMovements(),
+      ]);
+      /*
       if (data) {
         setPurchases((data.purchases || []).map((purchase) => ({
           ...purchase,
@@ -631,7 +881,7 @@ export function FinancialProvider({ children }) {
           stockMovements: [],
         });
       }
-      await Promise.all([loadSales(), loadVendors(), loadProducts()]);
+      */
       setError(null);
     } catch (e) {
       console.error("Error loading data:", {
@@ -646,28 +896,19 @@ export function FinancialProvider({ children }) {
       setLoading(false);
       setLastSync(new Date().toISOString());
     }
-  }, [loadProducts, loadSales, loadVendors, user?.email, user?.id]);
+  }, [loadProducts, loadPurchases, loadSales, loadStockMovements, loadVendors, user?.email, user?.id]);
 
   useEffect(() => {
     loadFinancialData();
-    const handler = (e) => {
-      if (e.key === "allFinancialData" && user?.email) loadFinancialData();
-    };
-    window.addEventListener("storage", handler);
-    return () => window.removeEventListener("storage", handler);
-  }, [loadFinancialData, user?.email]);
+  }, [loadFinancialData]);
 
   // ─── Persist ───────────────────────────────────────────────────────────────
 
   const persistData = useCallback((s, p, _v, _inv, movements) => {
-    if (!user?.email) return false;
-    const ok = saveToStorage(user.email, {
-      purchases: p,
-      stockMovements: movements,
-    });
-    if (ok) setLastSync(new Date().toISOString());
-    return ok;
-  }, [user?.email]);
+    if (!user?.id) return false;
+    setLastSync(new Date().toISOString());
+    return true;
+  }, [user?.id]);
 
   // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -762,13 +1003,33 @@ export function FinancialProvider({ children }) {
       throw safeError;
     }
 
-    if (persistData(sales, purchases, vendors, inventory, updatedMovements)) {
-      setStockMovements(updatedMovements);
-      await loadProducts();
-      return movement;
+    const { error: movementError } = await supabase.from("stock_movements").insert({
+      id: movement.id,
+      user_id: user.id,
+      product_id: movement.productId,
+      purchase_id: movement.refType === "purchase" ? movement.refId : null,
+      sale_id: movement.refType === "sale" ? movement.refId : null,
+      invoice_id: movement.refType === "invoice" ? movement.refId : null,
+      movement_type: movement.type,
+      movement_date: movement.date || new Date().toISOString().split("T")[0],
+      quantity: movement.qty,
+      unit_cost: movement.unitCost || null,
+      unit_price: movement.unitPrice || null,
+      note: movement.note || null,
+      created_at: movement.createdAt,
+    });
+
+    if (movementError) {
+      logSupabaseError("Failed to insert stock movement in Supabase", movementError);
+      const safeError = toSafeError(movementError, "მარაგის მოძრაობის შენახვა ვერ მოხერხდა");
+      setError(safeError.message);
+      throw safeError;
     }
-    return null;
-  }, [user?.id, inventory, stockMovements, sales, purchases, vendors, persistData, loadProducts]);
+
+    setStockMovements(updatedMovements);
+    await loadProducts();
+    return movement;
+  }, [user?.id, inventory, stockMovements, sales, purchases, vendors, loadProducts]);
 
   /**
    * getMovementsForProduct — კონკრეტული პროდუქტის ისტორია
@@ -1146,7 +1407,226 @@ export function FinancialProvider({ children }) {
 
   // ─── Purchases ─────────────────────────────────────────────────────────────
 
-  const addPurchase = useCallback((data) => {
+  const emitExpensesRefresh = useCallback(() => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("expenses:refresh"));
+    }
+  }, []);
+
+  const emitInventoryRefresh = useCallback(() => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("inventory:refresh"));
+    }
+  }, []);
+
+  const processPurchaseItems = useCallback((items = [], vendorName = "", purchaseAdditionalCost = null) => {
+    const baseItems = items
+      .map((item) => {
+        const itemName = item.item?.trim() || item.product?.trim();
+        if (!itemName) return null;
+        const product = item.productId || item.product_id
+          ? inventory.find((p) => String(p.id) === String(item.productId || item.product_id))
+          : findProductByName(itemName);
+        if (!product?.id) throw new Error(`პროდუქტი ვერ მოიძებნა: ${itemName}`);
+
+        const qty = parseNumber(item.qty ?? item.quantity, 0);
+        const baseUnitPrice = parseNumber(item.price ?? item.unitCost ?? item.unit_cost, 0);
+        const baseTotal = qty * baseUnitPrice;
+
+        return {
+          ...item,
+          id: item.id || generateId(),
+          productId: product.id,
+          product_id: product.id,
+          item: product.name,
+          product: product.name,
+          qty,
+          quantity: qty,
+          price: baseUnitPrice,
+          unitCost: baseUnitPrice,
+          unit_cost: baseUnitPrice,
+          costPrice: baseUnitPrice,
+          baseAmount: baseTotal,
+          additionalCosts: item.additionalCosts || [],
+          vendorName,
+        };
+      })
+      .filter(Boolean);
+
+    const explicitItemExtrasTotal = baseItems.reduce((sum, item) => sum + getItemAdditionalCostsTotal(item), 0);
+    const purchaseLevelAdditionalCost = purchaseAdditionalCost === null
+      ? explicitItemExtrasTotal
+      : parseNumber(purchaseAdditionalCost, 0);
+    const shouldAllocateProportionally =
+      explicitItemExtrasTotal <= 0 && purchaseLevelAdditionalCost > 0;
+    const totalBaseItemsAmount = baseItems.reduce((sum, item) => sum + parseNumber(item.baseAmount, 0), 0);
+
+    return baseItems.map((item) => {
+      const allocatedAdditionalCost = shouldAllocateProportionally && totalBaseItemsAmount > 0
+        ? purchaseLevelAdditionalCost * (parseNumber(item.baseAmount, 0) / totalBaseItemsAmount)
+        : getItemAdditionalCostsTotal(item);
+      const total = parseNumber(item.baseAmount, 0) + allocatedAdditionalCost;
+      const landedUnitCost = item.qty > 0 ? total / item.qty : item.unitCost;
+
+      return {
+        ...item,
+        allocatedAdditionalCost,
+        allocated_additional_cost: allocatedAdditionalCost,
+        landedUnitCost,
+        landed_unit_cost: landedUnitCost,
+        costPrice: landedUnitCost,
+        additionalCostsTotal: allocatedAdditionalCost,
+        amount: total,
+        total,
+      };
+    });
+  },
+  [findProductByName, inventory]);
+
+  const getPurchaseProductDeltas = useCallback((oldItems = [], newItems = []) => {
+    const deltas = new Map();
+    oldItems.forEach((item) => {
+      const productId = item.productId || item.product_id;
+      if (!productId) return;
+      deltas.set(String(productId), (deltas.get(String(productId)) || 0) - parseNumber(item.qty ?? item.quantity));
+    });
+    newItems.forEach((item) => {
+      const productId = item.productId || item.product_id;
+      if (!productId) return;
+      deltas.set(String(productId), (deltas.get(String(productId)) || 0) + parseNumber(item.qty ?? item.quantity));
+    });
+    return deltas;
+  }, []);
+
+  const applyProductStockDeltas = useCallback(async (deltas) => {
+    const entries = [...deltas.entries()].filter(([, delta]) => delta !== 0);
+    await Promise.all(entries.map(async ([productId, delta]) => {
+      const current = inventory.find((product) => String(product.id) === String(productId));
+      const currentQty = parseNumber(current?.stockQuantity ?? current?.stock_quantity ?? current?.qty, 0);
+      const nextQty = Math.max(0, currentQty + delta);
+      const { error: updateError } = await supabase
+        .from("products")
+        .update({ stock_quantity: nextQty })
+        .eq("id", productId)
+        .eq("user_id", user.id);
+      if (updateError) {
+        logSupabaseError("Failed to update product stock for purchase", updateError);
+        throw toSafeError(updateError, "პროდუქტის მარაგის განახლება ვერ მოხერხდა");
+      }
+    }));
+  }, [inventory, user?.id]);
+
+  const applyPurchaseInventoryEffects = useCallback(async (oldItems = [], newItems = []) => {
+    if (!user?.id) return;
+
+    const effects = new Map();
+    const addEffect = (item, sign) => {
+      const productId = item.productId || item.product_id;
+      if (!productId) return;
+      const key = String(productId);
+      const quantity = parseNumber(item.qty ?? item.quantity, 0);
+      const unitCost = parseNumber(
+        item.landedUnitCost ?? item.landed_unit_cost ?? item.costPrice ?? item.unitCost ?? item.unit_cost ?? item.price,
+        0,
+      );
+      const current = effects.get(key) || { productId, oldQty: 0, oldValue: 0, newQty: 0, newValue: 0 };
+      if (sign < 0) {
+        current.oldQty += quantity;
+        current.oldValue += quantity * unitCost;
+      } else {
+        current.newQty += quantity;
+        current.newValue += quantity * unitCost;
+      }
+      effects.set(key, current);
+    };
+
+    oldItems.forEach((item) => addEffect(item, -1));
+    newItems.forEach((item) => addEffect(item, 1));
+
+    const entries = [...effects.values()].filter((effect) => effect.oldQty || effect.newQty);
+    await Promise.all(entries.map(async (effect) => {
+      const currentProduct = inventory.find((product) => String(product.id) === String(effect.productId));
+      let currentQty = parseNumber(
+        currentProduct?.stockQuantity ?? currentProduct?.stock_quantity ?? currentProduct?.qty,
+        0,
+      );
+      let currentCost = parseNumber(
+        currentProduct?.purchasePrice ?? currentProduct?.purchase_price ?? currentProduct?.costPrice ?? currentProduct?.price,
+        0,
+      );
+
+      let baseQty = currentQty;
+      let baseCost = currentCost;
+      if (effect.oldQty > 0) {
+        const baseValue = (currentQty * currentCost) - effect.oldValue;
+        baseQty = currentQty - effect.oldQty;
+        baseCost = baseQty > 0 ? Math.max(0, baseValue / baseQty) : currentCost;
+      }
+
+      const nextQty = Math.max(0, baseQty + effect.newQty);
+      const nextCost = nextQty > 0
+        ? ((Math.max(0, baseQty) * baseCost) + effect.newValue) / nextQty
+        : baseCost;
+
+      const { error: updateError } = await supabase
+        .from("products")
+        .update({
+          stock_quantity: nextQty,
+          purchase_price: parseFloat(nextCost.toFixed(6)),
+        })
+        .eq("id", effect.productId)
+        .eq("user_id", user.id);
+
+      if (updateError) {
+        logSupabaseError("Failed to update product stock/cost for purchase", updateError);
+        throw toSafeError(updateError, "პროდუქტის მარაგისა და თვითღირებულების განახლება ვერ მოხერხდა");
+      }
+    }));
+  }, [inventory, user?.id]);
+
+  const syncPurchaseExpense = useCallback(async (purchase, supplierName = "") => {
+    if (!user?.id || !purchase?.id) return;
+    const payload = {
+      user_id: user.id,
+      expense_date: purchase.date || purchase.purchaseDate || purchase.purchase_date,
+      category: "inventory_purchase",
+      amount: parseNumber(purchase.amount ?? purchase.totalAmount ?? purchase.total_amount),
+      payment_status: purchaseStatusToExpensePaymentStatus(purchase.status),
+      description: purchase.purchaseNumber || purchase.purchase_number || supplierName || "შესყიდვა",
+      vendor: supplierName || purchase.vendor || null,
+      note: purchase.comment || purchase.note || null,
+      source_type: "purchase",
+      supplier_id: purchase.supplierId || purchase.supplier_id || null,
+      purchase_id: purchase.id,
+      employee_id: null,
+      payroll_group_id: null,
+      payroll_part: null,
+      payroll_breakdown: null,
+      is_employer_contribution: false,
+      raw_data: { purchaseNumber: purchase.purchaseNumber || purchase.purchase_number || null },
+    };
+    const { data: existing, error: findError } = await supabase
+      .from("expenses")
+      .select("id")
+      .eq("user_id", user.id)
+      .eq("purchase_id", purchase.id)
+      .limit(1)
+      .maybeSingle();
+    if (findError) {
+      logSupabaseError("Failed to find linked purchase expense", findError);
+      throw toSafeError(findError, "შესყიდვასთან დაკავშირებული ხარჯის მოძებნა ვერ მოხერხდა");
+    }
+    const { error: expenseError } = existing?.id
+      ? await supabase.from("expenses").update(payload).eq("id", existing.id).eq("user_id", user.id)
+      : await supabase.from("expenses").insert(payload);
+    if (expenseError) {
+      logSupabaseError("Failed to sync linked purchase expense", expenseError);
+      throw toSafeError(expenseError, "შესყიდვის ხარჯის სინქრონიზაცია ვერ მოხერხდა");
+    }
+    emitExpensesRefresh();
+  }, [emitExpensesRefresh, user?.id]);
+
+  const legacyAddPurchase = useCallback((data) => {
     if (!user?.email) return null;
 
     const processedItems = (data.items || []).map((item) => {
@@ -1204,7 +1684,7 @@ export function FinancialProvider({ children }) {
     return null;
   }, [user?.email, sales, purchases, vendors, inventory, stockMovements, persistData, findProductByName]);
 
-  const updatePurchase = useCallback((id, updatedData) => {
+  const legacyUpdatePurchase = useCallback((id, updatedData) => {
     if (!user?.email) return false;
     const processedItems = (updatedData.items || []).map((item) => {
       const itemName = item.item?.trim();
@@ -1262,7 +1742,7 @@ export function FinancialProvider({ children }) {
     return false;
   }, [user?.email, sales, purchases, vendors, inventory, stockMovements, persistData, findProductByName]);
 
-  const deletePurchase = useCallback((id) => {
+  const legacyDeletePurchase = useCallback((id) => {
     if (!user?.email) return false;
     const updatedPurchases = purchases.filter((p) => p.id !== id);
     const updatedMovements = stockMovements.filter((m) => m.refId !== id);
@@ -1275,6 +1755,268 @@ export function FinancialProvider({ children }) {
   }, [user?.email, sales, purchases, vendors, inventory, stockMovements, persistData]);
 
   // ─── Vendors ───────────────────────────────────────────────────────────────
+
+  const addPurchase = useCallback(async (data) => {
+    if (!user?.id) return null;
+
+    const supplier = data.supplierId || data.supplier_id
+      ? vendors.find((vendor) => String(vendor.id) === String(data.supplierId || data.supplier_id))
+      : vendors.find((vendor) => normalizeText(vendor.name) === normalizeText(data.vendor));
+    const supplierId = supplier?.id || data.supplierId || data.supplier_id || null;
+    const supplierName = supplier?.name || data.vendor || "";
+    const purchaseAdditionalCostInput =
+      data.additionalCostAmount ?? data.additional_cost_amount ?? data.additionalCost ?? null;
+    const processedItems = processPurchaseItems(data.items || [], supplierName, purchaseAdditionalCostInput);
+    const baseItemsAmount = processedItems.reduce((sum, item) => sum + parseNumber(item.baseAmount, 0), 0);
+    const additionalCostAmount = processedItems.reduce((sum, item) => sum + parseNumber(item.allocatedAdditionalCost, 0), 0);
+    const totalAmount = parseNumber(
+      data.totalAmount ?? data.total_amount ?? data.amount,
+      baseItemsAmount + additionalCostAmount,
+    );
+    const purchaseNumber = data.purchaseNumber || data.purchase_number || `PUR-${Date.now()}`;
+    const purchaseDate = data.purchaseDate || data.purchase_date || data.date || new Date().toISOString().slice(0, 10);
+
+    try {
+      const { data: insertedPurchase, error: purchaseError } = await supabase
+        .from("purchases")
+        .insert(toPurchaseRow({
+          ...data,
+          purchaseNumber,
+          purchaseDate,
+          totalAmount,
+          additionalCostAmount,
+        }, user.id, supplierId, purchaseNumber))
+        .select(purchaseSelect)
+        .single();
+      if (purchaseError) throw purchaseError;
+
+      const purchaseId = insertedPurchase.id;
+      const purchaseItemRows = processedItems.map((item) => ({
+        purchase_id: purchaseId,
+        product_id: item.productId,
+        quantity: parseNumber(item.qty),
+        unit_cost: parseNumber(item.unitCost),
+        allocated_additional_cost: parseNumber(item.allocatedAdditionalCost),
+        landed_unit_cost: parseNumber(item.landedUnitCost),
+        total: parseNumber(item.total ?? item.amount),
+      }));
+      if (purchaseItemRows.length) {
+        const { error: itemsError } = await supabase.from("purchase_items").insert(purchaseItemRows);
+        if (itemsError) throw itemsError;
+      }
+
+      const movementRows = processedItems.map((item) => ({
+        user_id: user.id,
+        product_id: item.productId,
+        purchase_id: purchaseId,
+        sale_id: null,
+        invoice_id: null,
+        movement_type: "purchase",
+        movement_date: purchaseDate,
+        quantity: parseNumber(item.qty),
+        unit_cost: parseNumber(item.landedUnitCost),
+        unit_price: null,
+        note: `შესყიდვა: ${supplierName || purchaseNumber}`.trim(),
+      }));
+      if (movementRows.length) {
+        const { error: movementsError } = await supabase.from("stock_movements").insert(movementRows);
+        if (movementsError) throw movementsError;
+      }
+
+      await applyPurchaseInventoryEffects([], processedItems);
+
+      const mappedPurchase = {
+        ...toPurchaseView(insertedPurchase, purchaseItemRows, supplier ? { [supplier.id]: supplier } : {}, {}),
+        vendor: supplierName,
+        supplier: supplierName,
+        supplierId,
+        supplier_id: supplierId,
+        items: processedItems,
+        amount: totalAmount,
+        totalAmount,
+        additionalCostAmount,
+        additional_cost_amount: additionalCostAmount,
+        comment: data.comment || "",
+        note: data.note || data.comment || "",
+      };
+      await syncPurchaseExpense(mappedPurchase, supplierName);
+      await Promise.all([loadPurchases(), loadStockMovements(), loadProducts()]);
+      emitInventoryRefresh();
+      setError(null);
+      return mappedPurchase;
+    } catch (err) {
+      logSupabaseError("Failed to create purchase in Supabase", err);
+      const safeError = toSafeError(err, "შესყიდვის დამატება ვერ მოხერხდა");
+      setError(safeError.message);
+      throw safeError;
+    }
+  }, [applyPurchaseInventoryEffects, emitInventoryRefresh, loadProducts, loadPurchases, loadStockMovements, processPurchaseItems, syncPurchaseExpense, user?.id, vendors]);
+
+  const updatePurchase = useCallback(async (id, updatedData) => {
+    if (!user?.id || !id) return false;
+    const currentPurchase = purchases.find((purchase) => String(purchase.id) === String(id));
+    if (!currentPurchase) return false;
+
+    const supplier = updatedData.supplierId || updatedData.supplier_id
+      ? vendors.find((vendor) => String(vendor.id) === String(updatedData.supplierId || updatedData.supplier_id))
+      : vendors.find((vendor) => normalizeText(vendor.name) === normalizeText(updatedData.vendor));
+    const supplierId = supplier?.id || updatedData.supplierId || updatedData.supplier_id || currentPurchase.supplierId || null;
+    const supplierName = supplier?.name || updatedData.vendor || currentPurchase.vendor || "";
+    const purchaseAdditionalCostInput =
+      updatedData.additionalCostAmount ?? updatedData.additional_cost_amount ?? updatedData.additionalCost ?? null;
+    const processedItems = processPurchaseItems(updatedData.items || [], supplierName, purchaseAdditionalCostInput);
+    const baseItemsAmount = processedItems.reduce((sum, item) => sum + parseNumber(item.baseAmount, 0), 0);
+    const additionalCostAmount = processedItems.reduce((sum, item) => sum + parseNumber(item.allocatedAdditionalCost, 0), 0);
+    const totalAmount = parseNumber(
+      updatedData.totalAmount ?? updatedData.total_amount ?? updatedData.amount,
+      baseItemsAmount + additionalCostAmount,
+    );
+    const purchaseDate = updatedData.purchaseDate || updatedData.purchase_date || updatedData.date || currentPurchase.date;
+
+    try {
+      const { data: oldItemRows, error: oldItemsError } = await supabase
+        .from("purchase_items")
+        .select(purchaseItemSelect)
+        .eq("purchase_id", id);
+      if (oldItemsError) throw oldItemsError;
+      const oldItems = (oldItemRows || []).map((item) => ({
+        productId: item.product_id,
+        product_id: item.product_id,
+        qty: parseNumber(item.quantity, 0),
+        quantity: parseNumber(item.quantity, 0),
+        unitCost: parseNumber(item.unit_cost, 0),
+        unit_cost: parseNumber(item.unit_cost, 0),
+        allocatedAdditionalCost: parseNumber(item.allocated_additional_cost, 0),
+        allocated_additional_cost: parseNumber(item.allocated_additional_cost, 0),
+        landedUnitCost: parseNumber(item.landed_unit_cost, item.unit_cost),
+        landed_unit_cost: parseNumber(item.landed_unit_cost, item.unit_cost),
+        costPrice: parseNumber(item.landed_unit_cost, item.unit_cost),
+      }));
+
+      const { data: updatedPurchaseRow, error: purchaseError } = await supabase
+        .from("purchases")
+        .update(toPurchaseRow({
+          ...updatedData,
+          purchaseNumber: updatedData.purchaseNumber || currentPurchase.purchaseNumber,
+          purchaseDate,
+          totalAmount,
+          additionalCostAmount,
+        }, user.id, supplierId, currentPurchase.purchaseNumber))
+        .eq("id", id)
+        .eq("user_id", user.id)
+        .select(purchaseSelect)
+        .single();
+      if (purchaseError) throw purchaseError;
+
+      const { error: deleteItemsError } = await supabase.from("purchase_items").delete().eq("purchase_id", id);
+      if (deleteItemsError) throw deleteItemsError;
+      const { error: deleteMovementsError } = await supabase.from("stock_movements").delete().eq("purchase_id", id).eq("user_id", user.id);
+      if (deleteMovementsError) throw deleteMovementsError;
+
+      const purchaseItemRows = processedItems.map((item) => ({
+        purchase_id: id,
+        product_id: item.productId,
+        quantity: parseNumber(item.qty),
+        unit_cost: parseNumber(item.unitCost),
+        allocated_additional_cost: parseNumber(item.allocatedAdditionalCost),
+        landed_unit_cost: parseNumber(item.landedUnitCost),
+        total: parseNumber(item.total ?? item.amount),
+      }));
+      if (purchaseItemRows.length) {
+        const { error: insertItemsError } = await supabase.from("purchase_items").insert(purchaseItemRows);
+        if (insertItemsError) throw insertItemsError;
+      }
+
+      const movementRows = processedItems.map((item) => ({
+        user_id: user.id,
+        product_id: item.productId,
+        purchase_id: id,
+        sale_id: null,
+        invoice_id: null,
+        movement_type: "purchase",
+        movement_date: purchaseDate,
+        quantity: parseNumber(item.qty),
+        unit_cost: parseNumber(item.landedUnitCost),
+        unit_price: null,
+        note: `შესყიდვა: ${supplierName || currentPurchase.purchaseNumber || id}`.trim(),
+      }));
+      if (movementRows.length) {
+        const { error: insertMovementsError } = await supabase.from("stock_movements").insert(movementRows);
+        if (insertMovementsError) throw insertMovementsError;
+      }
+
+      await applyPurchaseInventoryEffects(oldItems, processedItems);
+      const mappedPurchase = {
+        ...toPurchaseView(updatedPurchaseRow, purchaseItemRows, supplier ? { [supplier.id]: supplier } : {}, {}),
+        vendor: supplierName,
+        supplier: supplierName,
+        supplierId,
+        supplier_id: supplierId,
+        items: processedItems,
+        amount: totalAmount,
+        totalAmount,
+        additionalCostAmount,
+        additional_cost_amount: additionalCostAmount,
+        comment: updatedData.comment || "",
+        note: updatedData.note || updatedData.comment || "",
+      };
+      await syncPurchaseExpense(mappedPurchase, supplierName);
+      await Promise.all([loadPurchases(), loadStockMovements(), loadProducts()]);
+      emitInventoryRefresh();
+      setError(null);
+      return true;
+    } catch (err) {
+      logSupabaseError("Failed to update purchase in Supabase", err);
+      const safeError = toSafeError(err, "შესყიდვის განახლება ვერ მოხერხდა");
+      setError(safeError.message);
+      throw safeError;
+    }
+  }, [applyPurchaseInventoryEffects, emitInventoryRefresh, loadProducts, loadPurchases, loadStockMovements, processPurchaseItems, purchases, syncPurchaseExpense, user?.id, vendors]);
+
+  const deletePurchase = useCallback(async (id) => {
+    if (!user?.id || !id) return false;
+    try {
+      const { data: oldItemRows, error: oldItemsError } = await supabase
+        .from("purchase_items")
+        .select(purchaseItemSelect)
+        .eq("purchase_id", id);
+      if (oldItemsError) throw oldItemsError;
+      const oldItems = (oldItemRows || []).map((item) => ({
+        productId: item.product_id,
+        product_id: item.product_id,
+        qty: parseNumber(item.quantity, 0),
+        quantity: parseNumber(item.quantity, 0),
+        unitCost: parseNumber(item.unit_cost, 0),
+        unit_cost: parseNumber(item.unit_cost, 0),
+        allocatedAdditionalCost: parseNumber(item.allocated_additional_cost, 0),
+        allocated_additional_cost: parseNumber(item.allocated_additional_cost, 0),
+        landedUnitCost: parseNumber(item.landed_unit_cost, item.unit_cost),
+        landed_unit_cost: parseNumber(item.landed_unit_cost, item.unit_cost),
+        costPrice: parseNumber(item.landed_unit_cost, item.unit_cost),
+      }));
+
+      const { error: expenseError } = await supabase.from("expenses").delete().eq("purchase_id", id).eq("user_id", user.id);
+      if (expenseError) throw expenseError;
+      const { error: movementsError } = await supabase.from("stock_movements").delete().eq("purchase_id", id).eq("user_id", user.id);
+      if (movementsError) throw movementsError;
+      const { error: itemsError } = await supabase.from("purchase_items").delete().eq("purchase_id", id);
+      if (itemsError) throw itemsError;
+      const { error: purchaseError } = await supabase.from("purchases").delete().eq("id", id).eq("user_id", user.id);
+      if (purchaseError) throw purchaseError;
+
+      await applyPurchaseInventoryEffects(oldItems, []);
+      emitExpensesRefresh();
+      await Promise.all([loadPurchases(), loadStockMovements(), loadProducts()]);
+      emitInventoryRefresh();
+      setError(null);
+      return true;
+    } catch (err) {
+      logSupabaseError("Failed to delete purchase from Supabase", err);
+      const safeError = toSafeError(err, "შესყიდვის წაშლა ვერ მოხერხდა");
+      setError(safeError.message);
+      throw safeError;
+    }
+  }, [applyPurchaseInventoryEffects, emitExpensesRefresh, emitInventoryRefresh, loadProducts, loadPurchases, loadStockMovements, user?.id]);
 
   const addVendor = useCallback(async (data) => {
     if (!user?.id) {

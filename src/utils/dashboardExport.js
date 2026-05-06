@@ -79,7 +79,10 @@ const normalizeTransactions = ({ metrics, expenseCategories }) => {
     }))
   );
 
-  const purchaseRows = (metrics.filteredPurchases || []).flatMap((purchase) =>
+  const purchaseExpenseIds = metrics.purchaseExpenseIds || new Set();
+  const purchaseRows = (metrics.filteredPurchases || [])
+    .filter((purchase) => !purchaseExpenseIds.has(String(purchase.id)))
+    .flatMap((purchase) =>
     (purchase.items || []).map((item) => ({
       date: purchase.date || "",
       type: "შესყიდვა",
@@ -143,12 +146,12 @@ export const exportDashboardExcel = async ({
     { metric: "შემოსავალი", value: safeNumber(metrics.sTotal), change: `${safeNumber(metrics.revenueChange).toFixed(1)}%`, note: "გაყიდვები არჩეულ თვეში" },
     { metric: "მიღებული თანხა", value: safeNumber(metrics.paidSalesTotal), change: "", note: "გადახდის სტატუსი: მიღებული" },
     { metric: "მისაღები თანხა", value: safeNumber(metrics.receivableSalesTotal), change: "", note: "გადახდის სტატუსი: მისაღები" },
-    { metric: "ხარჯი ჯამში", value: safeNumber(metrics.totalExpenses), change: `${safeNumber(metrics.expensesChange).toFixed(1)}%`, note: "შესყიდვები + სხვა ხარჯები" },
+    { metric: "ხარჯი ჯამში", value: safeNumber(metrics.totalExpenses), change: `${safeNumber(metrics.expensesChange).toFixed(1)}%`, note: "public.expenses; შესყიდვები მეორედ არ ემატება" },
     { metric: "გადახდილი შესყიდვები", value: safeNumber(metrics.paidPurchasesTotal), change: "", note: "სტატუსი: გადახდილი" },
     { metric: "გადასახდელი შესყიდვები", value: safeNumber(metrics.payablePurchasesTotal), change: "", note: "სტატუსი: გადასახდელი" },
     { metric: "გადახდილი ხარჯები", value: safeNumber(metrics.paidExpensesTotal), change: "", note: "სტატუსი: გადახდილი" },
     { metric: "გადასახდელი ხარჯები", value: safeNumber(metrics.payableExpensesTotal), change: "", note: "სტატუსი: გადასახდელი" },
-    { metric: "გადასახდელი ჯამში", value: safeNumber(metrics.payableTotal), change: "", note: "შესყიდვები + ხარჯები" },
+    { metric: "გადასახდელი ჯამში", value: safeNumber(metrics.payableTotal), change: "", note: "purchase-linked და სხვა expenses" },
     { metric: "მოგება", value: safeNumber(metrics.profit), change: `${safeNumber(metrics.profitChange).toFixed(1)}%`, note: "შემოსავალი - ხარჯები" },
     { metric: "მოგების მარჟა", value: safeNumber(metrics.margin) / 100, change: `${safeNumber(metrics.marginChange).toFixed(1)}%`, note: "GPM" },
     { metric: "თანამშრომლები", value: safeNumber(employeeMetrics.total), change: "", note: `აქტიური: ${safeNumber(employeeMetrics.active)}` },

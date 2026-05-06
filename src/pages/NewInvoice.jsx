@@ -23,6 +23,7 @@ import { useInvoices } from "../context/InvoicesContext";
 import { useClients } from "../context/ClientsContext";
 import { useSettings } from "../context/SettingsContext";
 import { useFinancial } from "../context/FinancialContext";
+import { useInventory } from "../context/InventoryContext";
 import { useDocumentTemplates } from "../context/DocumentTemplatesContext";
 
 const parseNumber = (value, fallback = 0) => {
@@ -50,6 +51,7 @@ export default function NewInvoice() {
   const { clients } = useClients();
   const { settings } = useSettings();
   const { addSale, inventory } = useFinancial();
+  const { products: supabaseProducts = [] } = useInventory();
   const { getTemplatesByType } = useDocumentTemplates();
 
   const [step, setStep] = useState(1);
@@ -77,6 +79,19 @@ export default function NewInvoice() {
   });
 
   const invoiceTemplates = useMemo(() => getTemplatesByType("invoice"), [getTemplatesByType]);
+  const productOptions = useMemo(
+    () => (supabaseProducts.length ? supabaseProducts : inventory).map((product) => ({
+      id: product.id,
+      name: product.name,
+      sku: product.sku,
+      unit: product.unit || "ცალი",
+      purchasePrice: parseNumber(product.purchasePrice ?? product.purchase_price ?? 0),
+      salePrice: parseNumber(product.salePrice ?? product.sale_price ?? product.price ?? 0),
+      stockQuantity: parseNumber(product.stockQuantity ?? product.stock_quantity ?? product.qty ?? product.quantity, 0),
+      createdAt: product.createdAt ?? product.created_at,
+    })),
+    [inventory, supabaseProducts]
+  );
   const selectedTemplate = useMemo(
     () =>
       invoiceTemplates.find((template) => String(template.id) === String(selectedTemplateId)) ||
@@ -155,7 +170,7 @@ export default function NewInvoice() {
 
   /* PRODUCT SELECTION */
   const handleProductSelect = (index, selectedProductId) => {
-    const selectedProduct = inventory.find(
+    const selectedProduct = productOptions.find(
       (product) => String(product.id) === String(selectedProductId)
     );
 
@@ -200,6 +215,17 @@ export default function NewInvoice() {
       };
     }
     setItems(copy);
+  };
+
+  const getStockWarning = (item) => {
+    const selectedProduct = productOptions.find(
+      (product) => String(product.id) === String(item.productId || item.product_id)
+    );
+    if (!selectedProduct) return "";
+    const stockQuantity = parseNumber(selectedProduct.stockQuantity, 0);
+    if (stockQuantity <= 0) return "პროდუქტი მარაგში არ არის";
+    if (parseNumber(item.qty ?? item.quantity, 0) > stockQuantity) return "მითითებული რაოდენობა აღემატება მარაგს";
+    return "";
   };
 
   const updateItem = (index, field, value) => {
@@ -564,7 +590,7 @@ export default function NewInvoice() {
                     onChange={(e) => handleProductSelect(index, e.target.value)}
                   >
                     <option value="">— აირჩიე პროდუქტი —</option>
-                    {inventory.map((p) => {
+                    {productOptions.map((p) => {
                       const displayPrice = p.salePrice ?? p.sale_price ?? p.price ?? 0;
                       return (
                         <option key={p.id} value={p.id}>
@@ -573,6 +599,11 @@ export default function NewInvoice() {
                       );
                     })}
                   </select>
+                  {getStockWarning(item) && (
+                    <p className="col-span-12 text-[11px] text-yellow-400 -mt-1">
+                      {getStockWarning(item)}
+                    </p>
+                  )}
 
                   <input
                     type="number"

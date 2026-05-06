@@ -468,7 +468,7 @@ function CogsDetailModal({ entry, suppliers = [], onClose }) {
               <Layers size={18} />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-foreground">თვითღირებულების ხარჯი</h2>
+              <h2 className="text-lg font-bold text-foreground">თვითღირებულების ანალიტიკა</h2>
               <p className="text-[10px] text-muted-foreground font-mono">
                 COGS-{String(entry.id).slice(-8).toUpperCase()}
               </p>
@@ -487,7 +487,7 @@ function CogsDetailModal({ entry, suppliers = [], onClose }) {
           <div className="bg-blue-500/5 border border-blue-500/20 rounded-xl p-3 flex gap-2">
             <Info size={14} className="text-blue-400 shrink-0 mt-0.5" />
             <p className="text-[11px] text-foreground/80">
-              ეს არის შესყიდვის ერთეულის სრული ღირებულება. უკვე ჩაითვალა პროდუქტის თვითღირებულებაში (WAC).
+              ეს არის read-only ანალიტიკა. თანხა უკვე ასახულია purchase-linked expense-ში და პროდუქტის თვითღირებულებაში (WAC).
             </p>
           </div>
 
@@ -568,8 +568,6 @@ export default function Expenses() {
   const [modalOpen, setModalOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(null);
   const [generateMessage, setGenerateMessage] = useState("");
-  const [cogsDetailEntry, setCogsDetailEntry] = useState(null);
-
   const [currentPage, setCurrentPage] = useState(1);
   const ITEMS_PER_PAGE = 10;
 
@@ -680,7 +678,7 @@ export default function Expenses() {
   }, [cogsEntries, suppliers, searchTerm]);
 
   /* ───── PAGINATION ────────────────────────────────────── */
-  const activeList = tab === "expenses" ? filteredExpenses : tab === "cogs" ? filteredCogs : null;
+  const activeList = tab === "expenses" ? filteredExpenses : null;
   const totalPages = activeList ? Math.max(1, Math.ceil(activeList.length / ITEMS_PER_PAGE)) : 1;
   const paginatedExpenses = useMemo(() => {
     const start = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -693,6 +691,9 @@ export default function Expenses() {
   }, [filteredCogs, currentPage]);
 
   useEffect(() => { setCurrentPage(1); }, [searchTerm, categoryFilter, tab]);
+  useEffect(() => {
+    if (tab === "cogs") setTab("expenses");
+  }, [tab]);
 
   const stats = useMemo(() => getExpenseStats(), [getExpenseStats]);
 
@@ -792,20 +793,13 @@ export default function Expenses() {
       </div>
 
       {/* KPI */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
         <KpiCard
           title="ოპერაციული (თვე)"
           value={formatCurrency(stats.totalThisMonth)}
           icon={Wallet}
           color="red"
           subtitle={`${stats.thisMonthCount} ჩანაწერი`}
-        />
-        <KpiCard
-          title="თვითღირებულებაში (თვე)"
-          value={formatCurrency(cogsStats.totalThisMonth)}
-          icon={Layers}
-          color="blue"
-          subtitle={`${cogsStats.thisMonthCount} ხარჯი • COGS-ში`}
         />
         <KpiCard
           title="რეგულარული (თვე)"
@@ -823,37 +817,13 @@ export default function Expenses() {
         />
       </div>
 
-      {/* INFO BANNER for COGS context */}
-      {cogsStats.count > 0 && (
-        <div className="bg-blue-500/5 border border-blue-500/20 rounded-2xl p-4 flex items-start gap-3">
-          <div className="p-2 rounded-lg bg-blue-500/10 shrink-0">
-            <Info className="text-blue-400" size={14} />
-          </div>
-          <div className="flex-1">
-            <p className="text-sm font-medium text-foreground">
-              თვითღირებულებაში შემავალი ხარჯები ცალკეა გამოტანილი
-            </p>
-            <p className="text-xs text-muted-foreground mt-1">
-              ეს ხარჯები (ტრანსპორტი, მონტაჟი, საბაჟო და ა.შ.) უკვე ჩაერთვებიან პროდუქტის თვითღირებულებაში (WAC),
-              ამიტომ ცალკე KPI-ად <strong className="text-foreground">არ ემატება</strong> ოპერაციულ ხარჯებს.
-              <button
-                onClick={() => setTab("cogs")}
-                className="ml-1 text-blue-400 hover:opacity-80 font-medium"
-              >
-                დეტალურად ნახვა →
-              </button>
-            </p>
-          </div>
-        </div>
-      )}
-
       {/* TABS */}
       <div className="flex border-b border-border overflow-x-auto">
         {[
           { id: "expenses", label: "ცალკეული ხარჯები", icon: Receipt, count: expenses.length },
           { id: "recurring", label: "რეგულარული", icon: Repeat, count: recurring.length },
           { id: "cogs", label: "თვითღირებულებაში", icon: Layers, count: cogsEntries.length },
-        ].map((t) => {
+        ].filter((t) => t.id !== "cogs").map((t) => {
           const Icon = t.icon;
           return (
             <button
@@ -999,19 +969,7 @@ export default function Expenses() {
           }
           onAddNew={() => handleOpenModal()}
         />
-      ) : (
-        <CogsTable
-          items={paginatedCogs}
-          total={filteredCogs.length}
-          currentPage={currentPage}
-          totalPages={totalPages}
-          onPageChange={setCurrentPage}
-          onView={setCogsDetailEntry}
-          suppliers={suppliers}
-          stats={cogsStats}
-          hasFilters={!!searchTerm}
-        />
-      )}
+      ) : null}
 
       {/* MODALS */}
       {modalOpen && (
@@ -1024,14 +982,6 @@ export default function Expenses() {
           }}
           onSubmit={handleSubmit}
           suppliers={suppliers}
-        />
-      )}
-
-      {cogsDetailEntry && (
-        <CogsDetailModal
-          entry={cogsDetailEntry}
-          suppliers={suppliers}
-          onClose={() => setCogsDetailEntry(null)}
         />
       )}
 

@@ -16,6 +16,25 @@ export default function InvoiceItems({
 }) {
   const [activeDropdown, setActiveDropdown] = useState(null);
 
+  const getStockWarning = (item) => {
+    const selectedProduct = inventory.find(
+      (product) => String(product.id) === String(item.productId || item.product_id)
+    );
+    if (!selectedProduct) return "";
+    const stockQuantity = parseNumber(
+      selectedProduct.stockQuantity ??
+        selectedProduct.stock_quantity ??
+        selectedProduct.qty ??
+        selectedProduct.quantity,
+      0
+    );
+    if (stockQuantity <= 0) return "პროდუქტი მარაგში არ არის";
+    if (parseNumber(item.qty ?? item.quantity, 0) > stockQuantity) {
+      return "მითითებული რაოდენობა აღემატება მარაგს";
+    }
+    return "";
+  };
+
   const handleProductSelect = (index, selectedProductId) => {
     const selectedProduct = inventory.find(
       (product) => String(product.id) === String(selectedProductId)
@@ -186,6 +205,11 @@ export default function InvoiceItems({
 
                 <td className="px-3 py-3 text-right text-xs font-bold text-gray-100 font-mono">
                   ₾ {(item.qty * item.price).toLocaleString()}
+                  {getStockWarning(item) && (
+                    <p className="mt-1 text-[10px] text-yellow-400">
+                      {getStockWarning(item)}
+                    </p>
+                  )}
                 </td>
 
                 <td className="px-3 py-3 text-center">
@@ -253,6 +277,9 @@ export default function InvoiceItems({
                       </button>
                     ))}
                 </div>
+              )}
+              {getStockWarning(item) && (
+                <p className="text-[10px] text-yellow-400">{getStockWarning(item)}</p>
               )}
             </div>
 

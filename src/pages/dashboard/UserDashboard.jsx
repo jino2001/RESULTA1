@@ -178,9 +178,13 @@ export default function UserDashboard() {
     const currSales = sales?.filter((s) => isInMonth(s.date, selectedMonth)) || [];
     const prevSales = sales?.filter((s) => isInMonth(s.date, prevMonth)) || [];
     const currPurch = purchases?.filter((p) => isInMonth(p.date, selectedMonth)) || [];
-    const prevPurch = purchases?.filter((p) => isInMonth(p.date, prevMonth)) || [];
     const currExp = expenses?.filter((e) => isInMonth(e.date, selectedMonth)) || [];
     const prevExp = expenses?.filter((e) => isInMonth(e.date, prevMonth)) || [];
+    const isPurchaseExpense = (expense) =>
+      (expense.sourceType || expense.source_type) === "purchase" ||
+      Boolean(expense.purchaseId || expense.purchase_id);
+    const currPurchaseExpenses = currExp.filter(isPurchaseExpense);
+    const currOtherExpenses = currExp.filter((expense) => !isPurchaseExpense(expense));
 
     const productStats = {};
     const clients = {};
@@ -247,22 +251,23 @@ export default function UserDashboard() {
       .filter((item) => normalizePaymentStatus(item.paymentStatus) === "paid")
       .reduce((a, b) => a + Number(b.amount || 0), 0);
     const receivableSalesTotal = sTotal - paidSalesTotal;
-    const paidPurchasesTotal = currPurch
+    const paidPurchasesTotal = currPurchaseExpenses
       .filter((item) => normalizePaymentStatus(item.paymentStatus) === "paid")
       .reduce((a, b) => a + Number(b.amount || 0), 0);
-    const payablePurchasesTotal = pTotal - paidPurchasesTotal;
-    const paidExpensesTotal = currExp
+    const purchasesExpenseTotal = currPurchaseExpenses.reduce((a, b) => a + Number(b.amount || 0), 0);
+    const payablePurchasesTotal = purchasesExpenseTotal - paidPurchasesTotal;
+    const paidExpensesTotal = currOtherExpenses
       .filter((item) => normalizePaymentStatus(item.paymentStatus) === "paid")
       .reduce((a, b) => a + Number(b.amount || 0), 0);
-    const payableExpensesTotal = eTotal - paidExpensesTotal;
-    const totalExpenses = pTotal + eTotal;
+    const otherExpensesTotal = currOtherExpenses.reduce((a, b) => a + Number(b.amount || 0), 0);
+    const payableExpensesTotal = otherExpensesTotal - paidExpensesTotal;
+    const totalExpenses = eTotal;
     const profit = sTotal - totalExpenses;
     const margin = sTotal > 0 ? (profit / sTotal) * 100 : 0;
 
     const prevSTotal = prevSales.reduce((a, b) => a + Number(b.amount || 0), 0);
-    const prevPTotal = prevPurch.reduce((a, b) => a + Number(b.amount || 0), 0);
     const prevETotal = prevExp.reduce((a, b) => a + Number(b.amount || 0), 0);
-    const prevTotalExp = prevPTotal + prevETotal;
+    const prevTotalExp = prevETotal;
     const prevProfit = prevSTotal - prevTotalExp;
     const prevMargin = prevSTotal > 0 ? (prevProfit / prevSTotal) * 100 : 0;
 
@@ -285,6 +290,7 @@ export default function UserDashboard() {
       filteredSales: currSales,
       filteredPurchases: currPurch,
       filteredExpenses: currExp,
+      purchaseExpenseIds: new Set(currPurchaseExpenses.map((expense) => String(expense.purchaseId || expense.purchase_id)).filter(Boolean)),
     };
   }, [selectedMonth, sales, purchases, expenses]);
 
@@ -296,17 +302,14 @@ export default function UserDashboard() {
       const dailySales = metrics.filteredSales
         .filter((s) => s.date === d)
         .reduce((a, b) => a + Number(b.amount || 0), 0);
-      const dailyPurch = metrics.filteredPurchases
-        .filter((p) => p.date === d)
-        .reduce((a, b) => a + Number(b.amount || 0), 0);
       const dailyExp = metrics.filteredExpenses
         .filter((e) => e.date === d)
         .reduce((a, b) => a + Number(b.amount || 0), 0);
       return {
         name: i + 1,
         revenue: dailySales,
-        expenses: dailyPurch + dailyExp,
-        profit: dailySales - (dailyPurch + dailyExp),
+        expenses: dailyExp,
+        profit: dailySales - dailyExp,
       };
     });
   }, [metrics, selectedMonth]);
@@ -345,22 +348,18 @@ export default function UserDashboard() {
       });
 
     // ─── საშუალო თვიური ხარჯი (ყველა დროის) ───
-    // ხარჯი + თვითღირებულება, აქტიური თვეების რაოდენობაზე გაყოფილი
+    // ხარჯი public.expenses-დან; თვითღირებულება ცალკე ანალიტიკაა და ჯამში არ ემატება.
     const allMonthsSet = new Set();
     expenses.forEach((e) => {
       if (e.date) allMonthsSet.add(e.date.slice(0, 7));
     });
-    purchases.forEach((p) => {
-      if (p.date) allMonthsSet.add(p.date.slice(0, 7));
-    });
     const activeMonthsCount = allMonthsSet.size || 1;
 
     const totalExpensesAllTime = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
-    const totalPurchasesAllTime = purchases.reduce((s, p) => s + Number(p.amount || 0), 0);
-    const avgMonthlyExpense = (totalExpensesAllTime + totalPurchasesAllTime) / activeMonthsCount;
+    const avgMonthlyExpense = totalExpensesAllTime / activeMonthsCount;
 
     // ─── ჯამური ფიფი percent-ის დასათვლელად ───
-    const combinedTotal = monthTotal + productCostTotal;
+    const combinedTotal = monthTotal;
 
     const categoryLines = Object.entries(byCategoryThisMonth)
       .map(([key, value]) => ({
@@ -373,7 +372,7 @@ export default function UserDashboard() {
       }))
       .sort((a, b) => b.value - a.value);
 
-    if (productCostTotal > 0) {
+    if (false && productCostTotal > 0) {
       categoryLines.push({
         key: "_product_cost",
         name: "პროდუქტის თვითღირებულება",
@@ -434,7 +433,9 @@ export default function UserDashboard() {
       })),
     );
 
-    const purchaseRows = metrics.filteredPurchases.flatMap((p) =>
+    const purchaseRows = metrics.filteredPurchases
+      .filter((p) => !metrics.purchaseExpenseIds?.has(String(p.id)))
+      .flatMap((p) =>
       (p.items || []).map((i) => ({
         date: p.date, type: "შესყიდვა",
         party: p.vendor || "უცნობი",

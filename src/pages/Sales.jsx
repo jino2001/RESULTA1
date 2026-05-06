@@ -24,6 +24,7 @@ import {
   ShoppingCart,
 } from "lucide-react";
 import { useFinancial } from "../context/FinancialContext";
+import { useInventory } from "../context/InventoryContext";
 import { useClients } from "../context/ClientsContext";
 import { useInvoices } from "../context/InvoicesContext";
 import Button from "../components/Button";
@@ -173,6 +174,7 @@ export default function Sales() {
     error: financialError,
     refresh: refreshFinancial,
   } = useFinancial();
+  const { products: supabaseProducts = [] } = useInventory();
   const { invoices, refresh: refreshInvoices } = useInvoices();
 
   const { clients, loading: clientsLoading } = useClients();
@@ -195,15 +197,24 @@ export default function Sales() {
   );
 
   const inventoryOptions = useMemo(
-    () => inventory.map((p) => ({
+    () => (supabaseProducts.length ? supabaseProducts : inventory).map((p) => ({
       id: p.id,
       name: p.name,
-      unit: p.unit,
+      sku: p.sku,
+      unit: p.unit || "ცალი",
       costPrice: parseNumber(p.costPrice ?? p.basePrice ?? p.price, 0),
+      salePrice: parseNumber(p.salePrice ?? p.sale_price ?? p.price, 0),
+      stockQuantity: parseNumber(p.stockQuantity ?? p.stock_quantity ?? p.qty ?? p.quantity, 0),
+      createdAt: p.createdAt ?? p.created_at,
       lastSalePrice: p.lastSalePrice != null ? parseNumber(p.lastSalePrice) : null,
     })),
-    [inventory]
+    [inventory, supabaseProducts]
   );
+
+  useEffect(() => {
+    console.log("Sales products.length", inventoryOptions.length);
+    console.log("Sales products shown in dropdown", inventoryOptions);
+  }, [inventoryOptions]);
 
   const salesWithClientNames = useMemo(
     () =>
@@ -363,15 +374,57 @@ export default function Sales() {
       let updatedItem = { ...newItems[index], [field]: value };
 
       if (field === "product" && value) {
-        const prod = inventoryOptions.find((p) => p.name === value);
+        const prod = inventoryOptions.find((p) => String(p.id) === String(value));
+
+        console.log("Sales selectedProductId", value);
+        console.log("Sales selectedProduct", prod);
+
         if (prod) {
           const hasLastSale = prod.lastSalePrice != null;
+          const unitPrice = hasLastSale ? prod.lastSalePrice : prod.salePrice;
+          const quantity = parseNumber(updatedItem.qty, 1) || 1;
           updatedItem = {
             ...updatedItem,
-            price: hasLastSale ? prod.lastSalePrice : prod.costPrice,
+            productId: prod.id,
+            product_id: prod.id,
+            product: prod.name,
+            name: prod.name,
+            description: prod.name,
+            unit: prod.unit || "ცალი",
+            qty: quantity,
+            quantity,
+            price: unitPrice,
+            unitPrice,
+            unit_price: unitPrice,
+            total: quantity * unitPrice,
             _priceSource: hasLastSale ? "last_sale" : "cost",
           };
+        } else if (!value) {
+          updatedItem = {
+            ...updatedItem,
+            productId: "",
+            product_id: "",
+            product: "",
+            name: "",
+            description: "",
+            unit: "",
+            price: 0,
+            unitPrice: 0,
+            unit_price: 0,
+            total: 0,
+          };
         }
+      }
+
+      if (field === "qty") {
+        const quantity = parseNumber(value, 1);
+        const unitPrice = parseNumber(updatedItem.price, 0);
+        updatedItem = {
+          ...updatedItem,
+          qty: quantity,
+          quantity,
+          total: quantity * unitPrice,
+        };
       }
 
       if (field === "price") {
@@ -389,7 +442,11 @@ export default function Sales() {
       paymentStatus: normalizeSaleStatus(sale.status || sale.paymentStatus),
       items: (sale.items || []).map((i) => ({
         id: i.id || crypto.randomUUID?.() || Date.now(),
+        productId: i.productId || i.product_id || "",
+        product_id: i.product_id || i.productId || "",
         product: i.product || "",
+        name: i.name || i.product || "",
+        unit: i.unit || "ცალი",
         qty: parseNumber(i.qty, 1),
         price: parseNumber(i.price, 0),
         _priceSource: null,
@@ -979,7 +1036,15 @@ export default function Sales() {
 
                 <div className="space-y-2">
                   {formData.items.map((item, index) => {
-                    const prodOption = inventoryOptions.find((p) => p.name === item.product);
+                    const prodOption = inventoryOptions.find((p) =>
+                      String(p.id) === String(item.productId || item.product_id)
+                    ) || inventoryOptions.find((p) => p.name === item.product);
+                    const itemQty = parseNumber(item.qty, 0);
+                    const stockWarning = prodOption && parseNumber(prodOption.stockQuantity, 0) <= 0
+                      ? "პროდუქტი მარაგში არ არის"
+                      : prodOption && itemQty > parseNumber(prodOption.stockQuantity, 0)
+                        ? "მითითებული რაოდენობა აღემატება მარაგს"
+                        : "";
                     return (
                       <div key={item.id || index} className="space-y-1">
                         <div className="grid grid-cols-12 gap-2 items-center p-3 rounded-xl bg-surface border border-border">
@@ -993,17 +1058,17 @@ export default function Sales() {
                               <select
                                 required
                                 className="w-full bg-transparent text-sm text-foreground outline-none"
-                                value={item.product || ""}
+                                value={item.productId || item.product_id || ""}
                                 onChange={(e) => handleItemChange(index, "product", e.target.value)}
                                 disabled={submitting}
                               >
                                 <option value="">აირჩიეთ პროდუქტი</option>
                                 {inventoryOptions.map((p) => (
-                                  <option key={p.id} value={p.name} className="bg-surface">
+                                  <option key={p.id} value={p.id} className="bg-surface">
                                     {p.name} ({p.unit})
                                     {p.lastSalePrice != null
                                       ? ` - ₾${p.lastSalePrice.toFixed(2)}`
-                                      : ` - ₾${p.costPrice.toFixed(2)}`}
+                                      : ` - ₾${p.salePrice.toFixed(2)}`}
                                   </option>
                                 ))}
                               </select>
@@ -1067,6 +1132,9 @@ export default function Sales() {
                               ? "↩ ბოლო გაყიდვის ფასი — შეგიძლია შეცვალო"
                               : "↩ შესყიდვის ფასი (გაყიდვა ჯერ არ ყოფილა)"}
                           </p>
+                        )}
+                        {stockWarning && !isViewMode && (
+                          <p className="text-[10px] text-yellow-400 px-2">{stockWarning}</p>
                         )}
                       </div>
                     );

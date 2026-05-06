@@ -23,6 +23,7 @@ import {
   ArrowUpRight,
 } from "lucide-react";
 import { useFinancial } from "../context/FinancialContext";
+import { useInventory } from "../context/InventoryContext";
 import Button from "../components/Button";
 import {
   getPaymentStatusClassName,
@@ -68,6 +69,7 @@ const validatePurchaseForm = (formData) => {
 };
 
 const createInitialFormData = () => ({
+  supplierId: "",
   vendor: "",
   date: new Date().toISOString().split("T")[0],
   paymentStatus: "paid",
@@ -134,6 +136,7 @@ export default function Purchases() {
     loading: contextLoading,
     error: contextError,
   } = useFinancial();
+  const { products: supabaseProducts = [] } = useInventory();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isViewMode, setIsViewMode] = useState(false);
@@ -153,9 +156,23 @@ export default function Purchases() {
   );
 
   const inventoryOptions = useMemo(
-    () => inventory.map((p) => ({ id: p.id, name: p.name, unit: p.unit })),
-    [inventory]
+    () => (supabaseProducts.length ? supabaseProducts : inventory).map((p) => ({
+      id: p.id,
+      name: p.name,
+      sku: p.sku,
+      unit: p.unit || "ცალი",
+      purchasePrice: parseNumber(p.purchasePrice ?? p.purchase_price ?? p.costPrice ?? p.price, 0),
+      salePrice: parseNumber(p.salePrice ?? p.sale_price ?? p.price, 0),
+      stockQuantity: parseNumber(p.stockQuantity ?? p.stock_quantity ?? p.qty ?? p.quantity, 0),
+      createdAt: p.createdAt ?? p.created_at,
+    })),
+    [inventory, supabaseProducts]
   );
+
+  useEffect(() => {
+    console.log("Purchases products.length", inventoryOptions.length);
+    console.log("Purchases products shown in dropdown", inventoryOptions);
+  }, [inventoryOptions]);
 
   const calculateItemTotal = useCallback((item) => {
     const base = parseNumber(item.qty, 0) * parseNumber(item.price, 0);
@@ -263,10 +280,65 @@ export default function Purchases() {
   const handleItemChange = useCallback((index, field, value) => {
     setFormData((prev) => {
       const newItems = [...prev.items];
-      newItems[index] = { ...newItems[index], [field]: value };
+      let updatedItem = { ...newItems[index], [field]: value };
+
+      if (field === "item") {
+        const selectedProduct = inventoryOptions.find(
+          (product) => String(product.id) === String(value)
+        );
+
+        console.log("Purchases selectedProductId", value);
+        console.log("Purchases selectedProduct", selectedProduct);
+
+        if (selectedProduct) {
+          const quantity = parseNumber(updatedItem.qty, 1) || 1;
+          updatedItem = {
+            ...updatedItem,
+            productId: selectedProduct.id,
+            product_id: selectedProduct.id,
+            item: selectedProduct.name,
+            name: selectedProduct.name,
+            description: selectedProduct.name,
+            unit: selectedProduct.unit || "ცალი",
+            qty: quantity,
+            quantity,
+            price: selectedProduct.purchasePrice,
+            unitCost: selectedProduct.purchasePrice,
+            unit_cost: selectedProduct.purchasePrice,
+            total: quantity * selectedProduct.purchasePrice,
+          };
+        } else if (!value) {
+          updatedItem = {
+            ...updatedItem,
+            productId: "",
+            product_id: "",
+            item: "",
+            name: "",
+            description: "",
+            unit: "",
+            price: 0,
+            unitCost: 0,
+            unit_cost: 0,
+            total: 0,
+          };
+        }
+      }
+
+      if (field === "qty") {
+        const quantity = parseNumber(value, 1);
+        const unitCost = parseNumber(updatedItem.price, 0);
+        updatedItem = {
+          ...updatedItem,
+          qty: quantity,
+          quantity,
+          total: quantity * unitCost,
+        };
+      }
+
+      newItems[index] = updatedItem;
       return { ...prev, items: newItems };
     });
-  }, []);
+  }, [inventoryOptions]);
 
   const addCostToItem = useCallback((index) => {
     setFormData((prev) => {
@@ -302,9 +374,14 @@ export default function Purchases() {
   const prepareFormData = useCallback((purchase) => {
     return {
       ...purchase,
+      supplierId: purchase.supplierId || purchase.supplier_id || "",
       items: (purchase.items || []).map((i) => ({
         id: i.id || crypto.randomUUID?.() || Date.now(),
+        productId: i.productId || i.product_id || "",
+        product_id: i.product_id || i.productId || "",
         item: i.item || "",
+        name: i.name || i.item || "",
+        unit: i.unit || "ცალი",
         qty: parseNumber(i.qty, 1),
         price: parseNumber(i.price, 0),
         additionalCosts: i.additionalCosts || [],
@@ -328,14 +405,14 @@ export default function Purchases() {
 
   const handleDeleteClick = useCallback((purchase) => setDeleteConfirm(purchase), []);
 
-  const confirmDelete = useCallback(() => {
+  const confirmDelete = useCallback(async () => {
     if (!deleteConfirm) return;
     try {
-      deletePurchase(deleteConfirm.id);
+      await deletePurchase(deleteConfirm.id);
+      setDeleteConfirm(null);
     } catch (err) {
       console.error("Failed to delete purchase:", err);
     }
-    setDeleteConfirm(null);
   }, [deleteConfirm, deletePurchase]);
 
   const handleSubmit = useCallback(async (e) => {
@@ -743,16 +820,21 @@ export default function Purchases() {
                         className={`w-full bg-input border rounded-xl p-3 text-sm text-foreground outline-none focus:border-primary/40 transition ${
                           formErrors.vendor ? "border-red-500" : "border-border"
                         }`}
-                        value={formData.vendor}
+                        value={formData.supplierId || ""}
                         onChange={(e) => {
-                          setFormData({ ...formData, vendor: e.target.value });
+                          const selectedVendor = vendorOptions.find((v) => String(v.id) === String(e.target.value));
+                          setFormData({
+                            ...formData,
+                            supplierId: e.target.value,
+                            vendor: selectedVendor?.name || "",
+                          });
                           if (formErrors.vendor) setFormErrors({ ...formErrors, vendor: null });
                         }}
                         disabled={submitting}
                       >
                         <option value="">აირჩიეთ მომწოდებელი</option>
                         {vendorOptions.map((v) => (
-                          <option key={v.id} value={v.name}>{v.name}</option>
+                          <option key={v.id} value={v.id}>{v.name}</option>
                         ))}
                       </select>
                       {formErrors.vendor && (
@@ -849,13 +931,13 @@ export default function Purchases() {
                             <select
                               required
                               className="w-full bg-transparent text-sm text-foreground outline-none"
-                              value={item.item || ""}
+                              value={item.productId || item.product_id || ""}
                               onChange={(e) => handleItemChange(index, "item", e.target.value)}
                               disabled={submitting}
                             >
                               <option value="">პროდუქტი</option>
                               {inventoryOptions.map((p) => (
-                                <option key={p.id} value={p.name} className="bg-surface">
+                                <option key={p.id} value={p.id} className="bg-surface">
                                   {p.name} ({p.unit})
                                 </option>
                               ))}
