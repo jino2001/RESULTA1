@@ -411,7 +411,9 @@ const toPurchaseRow = (data, userId, supplierId, fallbackPurchaseNumber) => ({
   purchase_date: data.purchaseDate || data.purchase_date || data.date || new Date().toISOString().slice(0, 10),
   total_amount: parseNumber(data.totalAmount ?? data.total_amount ?? data.amount, 0),
   additional_cost_amount: parseNumber(data.additionalCostAmount ?? data.additional_cost_amount ?? data.additionalCost, 0),
-  status: data.status || paymentStatusToPurchaseStatus(data.paymentStatus),
+  status: data.paymentStatus !== undefined
+    ? paymentStatusToPurchaseStatus(data.paymentStatus)
+    : data.status || paymentStatusToPurchaseStatus(data.paymentStatus),
   notes: data.notes ?? data.note ?? data.comment ?? null,
 });
 
@@ -902,6 +904,17 @@ export function FinancialProvider({ children }) {
     loadFinancialData();
   }, [loadFinancialData]);
 
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handlePurchasesRefresh = () => {
+      loadPurchases().catch((err) => {
+        logSupabaseError("Failed to refresh purchases after external status update", err);
+      });
+    };
+    window.addEventListener("purchases:refresh", handlePurchasesRefresh);
+    return () => window.removeEventListener("purchases:refresh", handlePurchasesRefresh);
+  }, [loadPurchases]);
+
   // ─── Persist ───────────────────────────────────────────────────────────────
 
   const persistData = useCallback((s, p, _v, _inv, movements) => {
@@ -1036,9 +1049,133 @@ export function FinancialProvider({ children }) {
    */
   const getMovementsForProduct = useCallback((productId) => {
     return stockMovements
-      .filter((m) => m.productId === productId)
+      .filter((m) => String(m.productId || m.product_id) === String(productId))
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   }, [stockMovements]);
+
+  const reconcileProductStockFromMovements = useCallback(async (productId) => {
+    if (!user?.id || !productId) return null;
+
+    const [{ data: purchaseRows, error: purchasesError }, { data: saleRows, error: salesError }] =
+      await Promise.all([
+        supabase
+          .from("purchases")
+          .select("id, status")
+          .eq("user_id", user.id),
+        supabase
+          .from("sales")
+          .select("id, status")
+          .eq("user_id", user.id),
+      ]);
+
+    if (purchasesError) {
+      logSupabaseError("Failed to load purchases for stock reconciliation", purchasesError);
+      throw toSafeError(purchasesError, "შესყიდვების ჩატვირთვა ვერ მოხერხდა");
+    }
+    if (salesError) {
+      logSupabaseError("Failed to load sales for stock reconciliation", salesError);
+      throw toSafeError(salesError, "გაყიდვების ჩატვირთვა ვერ მოხერხდა");
+    }
+
+    const activePurchaseIds = (purchaseRows || [])
+      .filter((purchase) => purchase.status !== "cancelled")
+      .map((purchase) => purchase.id);
+    const activeSaleIds = (saleRows || [])
+      .filter((sale) => sale.status !== "cancelled")
+      .map((sale) => sale.id);
+
+    const [{ data: purchaseItemRows, error: purchaseItemsError }, { data: saleItemRows, error: saleItemsError }, { data: adjustmentRows, error: adjustmentsError }] =
+      await Promise.all([
+        activePurchaseIds.length
+          ? supabase
+              .from("purchase_items")
+              .select("purchase_id, product_id, quantity")
+              .eq("product_id", productId)
+              .in("purchase_id", activePurchaseIds)
+          : Promise.resolve({ data: [], error: null }),
+        activeSaleIds.length
+          ? supabase
+              .from("sale_items")
+              .select("sale_id, product_id, quantity")
+              .eq("product_id", productId)
+              .in("sale_id", activeSaleIds)
+          : Promise.resolve({ data: [], error: null }),
+        supabase
+          .from("stock_movements")
+          .select("product_id, quantity, movement_type")
+          .eq("user_id", user.id)
+          .eq("product_id", productId)
+          .in("movement_type", ["adjustment"]),
+      ]);
+
+    if (purchaseItemsError) {
+      logSupabaseError("Failed to load purchase items for stock reconciliation", purchaseItemsError);
+      throw toSafeError(purchaseItemsError, "შესყიდვის პოზიციების ჩატვირთვა ვერ მოხერხდა");
+    }
+    if (saleItemsError) {
+      logSupabaseError("Failed to load sale items for stock reconciliation", saleItemsError);
+      throw toSafeError(saleItemsError, "გაყიდვის პოზიციების ჩატვირთვა ვერ მოხერხდა");
+    }
+    if (adjustmentsError) {
+      logSupabaseError("Failed to load stock adjustments for reconciliation", adjustmentsError);
+      throw toSafeError(adjustmentsError, "მარაგის კორექციების ჩატვირთვა ვერ მოხერხდა");
+    }
+
+    const purchasedQty = (purchaseItemRows || []).reduce(
+      (sum, item) => sum + parseNumber(item.quantity, 0),
+      0,
+    );
+    const soldQty = (saleItemRows || []).reduce(
+      (sum, item) => sum + parseNumber(item.quantity, 0),
+      0,
+    );
+    const adjustmentQty = 0;
+    const nextStock = purchasedQty - soldQty + adjustmentQty;
+
+    const { data: productRow, error: productError } = await supabase
+      .from("products")
+      .select("id, stock_quantity")
+      .eq("id", productId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (productError) {
+      logSupabaseError("Failed to load product for stock reconciliation", productError);
+      throw toSafeError(productError, "პროდუქტის მარაგის მიღება ვერ მოხერხდა");
+    }
+    if (!productRow) throw new Error("პროდუქტი ვერ მოიძებნა");
+
+    const beforeStock = parseNumber(productRow.stock_quantity, 0);
+    console.log("stock_adjustment", {
+      beforeStock,
+      delta: nextStock - beforeStock,
+      afterStock: nextStock,
+      actionType: "stock_reconcile",
+      productId,
+      sourceId: "purchase_items_minus_sale_items",
+      purchasedQty,
+      soldQty,
+      adjustmentQty,
+    });
+
+    const { error: updateError } = await supabase
+      .from("products")
+      .update({ stock_quantity: nextStock })
+      .eq("id", productId)
+      .eq("user_id", user.id);
+
+    if (updateError) {
+      logSupabaseError("Failed to reconcile product stock", updateError);
+      throw toSafeError(updateError, "პროდუქტის მარაგის გასწორება ვერ მოხერხდა");
+    }
+
+    await loadProducts();
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("inventory:refresh"));
+    }
+
+    return { beforeStock, afterStock: nextStock };
+  }, [loadProducts, user?.id]);
 
   /**
    * getMovementStats — სტატისტიკა პროდუქტისთვის
@@ -1193,6 +1330,130 @@ export function FinancialProvider({ children }) {
     return false;
   }, [user?.email, sales, purchases, vendors, inventory, stockMovements, persistData]);
 
+  const emitInventoryRefreshForSales = useCallback(() => {
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("inventory:refresh"));
+    }
+  }, []);
+
+  const adjustProductStockForSales = useCallback(async (productId, delta, actionType, sourceId) => {
+    if (!user?.id || !productId) return null;
+    const numericDelta = parseNumber(delta, 0);
+    if (numericDelta === 0) return null;
+
+    const { data: productRow, error: fetchError } = await supabase
+      .from("products")
+      .select("id, stock_quantity")
+      .eq("id", productId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (fetchError) {
+      logSupabaseError("Failed to fetch product stock before sale adjustment", fetchError);
+      throw toSafeError(fetchError, "პროდუქტის მარაგის მიღება ვერ მოხერხდა");
+    }
+    if (!productRow) throw new Error("პროდუქტი ვერ მოიძებნა");
+
+    const beforeStock = parseNumber(productRow.stock_quantity, 0);
+    const afterStock = beforeStock + numericDelta;
+    console.log("stock_adjustment", {
+      beforeStock,
+      delta: numericDelta,
+      afterStock,
+      actionType,
+      productId,
+      sourceId,
+    });
+
+    const { error: updateError } = await supabase
+      .from("products")
+      .update({ stock_quantity: afterStock })
+      .eq("id", productId)
+      .eq("user_id", user.id);
+    if (updateError) {
+      logSupabaseError("Failed to update product stock for sale", updateError);
+      throw toSafeError(updateError, "პროდუქტის მარაგის განახლება ვერ მოხერხდა");
+    }
+    return { beforeStock, delta: numericDelta, afterStock };
+  }, [user?.id]);
+
+  const applyStockDeltasForSales = useCallback(async (items = [], sign = 1, actionType = "sale_stock", sourceId = null) => {
+    const deltas = new Map();
+    (items || []).forEach((item) => {
+      const productId = item.productId || item.product_id;
+      if (!productId) return;
+      const quantity = parseNumber(item.quantity ?? item.qty, 0);
+      if (!quantity) return;
+      const key = String(productId);
+      deltas.set(key, {
+        productId,
+        delta: parseNumber(deltas.get(key)?.delta, 0) + sign * quantity,
+      });
+    });
+
+    for (const { productId, delta } of deltas.values()) {
+      await adjustProductStockForSales(productId, delta, actionType, sourceId);
+    }
+  }, [adjustProductStockForSales]);
+
+  const mapSaleItemRowsForStockForSales = useCallback((rows = []) => (
+    (rows || []).map((item) => ({
+      productId: item.product_id,
+      product_id: item.product_id,
+      quantity: parseNumber(item.quantity, 0),
+      qty: parseNumber(item.quantity, 0),
+      unitPrice: parseNumber(item.unit_price, 0),
+      unit_price: parseNumber(item.unit_price, 0),
+    }))
+  ), []);
+
+  const buildSaleMovementRowsForSales = useCallback((saleId, items = [], saleDate, movementType = "sale", invoiceId = null, note = "") => (
+    (items || [])
+      .filter((item) => item.productId || item.product_id)
+      .map((item) => ({
+        user_id: user.id,
+        product_id: item.productId || item.product_id,
+        purchase_id: null,
+        sale_id: saleId,
+        invoice_id: invoiceId || null,
+        movement_type: movementType,
+        movement_date: saleDate || new Date().toISOString().slice(0, 10),
+        quantity: -Math.abs(parseNumber(item.quantity ?? item.qty, 0)),
+        unit_cost: null,
+        unit_price: parseNumber(item.unitPrice ?? item.unit_price ?? item.price, 0),
+        note,
+      }))
+  ), [user?.id]);
+
+  const syncProductLastPrices = useCallback(async (items = [], priceColumn) => {
+    if (!user?.id || !["purchase_price", "sale_price"].includes(priceColumn)) return;
+
+    const latestPrices = new Map();
+    (items || []).forEach((item) => {
+      const productId = item.productId || item.product_id;
+      if (!productId) return;
+
+      const price = priceColumn === "purchase_price"
+        ? parseNumber(item.unitCost ?? item.unit_cost ?? item.price, 0)
+        : parseNumber(item.unitPrice ?? item.unit_price ?? item.price, 0);
+      if (price <= 0) return;
+
+      latestPrices.set(String(productId), { productId, price });
+    });
+
+    await Promise.all([...latestPrices.values()].map(async ({ productId, price }) => {
+      const { error: updateError } = await supabase
+        .from("products")
+        .update({ [priceColumn]: price })
+        .eq("id", productId)
+        .eq("user_id", user.id);
+
+      if (updateError) {
+        logSupabaseError(`Failed to sync product ${priceColumn}`, updateError);
+        throw toSafeError(updateError, "პროდუქტის ბოლო ფასის შენახვა ვერ მოხერხდა");
+      }
+    }));
+  }, [user?.id]);
+
   const addSupabaseSale = useCallback(async (data) => {
     if (!user?.id) {
       const authError = new Error("მომხმარებელი ავტორიზებული არ არის");
@@ -1208,7 +1469,6 @@ export function FinancialProvider({ children }) {
       : null;
 
     if (existingLinkedSale) {
-      await updateSupabaseSale(existingLinkedSale.id, { ...existingLinkedSale, ...data, invoiceId });
       return existingLinkedSale;
     }
 
@@ -1228,7 +1488,6 @@ export function FinancialProvider({ children }) {
       }
 
       if (existingSaleRow) {
-        await updateSupabaseSale(existingSaleRow.id, { ...toSaleView(existingSaleRow), ...data, invoiceId });
         return toSaleView(existingSaleRow);
       }
     }
@@ -1293,10 +1552,32 @@ export function FinancialProvider({ children }) {
       }
     }
 
+    const stockActionType = invoiceId ? "invoice_to_sale" : "sale_create";
+    await applyStockDeltasForSales(insertedItems, -1, stockActionType, insertedSale.id);
+
+    const movementRows = buildSaleMovementRowsForSales(
+      insertedSale.id,
+      insertedItems,
+      insertedSale.sale_date,
+      invoiceId ? "invoice_sale" : "sale",
+      invoiceId,
+      invoiceId ? `Invoice sale: ${data.invoiceNumber || invoiceId}` : `Sale: ${insertedSale.sale_number || insertedSale.id}`,
+    );
+    if (movementRows.length) {
+      const { error: movementError } = await supabase.from("stock_movements").insert(movementRows);
+      if (movementError) {
+        logSupabaseError("Failed to create sale stock movements", movementError);
+        throw toSafeError(movementError, "გაყიდვის მარაგის მოძრაობების შენახვა ვერ მოხერხდა");
+      }
+    }
+
+    await syncProductLastPrices(insertedItems, "sale_price");
+
     const mappedSale = toSaleView(insertedSale, insertedItems);
-    const refreshedSales = await loadSales();
+    const [refreshedSales] = await Promise.all([loadSales(), loadStockMovements(), loadProducts()]);
+    emitInventoryRefreshForSales();
     return refreshedSales.find((sale) => String(sale.id) === String(insertedSale.id)) || mappedSale;
-  }, [findProductByName, loadSales, sales, user?.id]);
+  }, [applyStockDeltasForSales, buildSaleMovementRowsForSales, emitInventoryRefreshForSales, findProductByName, loadProducts, loadSales, loadStockMovements, sales, syncProductLastPrices, user?.id]);
 
   const updateSupabaseSale = useCallback(async (id, updatedData) => {
     if (!user?.id) {
@@ -1308,6 +1589,17 @@ export function FinancialProvider({ children }) {
     const currentSale = sales.find((sale) => String(sale.id) === String(id));
     const nextData = { ...(currentSale || {}), ...updatedData };
     setError(null);
+
+    const { data: oldItemRows, error: oldItemsError } = await supabase
+      .from("sale_items")
+      .select(saleItemSelect)
+      .eq("sale_id", id);
+    if (oldItemsError) {
+      logSupabaseError("Failed to load old sale items", oldItemsError);
+      throw toSafeError(oldItemsError, "გაყიდვის ძველი პოზიციების ჩატვირთვა ვერ მოხერხდა");
+    }
+    const oldStockItems = mapSaleItemRowsForStockForSales(oldItemRows || []);
+    const oldStatus = normalizeSaleStatus(currentSale?.status || currentSale?.paymentStatus || "unpaid");
 
     const { data: updatedSaleRow, error: updateError } = await supabase
       .from("sales")
@@ -1326,7 +1618,9 @@ export function FinancialProvider({ children }) {
 
     if (!updatedSaleRow) return false;
 
-    if (updatedData.items) {
+    let nextStockItems = oldStockItems;
+    const itemsChanged = Array.isArray(updatedData.items);
+    if (itemsChanged) {
       const { error: deleteItemsError } = await supabase.from("sale_items").delete().eq("sale_id", id);
       if (deleteItemsError) {
         logSupabaseError("Failed to replace sale items", deleteItemsError);
@@ -1346,17 +1640,62 @@ export function FinancialProvider({ children }) {
         });
 
       if (itemRows.length > 0) {
-        const { error: insertItemsError } = await supabase.from("sale_items").insert(itemRows);
+        const { data: insertedItemRows, error: insertItemsError } = await supabase
+          .from("sale_items")
+          .insert(itemRows)
+          .select(saleItemSelect);
         if (insertItemsError) {
           logSupabaseError("Failed to insert updated sale items", insertItemsError);
           const safeError = toSafeError(insertItemsError, "გაყიდვის პოზიციების განახლება ვერ მოხერხდა");
           setError(safeError.message);
           throw safeError;
         }
+        nextStockItems = mapSaleItemRowsForStockForSales(insertedItemRows || []);
+      } else {
+        nextStockItems = [];
       }
     }
 
     const nextStatus = normalizeSaleStatus(updatedSaleRow.status);
+    const oldActive = oldStatus !== "cancelled";
+    const nextActive = nextStatus !== "cancelled";
+
+    if ((itemsChanged && oldActive) || (oldActive && !nextActive)) {
+      await applyStockDeltasForSales(oldStockItems, 1, "sale_update_reverse", id);
+    }
+    if ((itemsChanged && nextActive) || (!oldActive && nextActive)) {
+      await applyStockDeltasForSales(nextStockItems, -1, "sale_update_apply", id);
+    }
+
+    if (itemsChanged || oldActive !== nextActive) {
+      const { error: deleteMovementsError } = await supabase
+        .from("stock_movements")
+        .delete()
+        .eq("sale_id", id)
+        .eq("user_id", user.id);
+      if (deleteMovementsError) {
+        logSupabaseError("Failed to replace sale stock movements", deleteMovementsError);
+        throw toSafeError(deleteMovementsError, "გაყიდვის მარაგის მოძრაობების ჩანაცვლება ვერ მოხერხდა");
+      }
+      if (nextActive) {
+        const movementRows = buildSaleMovementRowsForSales(
+          id,
+          nextStockItems,
+          updatedSaleRow.sale_date,
+          updatedSaleRow.invoice_id ? "invoice_sale" : "sale",
+          updatedSaleRow.invoice_id,
+          updatedSaleRow.invoice_id ? `Invoice sale: ${updatedSaleRow.invoice_id}` : `Sale: ${updatedSaleRow.sale_number || id}`,
+        );
+        if (movementRows.length) {
+          const { error: insertMovementsError } = await supabase.from("stock_movements").insert(movementRows);
+          if (insertMovementsError) {
+            logSupabaseError("Failed to insert updated sale stock movements", insertMovementsError);
+            throw toSafeError(insertMovementsError, "გაყიდვის მარაგის მოძრაობების შენახვა ვერ მოხერხდა");
+          }
+        }
+      }
+    }
+
     if (["paid", "unpaid", "refunded", "cancelled"].includes(nextStatus)) {
       await updateLinkedPaymentStatus({
         supabase,
@@ -1367,9 +1706,14 @@ export function FinancialProvider({ children }) {
       });
     }
 
-    await loadSales();
+    if (nextActive) {
+      await syncProductLastPrices(nextStockItems, "sale_price");
+    }
+
+    await Promise.all([loadSales(), loadStockMovements(), loadProducts()]);
+    emitInventoryRefreshForSales();
     return true;
-  }, [findProductByName, loadSales, sales, user?.id]);
+  }, [applyStockDeltasForSales, buildSaleMovementRowsForSales, emitInventoryRefreshForSales, findProductByName, loadProducts, loadSales, loadStockMovements, mapSaleItemRowsForStockForSales, sales, syncProductLastPrices, user?.id]);
 
   const deleteSupabaseSale = useCallback(async (id) => {
     if (!user?.id) {
@@ -1379,10 +1723,32 @@ export function FinancialProvider({ children }) {
     }
 
     setError(null);
+    const { data: oldItemRows, error: oldItemsError } = await supabase
+      .from("sale_items")
+      .select(saleItemSelect)
+      .eq("sale_id", id);
+    if (oldItemsError) {
+      logSupabaseError("Failed to load sale items before delete", oldItemsError);
+      throw toSafeError(oldItemsError, "გაყიდვის პოზიციების ჩატვირთვა ვერ მოხერხდა");
+    }
+    const oldStockItems = mapSaleItemRowsForStockForSales(oldItemRows || []);
+
     const saleToDelete = sales.find((sale) => String(sale.id) === String(id));
     const linkedInvoiceId = saleToDelete?.invoiceId || saleToDelete?.invoice_id;
     if (linkedInvoiceId) {
       await supabase.from("invoices").update({ sale_id: null }).eq("id", linkedInvoiceId).eq("user_id", user.id);
+    }
+
+    await applyStockDeltasForSales(oldStockItems, 1, "sale_delete", id);
+
+    const { error: deleteMovementsError } = await supabase
+      .from("stock_movements")
+      .delete()
+      .eq("sale_id", id)
+      .eq("user_id", user.id);
+    if (deleteMovementsError) {
+      logSupabaseError("Failed to delete sale stock movements", deleteMovementsError);
+      throw toSafeError(deleteMovementsError, "გაყიდვის მარაგის მოძრაობების წაშლა ვერ მოხერხდა");
     }
 
     const { error: deleteItemsError } = await supabase.from("sale_items").delete().eq("sale_id", id);
@@ -1402,8 +1768,10 @@ export function FinancialProvider({ children }) {
     }
 
     setSales((current) => current.filter((sale) => String(sale.id) !== String(id)));
+    await Promise.all([loadStockMovements(), loadProducts()]);
+    emitInventoryRefreshForSales();
     return true;
-  }, [sales, user?.id]);
+  }, [applyStockDeltasForSales, emitInventoryRefreshForSales, loadProducts, loadStockMovements, mapSaleItemRowsForStockForSales, sales, user?.id]);
 
   // ─── Purchases ─────────────────────────────────────────────────────────────
 
@@ -1418,6 +1786,99 @@ export function FinancialProvider({ children }) {
       window.dispatchEvent(new Event("inventory:refresh"));
     }
   }, []);
+
+  const adjustProductStock = useCallback(async (productId, delta, actionType, sourceId) => {
+    if (!user?.id || !productId) return null;
+
+    const numericDelta = parseNumber(delta, 0);
+    if (numericDelta === 0) return null;
+
+    const { data: productRow, error: fetchError } = await supabase
+      .from("products")
+      .select("id, stock_quantity, purchase_price")
+      .eq("id", productId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (fetchError) {
+      logSupabaseError("Failed to fetch product stock before adjustment", fetchError);
+      throw toSafeError(fetchError, "პროდუქტის მარაგის მიღება ვერ მოხერხდა");
+    }
+    if (!productRow) throw new Error("პროდუქტი ვერ მოიძებნა");
+
+    const beforeStock = parseNumber(productRow.stock_quantity, 0);
+    const afterStock = beforeStock + numericDelta;
+
+    console.log("stock_adjustment", {
+      beforeStock,
+      delta: numericDelta,
+      afterStock,
+      actionType,
+      productId,
+      sourceId,
+    });
+
+    const { error: updateError } = await supabase
+      .from("products")
+      .update({ stock_quantity: afterStock })
+      .eq("id", productId)
+      .eq("user_id", user.id);
+
+    if (updateError) {
+      logSupabaseError("Failed to update product stock", updateError);
+      throw toSafeError(updateError, "პროდუქტის მარაგის განახლება ვერ მოხერხდა");
+    }
+
+    return { beforeStock, delta: numericDelta, afterStock };
+  }, [user?.id]);
+
+  const applyStockDeltas = useCallback(async (items = [], sign = 1, actionType = "stock_update", sourceId = null) => {
+    const deltas = new Map();
+    (items || []).forEach((item) => {
+      const productId = item.productId || item.product_id;
+      if (!productId) return;
+      const quantity = parseNumber(item.quantity ?? item.qty, 0);
+      if (!quantity) return;
+      const key = String(productId);
+      deltas.set(key, {
+        productId,
+        delta: parseNumber(deltas.get(key)?.delta, 0) + sign * quantity,
+      });
+    });
+
+    for (const { productId, delta } of deltas.values()) {
+      await adjustProductStock(productId, delta, actionType, sourceId);
+    }
+  }, [adjustProductStock]);
+
+  const mapSaleItemRowsForStock = useCallback((rows = []) => (
+    (rows || []).map((item) => ({
+      productId: item.product_id,
+      product_id: item.product_id,
+      quantity: parseNumber(item.quantity, 0),
+      qty: parseNumber(item.quantity, 0),
+      unitPrice: parseNumber(item.unit_price, 0),
+      unit_price: parseNumber(item.unit_price, 0),
+    }))
+  ), []);
+
+  const buildSaleMovementRows = useCallback((saleId, items = [], saleDate, movementType = "sale", invoiceId = null, note = "") => (
+    (items || [])
+      .filter((item) => item.productId || item.product_id)
+      .map((item) => ({
+        user_id: user.id,
+        product_id: item.productId || item.product_id,
+        purchase_id: null,
+        sale_id: saleId,
+        invoice_id: invoiceId || null,
+        movement_type: movementType,
+        movement_date: saleDate || new Date().toISOString().slice(0, 10),
+        quantity: -Math.abs(parseNumber(item.quantity ?? item.qty, 0)),
+        unit_cost: null,
+        unit_price: parseNumber(item.unitPrice ?? item.unit_price ?? item.price, 0),
+        note,
+      }))
+  ), [user?.id]);
 
   const processPurchaseItems = useCallback((items = [], vendorName = "", purchaseAdditionalCost = null) => {
     const baseItems = items
@@ -1518,6 +1979,9 @@ export function FinancialProvider({ children }) {
 
   const applyPurchaseInventoryEffects = useCallback(async (oldItems = [], newItems = []) => {
     if (!user?.id) return;
+    await applyStockDeltas(oldItems, -1, "purchase_reverse", null);
+    await applyStockDeltas(newItems, 1, "purchase_apply", null);
+    return;
 
     const effects = new Map();
     const addEffect = (item, sign) => {
@@ -1582,19 +2046,33 @@ export function FinancialProvider({ children }) {
         throw toSafeError(updateError, "პროდუქტის მარაგისა და თვითღირებულების განახლება ვერ მოხერხდა");
       }
     }));
-  }, [inventory, user?.id]);
+  }, [applyStockDeltas, inventory, user?.id]);
 
   const syncPurchaseExpense = useCallback(async (purchase, supplierName = "") => {
     if (!user?.id || !purchase?.id) return;
+    const itemNames = [...new Set((purchase.items || [])
+      .map((item) => item.item || item.product || item.name || item.description)
+      .filter(Boolean)
+      .map((name) => String(name).trim())
+      .filter(Boolean))];
+    const visibleItemNames = itemNames.slice(0, 3).join(", ");
+    const hiddenItemsCount = Math.max(0, itemNames.length - 3);
+    const purchaseDescription = visibleItemNames
+      ? `შესყიდვა: ${visibleItemNames}${hiddenItemsCount ? ` და კიდევ ${hiddenItemsCount}` : ""}`
+      : purchase.purchaseNumber || purchase.purchase_number || supplierName || "შესყიდვა";
+    const purchaseNumber = purchase.purchaseNumber || purchase.purchase_number || null;
+    const purchaseNote = [purchaseNumber ? `№ ${purchaseNumber}` : "", purchase.comment || purchase.note || ""]
+      .filter(Boolean)
+      .join(" • ");
     const payload = {
       user_id: user.id,
       expense_date: purchase.date || purchase.purchaseDate || purchase.purchase_date,
       category: "inventory_purchase",
       amount: parseNumber(purchase.amount ?? purchase.totalAmount ?? purchase.total_amount),
       payment_status: purchaseStatusToExpensePaymentStatus(purchase.status),
-      description: purchase.purchaseNumber || purchase.purchase_number || supplierName || "შესყიდვა",
+      description: purchaseDescription,
       vendor: supplierName || purchase.vendor || null,
-      note: purchase.comment || purchase.note || null,
+      note: purchaseNote || null,
       source_type: "purchase",
       supplier_id: purchase.supplierId || purchase.supplier_id || null,
       purchase_id: purchase.id,
@@ -1603,7 +2081,7 @@ export function FinancialProvider({ children }) {
       payroll_part: null,
       payroll_breakdown: null,
       is_employer_contribution: false,
-      raw_data: { purchaseNumber: purchase.purchaseNumber || purchase.purchase_number || null },
+      raw_data: { purchaseNumber, itemNames },
     };
     const { data: existing, error: findError } = await supabase
       .from("expenses")
@@ -1775,6 +2253,10 @@ export function FinancialProvider({ children }) {
     );
     const purchaseNumber = data.purchaseNumber || data.purchase_number || `PUR-${Date.now()}`;
     const purchaseDate = data.purchaseDate || data.purchase_date || data.date || new Date().toISOString().slice(0, 10);
+    const nextPurchaseStatus = data.paymentStatus !== undefined
+      ? paymentStatusToPurchaseStatus(data.paymentStatus)
+      : data.status || paymentStatusToPurchaseStatus(data.paymentStatus);
+    const purchaseActive = nextPurchaseStatus !== "cancelled";
 
     try {
       const { data: insertedPurchase, error: purchaseError } = await supabase
@@ -1805,7 +2287,7 @@ export function FinancialProvider({ children }) {
         if (itemsError) throw itemsError;
       }
 
-      const movementRows = processedItems.map((item) => ({
+      const movementRows = purchaseActive ? processedItems.map((item) => ({
         user_id: user.id,
         product_id: item.productId,
         purchase_id: purchaseId,
@@ -1817,13 +2299,16 @@ export function FinancialProvider({ children }) {
         unit_cost: parseNumber(item.landedUnitCost),
         unit_price: null,
         note: `შესყიდვა: ${supplierName || purchaseNumber}`.trim(),
-      }));
+      })) : [];
       if (movementRows.length) {
         const { error: movementsError } = await supabase.from("stock_movements").insert(movementRows);
         if (movementsError) throw movementsError;
       }
 
-      await applyPurchaseInventoryEffects([], processedItems);
+      if (purchaseActive) {
+        await applyPurchaseInventoryEffects([], processedItems);
+        await syncProductLastPrices(processedItems, "purchase_price");
+      }
 
       const mappedPurchase = {
         ...toPurchaseView(insertedPurchase, purchaseItemRows, supplier ? { [supplier.id]: supplier } : {}, {}),
@@ -1850,7 +2335,7 @@ export function FinancialProvider({ children }) {
       setError(safeError.message);
       throw safeError;
     }
-  }, [applyPurchaseInventoryEffects, emitInventoryRefresh, loadProducts, loadPurchases, loadStockMovements, processPurchaseItems, syncPurchaseExpense, user?.id, vendors]);
+  }, [applyPurchaseInventoryEffects, emitInventoryRefresh, loadProducts, loadPurchases, loadStockMovements, processPurchaseItems, syncProductLastPrices, syncPurchaseExpense, user?.id, vendors]);
 
   const updatePurchase = useCallback(async (id, updatedData) => {
     if (!user?.id || !id) return false;
@@ -1872,6 +2357,11 @@ export function FinancialProvider({ children }) {
       baseItemsAmount + additionalCostAmount,
     );
     const purchaseDate = updatedData.purchaseDate || updatedData.purchase_date || updatedData.date || currentPurchase.date;
+    const oldPurchaseActive = (currentPurchase.status || paymentStatusToPurchaseStatus(currentPurchase.paymentStatus)) !== "cancelled";
+    const nextPurchaseStatus = updatedData.paymentStatus !== undefined
+      ? paymentStatusToPurchaseStatus(updatedData.paymentStatus)
+      : updatedData.status || paymentStatusToPurchaseStatus(currentPurchase.paymentStatus);
+    const nextPurchaseActive = nextPurchaseStatus !== "cancelled";
 
     try {
       const { data: oldItemRows, error: oldItemsError } = await supabase
@@ -1927,7 +2417,7 @@ export function FinancialProvider({ children }) {
         if (insertItemsError) throw insertItemsError;
       }
 
-      const movementRows = processedItems.map((item) => ({
+      const movementRows = nextPurchaseActive ? processedItems.map((item) => ({
         user_id: user.id,
         product_id: item.productId,
         purchase_id: id,
@@ -1939,13 +2429,19 @@ export function FinancialProvider({ children }) {
         unit_cost: parseNumber(item.landedUnitCost),
         unit_price: null,
         note: `შესყიდვა: ${supplierName || currentPurchase.purchaseNumber || id}`.trim(),
-      }));
+      })) : [];
       if (movementRows.length) {
         const { error: insertMovementsError } = await supabase.from("stock_movements").insert(movementRows);
         if (insertMovementsError) throw insertMovementsError;
       }
 
-      await applyPurchaseInventoryEffects(oldItems, processedItems);
+      await applyPurchaseInventoryEffects(
+        oldPurchaseActive ? oldItems : [],
+        nextPurchaseActive ? processedItems : [],
+      );
+      if (nextPurchaseActive) {
+        await syncProductLastPrices(processedItems, "purchase_price");
+      }
       const mappedPurchase = {
         ...toPurchaseView(updatedPurchaseRow, purchaseItemRows, supplier ? { [supplier.id]: supplier } : {}, {}),
         vendor: supplierName,
@@ -1971,11 +2467,20 @@ export function FinancialProvider({ children }) {
       setError(safeError.message);
       throw safeError;
     }
-  }, [applyPurchaseInventoryEffects, emitInventoryRefresh, loadProducts, loadPurchases, loadStockMovements, processPurchaseItems, purchases, syncPurchaseExpense, user?.id, vendors]);
+  }, [applyPurchaseInventoryEffects, emitInventoryRefresh, loadProducts, loadPurchases, loadStockMovements, processPurchaseItems, purchases, syncProductLastPrices, syncPurchaseExpense, user?.id, vendors]);
 
   const deletePurchase = useCallback(async (id) => {
     if (!user?.id || !id) return false;
     try {
+      const { data: purchaseRow, error: purchaseFetchError } = await supabase
+        .from("purchases")
+        .select("id, status")
+        .eq("id", id)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (purchaseFetchError) throw purchaseFetchError;
+      const purchaseActive = (purchaseRow?.status || "paid") !== "cancelled";
+
       const { data: oldItemRows, error: oldItemsError } = await supabase
         .from("purchase_items")
         .select(purchaseItemSelect)
@@ -2004,7 +2509,9 @@ export function FinancialProvider({ children }) {
       const { error: purchaseError } = await supabase.from("purchases").delete().eq("id", id).eq("user_id", user.id);
       if (purchaseError) throw purchaseError;
 
-      await applyPurchaseInventoryEffects(oldItems, []);
+      if (purchaseActive) {
+        await applyPurchaseInventoryEffects(oldItems, []);
+      }
       emitExpensesRefresh();
       await Promise.all([loadPurchases(), loadStockMovements(), loadProducts()]);
       emitInventoryRefresh();
@@ -2295,6 +2802,7 @@ export function FinancialProvider({ children }) {
     // ── Stock movement API ──
     addStockMovement,         // ← ახალი
     getMovementsForProduct,   // ← ახალი
+    reconcileProductStockFromMovements,
     getMovementStats,         // ← ახალი
 
     getFinancialStats,
@@ -2308,7 +2816,7 @@ export function FinancialProvider({ children }) {
     addVendor, updateVendor, deleteVendor, getVendorById,
     addInventoryProduct,
     setFullInventory, updateInventoryItem, getProductById, getProductByName,
-    addStockMovement, getMovementsForProduct, getMovementStats,
+    addStockMovement, getMovementsForProduct, reconcileProductStockFromMovements, getMovementStats,
     getFinancialStats, refresh, recalculateAllInventory,
   ]);
 

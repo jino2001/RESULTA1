@@ -138,6 +138,42 @@ const toInvoiceItemRow = (invoiceId, item) => {
 
 const getErrorMessage = (error, fallback) => error?.message || fallback;
 
+const syncProductSalePrices = async (items = [], userId) => {
+  if (!userId) return;
+
+  const latestPrices = new Map();
+  (items || []).forEach((item) => {
+    const productId = item.productId || item.product_id;
+    if (!productId) return;
+    const price = parseNumber(item.unitPrice ?? item.unit_price ?? item.price, 0);
+    if (price <= 0) return;
+    latestPrices.set(String(productId), { productId, price });
+  });
+
+  await Promise.all([...latestPrices.values()].map(async ({ productId, price }) => {
+    const { error } = await supabase
+      .from("products")
+      .update({ sale_price: price })
+      .eq("id", productId)
+      .eq("user_id", userId);
+
+    if (error) {
+      console.error("Failed to sync product sale_price from invoice:", {
+        message: error?.message,
+        details: error?.details,
+        hint: error?.hint,
+        code: error?.code,
+        error,
+      });
+      throw error;
+    }
+  }));
+
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("inventory:refresh"));
+  }
+};
+
 export function InvoicesProvider({ children }) {
   const { user } = useAuth();
 
@@ -288,6 +324,8 @@ export function InvoicesProvider({ children }) {
 
         insertedItems = data || [];
       }
+
+      await syncProductSalePrices(insertedItems, user.id);
 
       const newInvoice = toInvoiceView(insertedInvoice, insertedItems, invoice.client);
       setInvoices((current) => [newInvoice, ...current]);

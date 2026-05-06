@@ -153,6 +153,8 @@ function ExpenseModal({ expense, recurring = false, suppliers = [], onClose, onS
     paymentStatus: expense?.paymentStatus || "paid",
     description: expense?.description || "",
     supplierId: expense?.supplierId || expense?.supplier_id || "",
+    purchaseId: expense?.purchaseId || expense?.purchase_id || null,
+    sourceType: expense?.sourceType || expense?.source_type || "manual",
     vendor: expense?.vendor || "",
     note: expense?.note || "",
     frequency: expense?.frequency || "monthly",
@@ -160,6 +162,7 @@ function ExpenseModal({ expense, recurring = false, suppliers = [], onClose, onS
   }));
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
+  const isTaxCategory = form.category === "tax";
 
   const update = (field, value) => {
     setForm((p) => ({ ...p, [field]: value }));
@@ -190,9 +193,10 @@ function ExpenseModal({ expense, recurring = false, suppliers = [], onClose, onS
 
       await onSubmit({
         ...form,
-        supplierId: form.supplierId || null,
-        vendor: selectedSupplier?.name || form.vendor,
-        sourceType: recurring ? form.sourceType : "manual",
+        supplierId: isTaxCategory ? null : form.supplierId || null,
+        vendor: isTaxCategory ? "" : selectedSupplier?.name || form.vendor,
+        sourceType: recurring ? form.sourceType : form.sourceType || "manual",
+        purchaseId: form.purchaseId || null,
         paymentStatus: normalizePaymentStatus(form.paymentStatus),
       });
       onClose();
@@ -324,7 +328,7 @@ function ExpenseModal({ expense, recurring = false, suppliers = [], onClose, onS
             )}
           </div>
 
-          {!recurring && (
+          {!recurring && !isTaxCategory && (
             <div>
               <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
                 მომწოდებელი / კონტრაგენტი
@@ -346,6 +350,7 @@ function ExpenseModal({ expense, recurring = false, suppliers = [], onClose, onS
           )}
 
           {/* Vendor */}
+          {!isTaxCategory && (
           <div>
             <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
               მიმღები / კონტრაგენტი
@@ -359,6 +364,7 @@ function ExpenseModal({ expense, recurring = false, suppliers = [], onClose, onS
               disabled={submitting}
             />
           </div>
+          )}
 
           {/* Date/Frequency */}
           {recurring ? (

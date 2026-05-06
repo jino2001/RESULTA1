@@ -29,6 +29,7 @@ import {
   DollarSign,
   PlusCircle,
   LineChart,
+  RefreshCw,
 } from "lucide-react";
 import { useFinancial } from "../context/FinancialContext";
 import { useInventory } from "../context/InventoryContext";
@@ -119,6 +120,7 @@ export default function ProductDetail() {
     purchases = [],
     stockMovements = [],
     getMovementsForProduct,
+    reconcileProductStockFromMovements,
   } = useFinancial();
   const {
     products = [],
@@ -131,6 +133,8 @@ export default function ProductDetail() {
   const inventory = products || [];
 
   const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [stockRepairing, setStockRepairing] = useState(false);
+  const [stockRepairError, setStockRepairError] = useState("");
 
   const product = useMemo(() => {
     const productId = String(id);
@@ -140,10 +144,43 @@ export default function ProductDetail() {
     return inventory.find((p) => String(p.id) === productId) || null;
   }, [id, inventory, getProductById]);
 
+  const purchaseDerivedCost = useMemo(() => {
+    if (!product?.id) return null;
+
+    const productId = String(product.id);
+    const totals = (purchases || [])
+      .filter((purchase) => (purchase.status || purchase.paymentStatus || "paid") !== "cancelled")
+      .reduce((acc, purchase) => {
+        (purchase.items || []).forEach((item) => {
+          const itemProductId = item.productId || item.product_id;
+          if (String(itemProductId || "") !== productId) return;
+
+          const qty = parseNumber(item.qty ?? item.quantity, 0);
+          if (qty <= 0) return;
+
+          const landedUnitCost = parseNumber(
+            item.landedUnitCost ?? item.landed_unit_cost ?? item.costPrice ?? item.unitCost ?? item.unit_cost ?? item.price,
+            0,
+          );
+          const savedTotal = Number.parseFloat(item.total ?? item.totalAmount ?? item.total_amount);
+          acc.qty += qty;
+          acc.amount += Number.isFinite(savedTotal) && savedTotal > 0 ? savedTotal : qty * landedUnitCost;
+        });
+        return acc;
+      }, { qty: 0, amount: 0 });
+
+    if (totals.qty <= 0) return null;
+    return {
+      qty: totals.qty,
+      amount: totals.amount,
+      unitCost: totals.amount / totals.qty,
+    };
+  }, [product?.id, purchases]);
+
   const priceData = useMemo(() => {
     if (!product) return null;
-    const basePrice = parseNumber(product.basePrice ?? product.price, 0);
-    const costPrice = parseNumber(product.costPrice ?? basePrice, 0);
+    const basePrice = parseNumber(product.basePrice ?? product.purchasePrice ?? product.price, 0);
+    const costPrice = parseNumber(purchaseDerivedCost?.unitCost ?? product.costPrice ?? basePrice, 0);
     const hasAdditionalCosts = !!product.hasAdditionalCosts || (costPrice > basePrice && basePrice > 0);
     return {
       basePrice,
@@ -151,38 +188,68 @@ export default function ProductDetail() {
       hasAdditionalCosts,
       costDifference: costPrice - basePrice,
     };
-  }, [product?.basePrice, product?.price, product?.costPrice, product?.hasAdditionalCosts]);
+  }, [product?.basePrice, product?.purchasePrice, product?.price, product?.costPrice, product?.hasAdditionalCosts, purchaseDerivedCost]);
 
   const productTransactions = useMemo(() => {
-    if (!product?.name) return { sales: [], purchases: [] };
+    if (!product?.id && !product?.name) return { sales: [], purchases: [] };
 
     const productName = product.name;
+    const productId = String(product.id || "");
     const defaultCostPrice = priceData?.costPrice || 0;
 
     const filteredSales = sales
-      .filter((s) => Array.isArray(s.items) && s.items.some((it) => it?.product === productName))
+      .filter((s) => Array.isArray(s.items) && s.items.some((it) =>
+        String(it?.productId || it?.product_id || "") === productId ||
+        it?.product === productName ||
+        it?.description === productName ||
+        it?.item === productName
+      ))
       .map((s) => {
-        const foundItem = s.items?.find((it) => it?.product === productName);
-        const qty = parseNumber(foundItem?.qty, 0);
-        const price = parseNumber(foundItem?.price, 0);
+        const foundItem = s.items?.find((it) =>
+          String(it?.productId || it?.product_id || "") === productId ||
+          it?.product === productName ||
+          it?.description === productName ||
+          it?.item === productName
+        );
+        const qty = parseNumber(foundItem?.qty ?? foundItem?.quantity, 0);
+        const price = parseNumber(
+          foundItem?.price ?? foundItem?.unitPrice ?? foundItem?.unit_price ?? foundItem?.salePrice ?? foundItem?.sale_price,
+          0,
+        );
         return {
           ...s,
           type: "sale",
           qty,
           price,
           amount: qty * price,
-          costPriceAtSale: parseNumber(foundItem?.costPriceAtSale, 0),
+          costPriceAtSale: parseNumber(
+            foundItem?.costPriceAtSale ?? foundItem?.cost_price_at_sale ?? foundItem?.landedUnitCost ?? foundItem?.landed_unit_cost,
+            0,
+          ),
           counterparty: s.client || s.customer || "უცნობი",
         };
       });
 
     const filteredPurchases = purchases
-      .filter((p) => Array.isArray(p.items) && p.items.some((it) => it?.item === productName))
+      .filter((p) => Array.isArray(p.items) && p.items.some((it) =>
+        String(it?.productId || it?.product_id || "") === productId ||
+        it?.item === productName ||
+        it?.product === productName ||
+        it?.description === productName
+      ))
       .map((p) => {
-        const foundItem = p.items?.find((it) => it?.item === productName);
-        const qty = parseNumber(foundItem?.qty, 0);
-        const price = parseNumber(foundItem?.price, 0);
-        const costPrice = parseNumber(foundItem?.costPrice ?? defaultCostPrice, 0);
+        const foundItem = p.items?.find((it) =>
+          String(it?.productId || it?.product_id || "") === productId ||
+          it?.item === productName ||
+          it?.product === productName ||
+          it?.description === productName
+        );
+        const qty = parseNumber(foundItem?.qty ?? foundItem?.quantity, 0);
+        const price = parseNumber(foundItem?.price ?? foundItem?.unitCost ?? foundItem?.unit_cost, 0);
+        const costPrice = parseNumber(
+          foundItem?.costPrice ?? foundItem?.landedUnitCost ?? foundItem?.landed_unit_cost ?? defaultCostPrice,
+          0,
+        );
         const baseAmount = qty * price;
 
         const savedTotal = parseNumber(foundItem?.additionalCostsTotal, 0);
@@ -205,28 +272,37 @@ export default function ProductDetail() {
       });
 
     return { sales: filteredSales, purchases: filteredPurchases };
-  }, [product?.name, priceData?.costPrice, sales, purchases]);
+  }, [product?.id, product?.name, priceData?.costPrice, sales, purchases]);
 
   const productAdjustments = useMemo(() => {
-    if (!product?.id) return [];
+    return [];
+  }, []);
+
+  const stockAudit = useMemo(() => {
+    if (!product?.id) return null;
     const movements = getMovementsForProduct
       ? getMovementsForProduct(product.id)
-      : stockMovements.filter((m) => m.productId === product.id);
+      : stockMovements.filter((m) => String(m.productId || m.product_id) === String(product.id));
 
-    return movements
-      .filter((m) => m.type === "adjustment" || m.type === "correction")
-      .map((m) => ({
-        ...m,
-        type: m.type,
-        date: m.date || m.createdAt,
-        qty: Math.abs(parseNumber(m.qty, 0)),
-        qtySigned: parseNumber(m.qty, 0),
-        costPrice: parseNumber(m.unitCost, 0),
-        price: parseNumber(m.unitCost, 0),
-        amount: Math.abs(parseNumber(m.qty, 0)) * parseNumber(m.unitCost, 0),
-        counterparty: m.note || (m.type === "correction" ? "ფასის კორექცია" : "ხელით კორექცია"),
-      }));
-  }, [product?.id, stockMovements, getMovementsForProduct]);
+    const transactionStock =
+      productTransactions.purchases.reduce((sum, purchase) => sum + parseNumber(purchase.qty, 0), 0) -
+      productTransactions.sales.reduce((sum, sale) => sum + parseNumber(sale.qty, 0), 0);
+
+    const movementStock = movements.reduce(
+      (sum, movement) => sum + parseNumber(movement.qty ?? movement.quantity, 0),
+      0,
+    );
+    const storedStock = parseNumber(product.qty ?? product.stockQuantity ?? product.stock_quantity, 0);
+    const expectedStock = transactionStock || movementStock;
+
+    return {
+      movementStock,
+      transactionStock,
+      expectedStock,
+      storedStock,
+      mismatch: expectedStock !== storedStock,
+    };
+  }, [product?.id, product?.qty, product?.stockQuantity, product?.stock_quantity, productTransactions.purchases, productTransactions.sales, stockMovements, getMovementsForProduct]);
 
   const combinedHistory = useMemo(() => {
     return [
@@ -262,16 +338,17 @@ export default function ProductDetail() {
       .filter((a) => a.type === "adjustment" && a.qtySigned < 0)
       .reduce((s, a) => s + a.qty, 0);
 
-    const soldItemsCost = parseNumber(product.totalSoldValue, 0);
-
-    const remainingQty = parseNumber(product.qty, 0);
+    const storedQty = parseNumber(product.qty ?? product.stockQuantity ?? product.stock_quantity, 0);
+    const remainingQty = stockAudit?.mismatch ? stockAudit.expectedStock : storedQty;
     const remainingInventoryValue = remainingQty * priceData.costPrice;
 
-    const profit = totalSalesAmount - soldItemsCost;
-    const profitMargin = totalSalesAmount > 0 ? (profit / totalSalesAmount) * 100 : 0;
     const avgSalePrice = totalSalesQty > 0 ? totalSalesAmount / totalSalesQty : 0;
 
     const displayCostPrice = priceData.costPrice;
+    const soldItemsCost = totalSalesQty * displayCostPrice;
+    const profitPerUnit = avgSalePrice - displayCostPrice;
+    const profit = totalSalesAmount - soldItemsCost;
+    const profitMargin = totalSalesAmount > 0 ? (profit / totalSalesAmount) * 100 : 0;
     const margin = avgSalePrice > 0 ? ((avgSalePrice - displayCostPrice) / avgSalePrice) * 100 : 0;
 
     return {
@@ -288,7 +365,7 @@ export default function ProductDetail() {
       avgSalePrice,
       displayCostPrice,
       margin,
-      profitPerUnit: avgSalePrice - displayCostPrice,
+      profitPerUnit,
       remainingQty,
       adjustmentsIn,
       adjustmentsInQty,
@@ -296,17 +373,17 @@ export default function ProductDetail() {
       hasAdjustments: productAdjustments.length > 0,
     };
   }, [
-    product?.totalSoldValue,
     product?.qty,
     priceData?.costPrice,
     productTransactions.sales,
     productTransactions.purchases,
     productAdjustments,
+    stockAudit,
   ]);
 
   const stockStatus = useMemo(() => {
     if (!product) return null;
-    const qty = parseNumber(product.qty, 0);
+    const qty = parseNumber(analytics?.remainingQty ?? product.qty, 0);
     const isService = product.unit === "მომსახურება";
     const threshold = isService ? 0 : (product.lowStockThreshold || 5);
 
@@ -338,9 +415,25 @@ export default function ProductDetail() {
       barColor: "bg-green-500",
       percent: Math.min(100, 50 + (qty / (threshold * 4)) * 50),
     };
-  }, [product?.qty, product?.unit, product?.lowStockThreshold]);
+  }, [analytics?.remainingQty, product?.qty, product?.unit, product?.lowStockThreshold]);
 
   const handleBack = useCallback(() => navigate("/inventory"), [navigate]);
+  const handleRepairStock = useCallback(async () => {
+    if (!product?.id || !reconcileProductStockFromMovements) return;
+
+    setStockRepairing(true);
+    setStockRepairError("");
+    try {
+      await reconcileProductStockFromMovements(product.id);
+      await refresh?.();
+    } catch (err) {
+      console.error("Failed to repair product stock:", err);
+      setStockRepairError(err?.message || "მარაგის გასწორება ვერ მოხერხდა");
+    } finally {
+      setStockRepairing(false);
+    }
+  }, [product?.id, reconcileProductStockFromMovements, refresh]);
+
   const handleEdit = useCallback(
     () => navigate("/inventory", { state: { editProduct: product } }),
     [navigate, product]
@@ -457,11 +550,11 @@ export default function ProductDetail() {
           subtitle={`ღირებულება: ${formatCurrency(analytics.remainingInventoryValue)}`}
         />
         <KpiCard
-          title="გაყიდვის ფასი"
-          value={formatCurrency(analytics.avgSalePrice)}
+          title="გაყიდვებიდან შემოსავალი"
+          value={formatCurrency(analytics.totalSalesAmount)}
           icon={TrendingUp}
           color="green"
-          subtitle={analytics.totalSalesQty > 0 ? `საშ. ${analytics.totalSalesQty} ერთ.` : "ჯერ არ გაყიდვილა"}
+          subtitle={analytics.totalSalesQty > 0 ? `საშ. ფასი: ${formatCurrency(analytics.avgSalePrice)} • ${analytics.totalSalesQty} ერთ.` : "ჯერ არ გაყიდულა"}
         />
         <KpiCard
           title="საშუალო ღირებულება (WAC)"
@@ -586,6 +679,30 @@ export default function ProductDetail() {
             </div>
           </div>
 
+          {stockAudit?.mismatch && (
+            <div className="mb-5 rounded-xl border border-yellow-500/30 bg-yellow-500/10 p-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-yellow-300">მარაგის ნაშთი არ ემთხვევა მოძრაობების ისტორიას</p>
+                  <p className="text-[11px] text-muted-foreground mt-1">
+                    პროდუქტში წერია {stockAudit.storedStock}, შესყიდვა-გაყიდვით გამოდის {stockAudit.expectedStock}.
+                  </p>
+                </div>
+                <Button
+                  onClick={handleRepairStock}
+                  disabled={stockRepairing}
+                  className="flex items-center gap-2"
+                >
+                  <RefreshCw size={14} className={stockRepairing ? "animate-spin" : ""} />
+                  გასწორება
+                </Button>
+              </div>
+              {stockRepairError && (
+                <p className="text-[11px] text-red-400 mt-2">{stockRepairError}</p>
+              )}
+            </div>
+          )}
+
           {/* Status bar */}
           <div className="pt-4 border-t border-border">
             <div className="flex justify-between items-center mb-2">
@@ -665,7 +782,7 @@ export default function ProductDetail() {
       </div>
 
       {/* ADJUSTMENTS INDICATOR */}
-      {analytics.hasAdjustments && (
+      {false && analytics.hasAdjustments && (
         <div className="bg-orange-500/5 border border-orange-500/20 rounded-2xl p-4 flex items-center gap-4 flex-wrap">
           <div className="p-2 rounded-lg bg-orange-500/10">
             <Edit3 className="text-orange-400" size={16} />
@@ -854,7 +971,7 @@ export default function ProductDetail() {
               <span className="text-primary shrink-0">•</span>
               <span>მინიმალური ნაშთის ქვემოთ ჩამოწერისას სისტემა გაგაფრთხილებთ.</span>
             </li>
-            {analytics.hasAdjustments && (
+            {false && analytics.hasAdjustments && (
               <li className="flex gap-2">
                 <span className="text-orange-400 shrink-0">•</span>
                 <span>დაფიქსირებულია ხელით კორექციები — გადაამოწმე ისტორიაში.</span>

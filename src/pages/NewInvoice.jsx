@@ -50,7 +50,7 @@ export default function NewInvoice() {
   const { addInvoice } = useInvoices();
   const { clients } = useClients();
   const { settings } = useSettings();
-  const { addSale, inventory } = useFinancial();
+  const { inventory } = useFinancial();
   const { products: supabaseProducts = [] } = useInventory();
   const { getTemplatesByType } = useDocumentTemplates();
 
@@ -350,38 +350,6 @@ export default function NewInvoice() {
         notes: "",
         documentTemplateId: selectedTemplate?.id || null,
         documentTemplateName: selectedTemplate?.name || "",
-      });
-
-      await addSale({
-        client: client.company || `ინვოისი #${invoiceId}`,
-        clientId: client.clientId || client.client_id,
-        client_id: client.client_id || client.clientId,
-        date: operationDate,
-        saleDate: operationDate,
-        sale_date: operationDate,
-        invoiceId: savedInvoice?.id || null,
-        invoice_id: savedInvoice?.id || null,
-        invoiceNumber: savedInvoice?.invoiceNumber || invoiceId,
-        source: "invoice",
-        status: "unpaid",
-        paymentStatus: "unpaid",
-        items: items
-          .filter((i) => i.name?.trim())
-          .map((i) => ({
-            productId: i.productId || i.product_id || null,
-            product_id: i.product_id || i.productId || null,
-            description: i.description || i.name,
-            product: i.name,
-            qty: parseNumber(i.qty),
-            quantity: parseNumber(i.qty),
-            price: parseNumber(i.price),
-            unitPrice: parseNumber(i.price),
-            unit_price: parseNumber(i.price),
-          })),
-        amount: subtotal,
-        totalAmount: subtotal,
-        total_amount: subtotal,
-        comment: `გენერირებულია ინვოისიდან #${invoiceId}`,
       });
 
       setTimeout(() => {

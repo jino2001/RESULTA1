@@ -1,5 +1,6 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useFinancial } from "../context/FinancialContext";
+import { useExpenses } from "../context/ExpensesContext";
 import {
   Plus,
   Trash2,
@@ -96,11 +97,11 @@ export default function Vendors() {
     addVendor,
     deleteVendor,
     updateVendor,
-    purchases = [],
     loading,
     error,
     refresh,
   } = useFinancial();
+  const { expenses = [] } = useExpenses();
 
   const [searchTerm, setSearchTerm] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -123,23 +124,30 @@ export default function Vendors() {
     notes: "",
   });
 
-  /* ───── ENRICH VENDORS (purchases-დან totals) ─────────── */
+  /* ───── ENRICH VENDORS (expenses-დან totals) ─────────── */
   const enrichedVendors = useMemo(() => {
     return vendors.map((v) => {
-      const vendorPurchases = purchases.filter((p) => p.vendor === v.name);
-      const totalAmount = vendorPurchases.reduce((s, p) => s + parseNumber(p.amount), 0);
-      const lastPurchase = vendorPurchases.length > 0
-        ? vendorPurchases.sort((a, b) => new Date(b.date) - new Date(a.date))[0]
+      const vendorExpenses = expenses.filter((expense) => {
+        const supplierId = expense.supplierId || expense.supplier_id;
+        const vendorName = expense.vendor || "";
+        const isSameSupplier = supplierId && String(supplierId) === String(v.id);
+        const isSameVendorName = vendorName && vendorName.trim().toLowerCase() === v.name.trim().toLowerCase();
+        const isActive = (expense.paymentStatus || expense.payment_status) !== "cancelled";
+        return isActive && (isSameSupplier || isSameVendorName);
+      });
+      const totalAmount = vendorExpenses.reduce((s, expense) => s + parseNumber(expense.amount), 0);
+      const lastExpense = vendorExpenses.length > 0
+        ? [...vendorExpenses].sort((a, b) => new Date(b.date) - new Date(a.date))[0]
         : null;
 
       return {
         ...v,
-        purchaseCount: vendorPurchases.length,
+        purchaseCount: vendorExpenses.length,
         totalAmount,
-        lastPurchaseDate: lastPurchase?.date,
+        lastPurchaseDate: lastExpense?.date,
       };
     });
-  }, [vendors, purchases]);
+  }, [vendors, expenses]);
 
   /* ───── FILTERED ─────────────────────────────────────── */
   const filteredVendors = useMemo(() => {

@@ -446,6 +446,7 @@ export default function Inventory() {
     addStockMovement,
     getMovementsForProduct,
     recalculateAllInventory,
+    purchases = [],
     error: contextError,
   } = useFinancial();
   const {
@@ -459,6 +460,46 @@ export default function Inventory() {
   } = useInventory();
 
   const inventory = products || [];
+
+  const purchaseCostByProductId = useMemo(() => {
+    const costs = new Map();
+
+    (purchases || [])
+      .filter((purchase) => (purchase.status || purchase.paymentStatus || "paid") !== "cancelled")
+      .forEach((purchase) => {
+        (purchase.items || []).forEach((item) => {
+          const productId = item.productId || item.product_id;
+          if (!productId) return;
+
+          const qty = parseNumber(item.qty ?? item.quantity, 0);
+          if (qty <= 0) return;
+
+          const landedUnitCost = parseNumber(
+            item.landedUnitCost ?? item.landed_unit_cost ?? item.costPrice ?? item.unitCost ?? item.unit_cost ?? item.price,
+            0,
+          );
+          const savedTotal = Number.parseFloat(item.total ?? item.totalAmount ?? item.total_amount);
+          const amount = Number.isFinite(savedTotal) && savedTotal > 0
+            ? savedTotal
+            : qty * landedUnitCost;
+
+          const key = String(productId);
+          const current = costs.get(key) || { qty: 0, amount: 0 };
+          costs.set(key, {
+            qty: current.qty + qty,
+            amount: current.amount + amount,
+          });
+        });
+      });
+
+    return costs;
+  }, [purchases]);
+
+  const getPurchaseDerivedCost = useCallback((product) => {
+    const purchaseCost = purchaseCostByProductId.get(String(product.id));
+    if (purchaseCost?.qty > 0) return purchaseCost.amount / purchaseCost.qty;
+    return parseNumber(product.costPrice ?? product.purchasePrice ?? product.basePrice ?? product.price, 0);
+  }, [purchaseCostByProductId]);
 
   const navigate = useNavigate();
   const location = useLocation();
@@ -539,7 +580,7 @@ export default function Inventory() {
   /* ───── STATS ─────────────────────────────────────────── */
   const stats = useMemo(() => {
     const totalValue = inventory.reduce((sum, p) => {
-      const cost = parseNumber(p.costPrice ?? p.basePrice ?? p.price, 0);
+      const cost = getPurchaseDerivedCost(p);
       return p.qty != null ? sum + p.qty * cost : sum;
     }, 0);
     const lowStock = inventory.filter(
@@ -554,7 +595,7 @@ export default function Inventory() {
       outOfStockCount: outOfStock.length,
       totalProducts: inventory.length,
     };
-  }, [inventory]);
+  }, [getPurchaseDerivedCost, inventory]);
 
   /* ───── HANDLERS ──────────────────────────────────────── */
   const handleAddProduct = useCallback(async (e) => {
@@ -948,7 +989,7 @@ export default function Inventory() {
 
             <p className="text-[11px] text-muted-foreground/70 flex items-center gap-1.5">
               <Info size={12} />
-              პროდუქტი დაემატება qty=0-ით. მარაგის შესავსებად გამოიყენე "შემოსვლა" ღილაკი.
+              პროდუქტი დაემატება qty=0-ით. მარაგი შეივსება შესყიდვებიდან.
             </p>
 
             {formErrors.submit && (
@@ -1026,7 +1067,7 @@ export default function Inventory() {
             <tbody className="divide-y divide-border">
               {paginatedProducts.length > 0 ? (
                 paginatedProducts.map((product, index) => {
-                  const costPrice = parseNumber(product.costPrice ?? product.basePrice ?? product.price, 0);
+                  const costPrice = getPurchaseDerivedCost(product);
                   const totalVal = product.qty != null ? product.qty * costPrice : null;
                   const rowNum = (currentPage - 1) * ITEMS_PER_PAGE + index + 1;
 
@@ -1094,11 +1135,11 @@ export default function Inventory() {
                             <History size={14} />
                           </button>
                           <button
-                            onClick={() => setAdjustProduct(product)}
-                            className="p-2 text-muted-foreground hover:text-green-400 hover:bg-surface rounded-lg transition"
+                            onClick={() => {}}
+                            className="hidden"
                             title="მარაგის კორექცია"
                           >
-                            <ArrowUpCircle size={14} />
+                            {null}
                           </button>
                           <button
                             onClick={() => openEditModal(product)}
@@ -1436,7 +1477,7 @@ export default function Inventory() {
       )}
 
       {/* STOCK ADJUST MODAL */}
-      {adjustProduct && (
+      {false && adjustProduct && (
         <StockAdjustModal
           product={adjustProduct}
           onClose={() => setAdjustProduct(null)}
@@ -1448,7 +1489,7 @@ export default function Inventory() {
       {historyProduct && (
         <MovementHistoryModal
           product={historyProduct}
-          movements={getMovementsForProduct(historyProduct.id)}
+          movements={getMovementsForProduct(historyProduct.id).filter((movement) => !["adjustment", "correction"].includes(movement.type || movement.movementType || movement.movement_type))}
           onClose={() => setHistoryProduct(null)}
         />
       )}

@@ -145,6 +145,17 @@ const normalizeRecurring = (rec = {}) => ({
   updatedAt: rec.updatedAt || null,
 });
 
+const toSupabasePaymentStatus = (status) => {
+  const normalized = normalizePaymentStatus(status);
+  return normalized === "payable" ? "unpaid" : normalized;
+};
+
+const toPurchaseStatus = (status) => {
+  const dbStatus = toSupabasePaymentStatus(status);
+  if (dbStatus === "cancelled") return "cancelled";
+  return dbStatus === "paid" ? "paid" : "unpaid";
+};
+
 const expenseRawData = (expense = {}) => {
   const raw = {
     ...(expense.raw_data && typeof expense.raw_data === "object" ? expense.raw_data : {}),
@@ -250,7 +261,7 @@ const mapExpenseToSupabase = (expense = {}, userId) => {
     expense_date: normalized.date,
     category: normalized.category,
     amount: normalized.amount,
-    payment_status: normalized.paymentStatus,
+    payment_status: toSupabasePaymentStatus(normalized.paymentStatus),
     description: normalized.description || null,
     vendor: normalized.vendor || null,
     note: normalized.note || null,
@@ -279,7 +290,7 @@ const mapRecurringToSupabase = (rec = {}, userId) => {
     note: normalized.note || null,
     frequency: normalized.frequency,
     next_date: normalized.nextDueDate || normalized.nextDate,
-    payment_status: normalized.paymentStatus,
+    payment_status: toSupabasePaymentStatus(normalized.paymentStatus),
     raw_data: recurringRawData({ ...rec, ...normalized }),
   };
 };
@@ -505,6 +516,28 @@ export function ExpensesProvider({ children }) {
         }
 
         const mapped = mapExpenseFromSupabase(updated);
+        const purchaseId = mapped.purchaseId || mapped.purchase_id || next.purchaseId || next.purchase_id;
+        const sourceType = mapped.sourceType || mapped.source_type || next.sourceType || next.source_type;
+        if (sourceType === "purchase" && purchaseId) {
+          const nextPurchaseStatus = toPurchaseStatus(mapped.paymentStatus || next.paymentStatus);
+          const { data: syncedPurchase, error: purchaseStatusError } = await supabase
+            .from("purchases")
+            .update({ status: nextPurchaseStatus })
+            .eq("id", purchaseId)
+            .eq("user_id", user.id)
+            .select("id, status")
+            .maybeSingle();
+
+          if (purchaseStatusError || !syncedPurchase) {
+            logSupabaseError("Failed to sync purchase status from expense", purchaseStatusError);
+            setError("შესყიდვის სტატუსის სინქრონიზაცია ვერ მოხერხდა");
+            return false;
+          }
+
+          if (typeof window !== "undefined") {
+            window.dispatchEvent(new Event("purchases:refresh"));
+          }
+        }
         setExpenses((currentExpenses) =>
           dedupePurchaseExpenses(currentExpenses.map((expense) =>
             String(expense.id) === String(id) ? mapped : expense,
