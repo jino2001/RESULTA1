@@ -24,6 +24,18 @@ const invoiceNumber = (id) => {
 
 const logoType = (logo) => (String(logo).includes("image/png") ? "PNG" : "JPEG");
 
+const isServiceItem = (item = {}) => {
+  const unit = String(item.unit || item.unitName || "").trim().toLowerCase();
+  const type = String(item.type || item.productType || item.product_type || "").trim().toLowerCase();
+  return unit === "მომსახურება" || type === "service" || type === "მომსახურება";
+};
+
+const itemQuantity = (item = {}) =>
+  isServiceItem(item) ? 1 : Number(item.qty ?? item.quantity ?? 0);
+
+const itemTotal = (item = {}) =>
+  itemQuantity(item) * Number(item.price ?? item.unitPrice ?? item.unit_price ?? 0);
+
 export async function generateInvoicePDF(invoice, settings, variant = "modern") {
   const doc = new jsPDF("p", "mm", "a4");
   await loadGeorgianFont(doc);
@@ -62,7 +74,7 @@ export async function generateInvoicePDF(invoice, settings, variant = "modern") 
   };
 
   const subtotal = items.reduce(
-    (sum, item) => sum + Number(item.qty || 0) * Number(item.price || 0),
+    (sum, item) => sum + itemTotal(item),
     0,
   );
   const grandTotal = subtotal;
@@ -235,11 +247,12 @@ export async function generateInvoicePDF(invoice, settings, variant = "modern") 
     y = startY + 42;
   };
 
+  const hideUnitAndQty = items.length > 0 && items.every(isServiceItem);
   const cols = {
     no: 9,
-    name: 85,
-    unit: 16,
-    qty: 17,
+    name: hideUnitAndQty ? 118 : 85,
+    unit: hideUnitAndQty ? 0 : 16,
+    qty: hideUnitAndQty ? 0 : 17,
     price: 25,
   };
   cols.total = contentWidth - cols.no - cols.name - cols.unit - cols.qty - cols.price;
@@ -260,8 +273,10 @@ export async function generateInvoicePDF(invoice, settings, variant = "modern") 
     setText(6.5, "bold", [255, 255, 255]);
     doc.text("#", x.no + cols.no / 2, y + 5.4, { align: "center" });
     doc.text("დასახელება", x.name + 2, y + 5.4);
-    doc.text("ერთ.", x.unit + cols.unit / 2, y + 5.4, { align: "center" });
-    doc.text("რაოდ.", x.qty + cols.qty / 2, y + 5.4, { align: "center" });
+    if (!hideUnitAndQty) {
+      doc.text("ერთ.", x.unit + cols.unit / 2, y + 5.4, { align: "center" });
+      doc.text("რაოდ.", x.qty + cols.qty / 2, y + 5.4, { align: "center" });
+    }
     doc.text("ფასი", x.price + cols.price - 2, y + 5.4, { align: "right" });
     doc.text("ჯამი", x.total + cols.total - 2, y + 5.4, { align: "right" });
     y += 9;
@@ -304,21 +319,23 @@ export async function generateInvoicePDF(invoice, settings, variant = "modern") 
 
       setText(7.1, "normal", theme.text);
       doc.text(nameLines, x.name + 2, y + (rowHeight - nameLines.length * 3.8) / 2 + 3.6);
-      doc.text(safe(item?.unit, "ც."), x.unit + cols.unit / 2, centerY, {
-        align: "center",
-        baseline: "middle",
-      });
-      doc.text(String(item?.qty ?? 0), x.qty + cols.qty / 2, centerY, {
-        align: "center",
-        baseline: "middle",
-      });
+      if (!isServiceItem(item) && !hideUnitAndQty) {
+        doc.text(safe(item?.unit, "ც."), x.unit + cols.unit / 2, centerY, {
+          align: "center",
+          baseline: "middle",
+        });
+        doc.text(String(item?.qty ?? 0), x.qty + cols.qty / 2, centerY, {
+          align: "center",
+          baseline: "middle",
+        });
+      }
       doc.text(money(unitPrice(item?.price)), x.price + cols.price - 2, centerY, {
         align: "right",
         baseline: "middle",
       });
 
       setText(7.1, "bold", theme.text);
-      doc.text(money(Number(item?.qty || 0) * unitPrice(item?.price)), x.total + cols.total - 2, centerY, {
+      doc.text(money(itemTotal(item)), x.total + cols.total - 2, centerY, {
         align: "right",
         baseline: "middle",
       });

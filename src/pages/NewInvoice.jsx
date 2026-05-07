@@ -44,6 +44,16 @@ const getLocalDateString = () => {
   return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 };
 
+const isServiceItem = (item = {}) => {
+  const unit = String(item.unit || item.unitName || "").trim().toLowerCase();
+  const type = String(item.type || item.productType || item.product_type || "").trim().toLowerCase();
+  return unit === "მომსახურება" || type === "service" || type === "მომსახურება";
+};
+
+const itemQuantity = (item = {}) => (isServiceItem(item) ? 1 : parseNumber(item.qty ?? item.quantity, 0));
+
+const itemTotal = (item = {}) => itemQuantity(item) * parseNumber(item.price ?? item.unitPrice ?? item.unit_price, 0);
+
 export default function NewInvoice() {
   const navigate = useNavigate();
 
@@ -85,6 +95,9 @@ export default function NewInvoice() {
       name: product.name,
       sku: product.sku,
       unit: product.unit || "ცალი",
+      type: product.type || product.productType || product.product_type || "",
+      productType: product.productType || product.product_type || product.type || "",
+      product_type: product.product_type || product.productType || product.type || "",
       purchasePrice: parseNumber(product.purchasePrice ?? product.purchase_price ?? 0),
       salePrice: parseNumber(product.salePrice ?? product.sale_price ?? product.price ?? 0),
       stockQuantity: parseNumber(product.stockQuantity ?? product.stock_quantity ?? product.qty ?? product.quantity, 0),
@@ -186,6 +199,9 @@ export default function NewInvoice() {
         description: "",
         name: "",
         unit: "",
+        type: "",
+        productType: "",
+        product_type: "",
         unitPrice: 0,
         unit_price: 0,
         price: 0,
@@ -199,6 +215,8 @@ export default function NewInvoice() {
           0
       );
       const quantity = parseNumber(copy[index].quantity ?? copy[index].qty, 1) || 1;
+      const isService = isServiceItem(selectedProduct);
+      const finalQuantity = isService ? 1 : quantity;
       copy[index] = {
         ...copy[index],
         productId: selectedProduct.id,
@@ -206,12 +224,15 @@ export default function NewInvoice() {
         description: selectedProduct.name,
         name: selectedProduct.name,
         unit: selectedProduct.unit || "ცალი",
+        type: selectedProduct.type || selectedProduct.productType || selectedProduct.product_type || "",
+        productType: selectedProduct.productType || selectedProduct.product_type || selectedProduct.type || "",
+        product_type: selectedProduct.product_type || selectedProduct.productType || selectedProduct.type || "",
         unitPrice,
         unit_price: unitPrice,
         price: unitPrice,
-        quantity,
-        qty: quantity,
-        total: quantity * unitPrice,
+        quantity: finalQuantity,
+        qty: finalQuantity,
+        total: finalQuantity * unitPrice,
       };
     }
     setItems(copy);
@@ -222,6 +243,7 @@ export default function NewInvoice() {
       (product) => String(product.id) === String(item.productId || item.product_id)
     );
     if (!selectedProduct) return "";
+    if (isServiceItem(item)) return "";
     const stockQuantity = parseNumber(selectedProduct.stockQuantity, 0);
     if (stockQuantity <= 0) return "პროდუქტი მარაგში არ არის";
     if (parseNumber(item.qty ?? item.quantity, 0) > stockQuantity) return "მითითებული რაოდენობა აღემატება მარაგს";
@@ -232,6 +254,17 @@ export default function NewInvoice() {
     const copy = [...items];
     copy[index] = { ...copy[index], [field]: value };
     if (field === "qty" || field === "quantity") {
+      if (isServiceItem(copy[index])) {
+        const unitPrice = parseNumber(copy[index].unitPrice ?? copy[index].price, 0);
+        copy[index] = {
+          ...copy[index],
+          qty: 1,
+          quantity: 1,
+          total: unitPrice,
+        };
+        setItems(copy);
+        return;
+      }
       const quantity = parseNumber(value, 0);
       const unitPrice = parseNumber(copy[index].unitPrice ?? copy[index].price, 0);
       copy[index] = {
@@ -243,7 +276,7 @@ export default function NewInvoice() {
     }
     if (field === "price" || field === "unitPrice" || field === "unit_price") {
       const unitPrice = parseNumber(value, 0);
-      const quantity = parseNumber(copy[index].quantity ?? copy[index].qty, 0);
+      const quantity = itemQuantity(copy[index]);
       copy[index] = {
         ...copy[index],
         price: unitPrice,
@@ -269,7 +302,7 @@ export default function NewInvoice() {
 
   /* CALCULATIONS */
   const subtotal = useMemo(
-    () => items.reduce((sum, i) => sum + parseNumber(i.qty) * parseNumber(i.price), 0),
+    () => items.reduce((sum, i) => sum + itemTotal(i), 0),
     [items]
   );
 
@@ -288,7 +321,7 @@ export default function NewInvoice() {
         (i) =>
           i.name?.trim() &&
           (i.productId || i.product_id) &&
-          parseNumber(i.qty) > 0 &&
+          itemQuantity(i) > 0 &&
           parseNumber(i.price) >= 0
       );
       if (valid.length === 0) errs.items = "აირჩიეთ მინიმუმ ერთი პროდუქტი სიიდან";
@@ -573,20 +606,22 @@ export default function NewInvoice() {
                     </p>
                   )}
 
-                  <input
-                    type="number"
-                    step="0.01"
-                    min="0"
-                    className="col-span-2 bg-input border border-border rounded-xl px-2 py-2 text-center text-sm font-mono text-foreground outline-none focus:border-primary/40 transition-colors"
-                    value={item.qty}
-                    onChange={(e) => updateItem(index, "qty", parseNumber(e.target.value, 0))}
-                  />
+                  {!isServiceItem(item) && (
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      className="col-span-2 bg-input border border-border rounded-xl px-2 py-2 text-center text-sm font-mono text-foreground outline-none focus:border-primary/40 transition-colors"
+                      value={item.qty}
+                      onChange={(e) => updateItem(index, "qty", parseNumber(e.target.value, 0))}
+                    />
+                  )}
 
                   <input
                     type="number"
                     step="0.01"
                     min="0"
-                    className="col-span-2 bg-input border border-border rounded-xl px-2 py-2 text-right text-sm font-mono text-foreground outline-none focus:border-primary/40 transition-colors"
+                    className={`${isServiceItem(item) ? "col-span-4" : "col-span-2"} bg-input border border-border rounded-xl px-2 py-2 text-right text-sm font-mono text-foreground outline-none focus:border-primary/40 transition-colors`}
                     value={item.price}
                     onChange={(e) => updateItem(index, "price", parseNumber(e.target.value, 0))}
                   />
@@ -595,7 +630,7 @@ export default function NewInvoice() {
 
                   <div className="col-span-2 flex items-center justify-end gap-2">
                     <span className="font-mono text-sm text-green-400 flex-1 text-right">
-                      ₾ {(parseNumber(item.qty) * parseNumber(item.price)).toFixed(2)}
+                      ₾ {itemTotal(item).toFixed(2)}
                     </span>
                     <button
                       type="button"
@@ -676,11 +711,13 @@ export default function NewInvoice() {
                       <div className="flex-1">
                         <span className="font-bold text-foreground">{i.name}</span>
                         <span className="text-muted-foreground ml-2">
-                          {parseNumber(i.qty)} {i.unit} × ₾{parseNumber(i.price).toFixed(2)}
+                          {isServiceItem(i)
+                            ? `₾${parseNumber(i.price).toFixed(2)}`
+                            : `${parseNumber(i.qty)} ${i.unit} × ₾${parseNumber(i.price).toFixed(2)}`}
                         </span>
                       </div>
                       <span className="font-mono font-bold text-green-400">
-                        ₾ {(parseNumber(i.qty) * parseNumber(i.price)).toFixed(2)}
+                        ₾ {itemTotal(i).toFixed(2)}
                       </span>
                     </div>
                   ))}

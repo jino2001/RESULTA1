@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useAuth } from "./AuthContext";
+import { useFinancial } from "./FinancialContext";
 import { supabase } from "../lib/supabaseClient";
 import { updateLinkedPaymentStatus } from "../utils/paymentStatusSync";
 
@@ -39,9 +40,10 @@ const toClientView = (client) => {
   };
 };
 
-const toInvoiceItemView = (item) => {
+const toInvoiceItemView = (item, product = null) => {
   const quantity = parseNumber(item.quantity ?? item.qty, 0);
   const unitPrice = parseNumber(item.unit_price ?? item.unitPrice ?? item.price, 0);
+  const description = item.description || product?.name || "";
 
   return {
     id: item.id,
@@ -49,9 +51,10 @@ const toInvoiceItemView = (item) => {
     invoice_id: item.invoice_id,
     productId: item.product_id,
     product_id: item.product_id,
-    description: item.description || "",
-    name: item.description || "",
-    product: item.description || "",
+    description,
+    name: description,
+    product: description,
+    unit: item.unit || product?.unit || "",
     quantity,
     qty: quantity,
     unitPrice,
@@ -138,6 +141,11 @@ const toInvoiceItemRow = (invoiceId, item) => {
 
 const getErrorMessage = (error, fallback) => error?.message || fallback;
 
+const invoiceSaleNote = (invoiceNumber, notes = "") => {
+  const sourceNote = `ინვოისიდან გენერირებული: INV-${invoiceNumber || ""}`;
+  return notes ? `${sourceNote}. ${notes}` : sourceNote;
+};
+
 const syncProductSalePrices = async (items = [], userId) => {
   if (!userId) return;
 
@@ -176,6 +184,7 @@ const syncProductSalePrices = async (items = [], userId) => {
 
 export function InvoicesProvider({ children }) {
   const { user } = useAuth();
+  const { addSale, refresh: refreshFinancial } = useFinancial();
 
   const [invoices, setInvoices] = useState([]);
   const [supplier, setSupplier] = useState(null);
@@ -207,7 +216,10 @@ export function InvoicesProvider({ children }) {
       const invoiceIds = rows.map((invoice) => invoice.id);
       const clientIds = [...new Set(rows.map((invoice) => invoice.client_id).filter(Boolean))];
 
-      const [{ data: itemRows, error: itemsError }, { data: clientRows, error: clientsError }] =
+      const [
+        { data: itemRows, error: itemsError },
+        { data: clientRows, error: clientsError },
+      ] =
         await Promise.all([
           invoiceIds.length
             ? supabase.from("invoice_items").select(itemSelect).in("invoice_id", invoiceIds)
@@ -224,6 +236,19 @@ export function InvoicesProvider({ children }) {
       if (itemsError) throw itemsError;
       if (clientsError) throw clientsError;
 
+      const productIds = [
+        ...new Set((itemRows || []).map((item) => item.product_id).filter(Boolean)),
+      ];
+      const { data: productRows, error: productsError } = productIds.length
+        ? await supabase
+            .from("products")
+            .select("id, name, unit")
+            .in("id", productIds)
+            .eq("user_id", user.id)
+        : { data: [], error: null };
+
+      if (productsError) throw productsError;
+
       const itemsByInvoice = (itemRows || []).reduce((acc, item) => {
         acc[item.invoice_id] = [...(acc[item.invoice_id] || []), item];
         return acc;
@@ -232,9 +257,19 @@ export function InvoicesProvider({ children }) {
         acc[client.id] = client;
         return acc;
       }, {});
+      const productsById = (productRows || []).reduce((acc, product) => {
+        acc[product.id] = product;
+        return acc;
+      }, {});
 
       const mapped = rows.map((invoice) =>
-        toInvoiceView(invoice, itemsByInvoice[invoice.id] || [], clientsById[invoice.client_id]),
+        toInvoiceView(
+          invoice,
+          (itemsByInvoice[invoice.id] || []).map((item) =>
+            toInvoiceItemView(item, productsById[item.product_id]),
+          ),
+          clientsById[invoice.client_id],
+        ),
       );
 
       setInvoices(mapped);
@@ -327,11 +362,53 @@ export function InvoicesProvider({ children }) {
 
       await syncProductSalePrices(insertedItems, user.id);
 
-      const newInvoice = toInvoiceView(insertedInvoice, insertedItems, invoice.client);
+      let linkedSale = null;
+      try {
+        linkedSale = await addSale({
+          invoiceId: insertedInvoice.id,
+          invoice_id: insertedInvoice.id,
+          invoiceNumber: insertedInvoice.invoice_number,
+          invoice_number: insertedInvoice.invoice_number,
+          client: invoice.client?.company || invoice.client?.name || "",
+          clientId: insertedInvoice.client_id,
+          client_id: insertedInvoice.client_id,
+          date: insertedInvoice.issue_date,
+          saleDate: insertedInvoice.issue_date,
+          sale_date: insertedInvoice.issue_date,
+          status: insertedInvoice.status || "unpaid",
+          paymentStatus: insertedInvoice.status || "unpaid",
+          subtotal: insertedInvoice.subtotal,
+          taxAmount: insertedInvoice.tax_amount,
+          tax_amount: insertedInvoice.tax_amount,
+          totalAmount: insertedInvoice.total_amount,
+          total_amount: insertedInvoice.total_amount,
+          amount: insertedInvoice.total_amount,
+          notes: invoiceSaleNote(insertedInvoice.invoice_number, insertedInvoice.notes),
+          comment: invoiceSaleNote(insertedInvoice.invoice_number, insertedInvoice.notes),
+          items: insertedItems.map(toInvoiceItemView),
+        });
+        await refreshFinancial?.();
+      } catch (saleError) {
+        console.error("Failed to create linked sale for invoice:", saleError);
+        throw saleError;
+      }
+
+      const newInvoice = toInvoiceView(
+        { ...insertedInvoice, sale_id: linkedSale?.id || insertedInvoice.sale_id },
+        insertedItems.map((item) =>
+          toInvoiceItemView(
+            item,
+            (invoice.items || []).find(
+              (sourceItem) => String(sourceItem.productId || sourceItem.product_id) === String(item.product_id),
+            ),
+          ),
+        ),
+        invoice.client,
+      );
       setInvoices((current) => [newInvoice, ...current]);
       return newInvoice;
     },
-    [user?.id],
+    [addSale, refreshFinancial, user?.id],
   );
 
   const updateInvoice = useCallback(
@@ -436,7 +513,28 @@ export function InvoicesProvider({ children }) {
       if (itemsError) throw itemsError;
       if (clientError) throw clientError;
 
-      const mapped = toInvoiceView(invoiceRow, itemRows || [], clientRow);
+      const productIds = [
+        ...new Set((itemRows || []).map((item) => item.product_id).filter(Boolean)),
+      ];
+      const { data: productRows, error: productsError } = productIds.length
+        ? await supabase
+            .from("products")
+            .select("id, name, unit")
+            .in("id", productIds)
+            .eq("user_id", user.id)
+        : { data: [], error: null };
+
+      if (productsError) throw productsError;
+
+      const productsById = (productRows || []).reduce((acc, product) => {
+        acc[product.id] = product;
+        return acc;
+      }, {});
+      const mapped = toInvoiceView(
+        invoiceRow,
+        (itemRows || []).map((item) => toInvoiceItemView(item, productsById[item.product_id])),
+        clientRow,
+      );
       setInvoices((current) => {
         const exists = current.some((invoice) => String(invoice.id) === String(mapped.id));
         return exists

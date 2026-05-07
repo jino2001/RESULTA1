@@ -95,7 +95,7 @@ function Toggle({ checked, onChange, disabled }) {
 
 /* ───── MAIN ────────────────────────────────────────────── */
 export default function Settings() {
-  const { settings, updateSettings, loading } = useSettings();
+  const { settings, updateSettings, loading, error: loadError } = useSettings();
   const [form, setForm] = useState(null);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
@@ -110,8 +110,16 @@ export default function Settings() {
   }, []);
 
   const updateTax = useCallback((field, value) => {
+    const topLevelKey =
+      field === "enabled"
+        ? "payrollEnabled"
+        : field === "incomeTaxRate" || field === "pensionEmployeeRate"
+        ? field
+        : null;
+
     setForm((prev) => ({
       ...prev,
+      ...(topLevelKey ? { [topLevelKey]: value } : {}),
       taxSettings: { ...(prev.taxSettings || {}), [field]: value },
     }));
   }, []);
@@ -143,10 +151,18 @@ export default function Settings() {
     }
   }, [form, updateSettings]);
 
-  if (loading || !form) {
+  if (loading) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!form) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center px-4 text-center text-sm text-muted-foreground">
+        პარამეტრების ჩატვირთვა ვერ მოხერხდა
       </div>
     );
   }
@@ -156,6 +172,8 @@ export default function Settings() {
   return (
     <div className="space-y-6 pb-10 text-foreground">
       {saved && <Toast message="ცვლილებები წარმატებით შეინახა!" />}
+
+      {loadError && <Toast message={loadError} />}
 
       {error && <Toast message={error} />}
 
@@ -191,7 +209,12 @@ export default function Settings() {
                 <ImageIcon size={11} /> კომპანიის ლოგო
               </label>
               <div className="bg-input border border-border rounded-xl p-4">
-                <LogoUploader value={form.logo} onChange={(logo) => setForm({ ...form, logo })} />
+                <LogoUploader
+                  value={form.companyLogoUrl || form.logo}
+                  onChange={(logo) =>
+                    setForm({ ...form, companyLogoUrl: logo, logoUrl: logo, logo })
+                  }
+                />
               </div>
             </div>
 
@@ -207,17 +230,17 @@ export default function Settings() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <Field
                 label="ელ. ფოსტა"
-                name="email"
+                name="companyEmail"
                 type="email"
-                value={form.email}
+                value={form.companyEmail || form.email}
                 onChange={handleChange}
                 placeholder="info@company.com"
                 icon={Mail}
               />
               <Field
                 label="ტელეფონი"
-                name="phone"
-                value={form.phone}
+                name="companyPhone"
+                value={form.companyPhone || form.phone}
                 onChange={handleChange}
                 placeholder="+995 5XX XX XX XX"
                 icon={Phone}
@@ -226,8 +249,8 @@ export default function Settings() {
 
             <Field
               label="საიდენტიფიკაციო კოდი"
-              name="code"
-              value={form.code}
+              name="companyCode"
+              value={form.companyCode || form.code}
               onChange={handleChange}
               placeholder="123456789"
               icon={Hash}
@@ -235,8 +258,8 @@ export default function Settings() {
 
             <Field
               label="იურიდიული მისამართი"
-              name="address"
-              value={form.address}
+              name="companyAddress"
+              value={form.companyAddress || form.address}
               onChange={handleChange}
               placeholder="ქალაქი, ქუჩა, ნომერი"
               icon={MapPin}
@@ -253,8 +276,8 @@ export default function Settings() {
               />
               <Field
                 label="საბანკო ანგარიში (IBAN)"
-                name="bankAccount"
-                value={form.bankAccount || form.bank}
+                name="iban"
+                value={form.iban || form.bankAccount || form.bank}
                 onChange={handleChange}
                 placeholder="GE00TB00XXXXXX..."
                 icon={Landmark}
@@ -273,8 +296,8 @@ export default function Settings() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
               <Field
                 label="ძირითადი ვალუტა"
-                name="currency"
-                value={form.currency}
+                name="defaultCurrency"
+                value={form.defaultCurrency || form.currency}
                 onChange={handleChange}
                 placeholder="GEL"
                 icon={CreditCard}
@@ -312,7 +335,7 @@ export default function Settings() {
               <div className="space-y-1.5">
                 <div className="flex justify-between text-xs">
                   <span className="text-muted-foreground">ვალუტა:</span>
-                  <span className="font-mono text-foreground">{form.currency || "GEL"} 1,234.56</span>
+                  <span className="font-mono text-foreground">{form.defaultCurrency || form.currency || "GEL"} 1,234.56</span>
                 </div>
                 <div className="flex justify-between text-xs">
                   <span className="text-muted-foreground">თარიღი:</span>
