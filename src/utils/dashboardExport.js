@@ -79,8 +79,9 @@ const normalizeTransactions = ({ metrics, expenseCategories }) => {
     }))
   );
 
-  const purchaseExpenseIds = metrics.purchaseExpenseIds || new Set();
-  const purchaseRows = (metrics.filteredPurchases || [])
+  const purchaseRows = [];
+  /*
+  const legacyPurchaseRows = (metrics.filteredPurchases || [])
     .filter((purchase) => !purchaseExpenseIds.has(String(purchase.id)))
     .flatMap((purchase) =>
     (purchase.items || []).map((item) => ({
@@ -94,6 +95,7 @@ const normalizeTransactions = ({ metrics, expenseCategories }) => {
       paymentStatus: getPaymentStatusLabel(purchase.paymentStatus),
     }))
   );
+  */
 
   const expensesRows = (metrics.filteredExpenses || []).map((expense) => ({
     date: expense.date || "",

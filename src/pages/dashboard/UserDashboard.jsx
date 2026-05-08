@@ -17,11 +17,18 @@ import {
 import Button from "../../components/Button";
 import { exportDashboardExcel } from "../../utils/dashboardExport";
 import { normalizePaymentStatus } from "../../utils/paymentStatus";
+import {
+  calculateDashboardEmployeeMetrics,
+  calculateDashboardExpenseMetrics,
+  calculateDashboardMetrics,
+} from "../../utils/dashboardCalculations";
 
 import { useAuth } from "../../context/AuthContext";
 import { useFinancial } from "../../context/FinancialContext";
 import { useEmployees } from "../../context/EmployeesContext";
 import { useExpenses, EXPENSE_CATEGORIES } from "../../context/ExpensesContext";
+import { useInvoices } from "../../context/InvoicesContext";
+import { useInventory } from "../../context/InventoryContext";
 import { useTheme } from "../../context/ThemeContext";
 
 import {
@@ -114,7 +121,7 @@ function KpiCard({
   const c = colorMap[color];
 
   return (
-    <div className="bg-card border border-border rounded-2xl p-5 hover:border-border-strong transition-all">
+    <div className="bg-card border border-border rounded-xl sm:rounded-2xl p-4 sm:p-5 hover:border-border-strong transition-all min-w-0">
       <div className="flex items-start justify-between mb-3">
         <div className={`p-2 rounded-xl ${c.bg}`}>
           <Icon className={c.text} size={16} />
@@ -122,7 +129,7 @@ function KpiCard({
       </div>
       <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">{title}</p>
       <div className="flex items-end justify-between gap-3">
-        <h3 className={`text-2xl font-black ${c.text} font-mono`}>{value}</h3>
+        <h3 className={`text-xl sm:text-2xl font-black ${c.text} font-mono break-words min-w-0`}>{value}</h3>
         {sparkData && sparkData.length > 1 && (
           <div className="w-20 opacity-60">
             <Sparkline data={sparkData} color={sparkColor || c.hex} />
@@ -130,11 +137,11 @@ function KpiCard({
         )}
       </div>
       {breakdown.length > 0 && (
-        <div className="mt-3 grid grid-cols-2 gap-2">
+        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2">
           {breakdown.map((item) => (
-            <div key={item.label} className="rounded-xl bg-surface/70 border border-border px-3 py-2">
+            <div key={item.label} className="rounded-xl bg-surface/70 border border-border px-3 py-2 min-w-0">
               <p className="text-[10px] text-muted-foreground leading-tight">{item.label}</p>
-              <p className={`mt-1 text-xs font-black font-mono ${item.className || "text-foreground"}`}>
+              <p className={`mt-1 text-xs font-black font-mono break-words ${item.className || "text-foreground"}`}>
                 {item.value}
               </p>
             </div>
@@ -160,6 +167,8 @@ function KpiCard({
 export default function UserDashboard() {
   const { user } = useAuth();
   const { sales, purchases } = useFinancial();
+  const { invoices } = useInvoices();
+  const { products } = useInventory();
   const { employees, getEmployeeStats } = useEmployees();
   const { expenses, recurring, getExpenseStats } = useExpenses();
   const chartColors = useChartColors();
@@ -172,7 +181,7 @@ export default function UserDashboard() {
   if (!user) return null;
 
   /* ───── METRICS ───────────────────────────────────────── */
-  const metrics = useMemo(() => {
+  const legacyMetrics = useMemo(() => {
     const prevMonth = getPrevMonth(selectedMonth);
 
     const currSales = sales?.filter((s) => isInMonth(s.date, selectedMonth)) || [];
@@ -294,6 +303,19 @@ export default function UserDashboard() {
     };
   }, [selectedMonth, sales, purchases, expenses]);
 
+  const metrics = useMemo(
+    () =>
+      calculateDashboardMetrics({
+        selectedMonth,
+        sales,
+        invoices,
+        expenses,
+        purchases,
+        products,
+      }),
+    [selectedMonth, sales, invoices, expenses, purchases, products],
+  );
+
   const sparkData = useMemo(() => {
     const [y, m] = selectedMonth.split("-");
     const days = new Date(y, m, 0).getDate();
@@ -314,7 +336,7 @@ export default function UserDashboard() {
     });
   }, [metrics, selectedMonth]);
 
-  const employeeMetrics = useMemo(() => {
+  const legacyEmployeeMetrics = useMemo(() => {
     const stats = getEmployeeStats();
     const salaryExpenses = expenses.filter(
       (e) => e.category === "salary" && isInMonth(e.date, selectedMonth),
@@ -327,7 +349,7 @@ export default function UserDashboard() {
     };
   }, [employees, expenses, selectedMonth, getEmployeeStats]);
 
-  const expenseMetrics = useMemo(() => {
+  const legacyExpenseMetrics = useMemo(() => {
     const stats = getExpenseStats();
     const thisMonthExpenses = expenses.filter((e) => isInMonth(e.date, selectedMonth));
     const monthTotal = thisMonthExpenses.reduce((s, e) => s + Number(e.amount || 0), 0);
@@ -406,6 +428,22 @@ export default function UserDashboard() {
     };
   }, [expenses, recurring, purchases, selectedMonth, getExpenseStats]);
 
+  const employeeMetrics = useMemo(
+    () => calculateDashboardEmployeeMetrics({ employees, expenses, selectedMonth }),
+    [employees, expenses, selectedMonth],
+  );
+
+  const expenseMetrics = useMemo(
+    () =>
+      calculateDashboardExpenseMetrics({
+        expenses,
+        recurring,
+        selectedMonth,
+        expenseCategories: EXPENSE_CATEGORIES,
+      }),
+    [expenses, recurring, selectedMonth],
+  );
+
   const handleExportExcel = async () => {
     const [{ default: ExcelJS }, { saveAs }] = await Promise.all([
       import("exceljs"),
@@ -433,7 +471,9 @@ export default function UserDashboard() {
       })),
     );
 
-    const purchaseRows = metrics.filteredPurchases
+    const purchaseRows = [];
+    /*
+    const legacyPurchaseRows = metrics.filteredPurchases
       .filter((p) => !metrics.purchaseExpenseIds?.has(String(p.id)))
       .flatMap((p) =>
       (p.items || []).map((i) => ({
@@ -444,6 +484,7 @@ export default function UserDashboard() {
         total: (i.qty || 0) * (i.price || 0),
       })),
     );
+    */
 
     const expensesRows = metrics.filteredExpenses.map((e) => ({
       date: e.date, type: "ხარჯი",
@@ -492,22 +533,22 @@ export default function UserDashboard() {
     <div className="space-y-6 pb-10 text-foreground">
 
       {/* HEADER */}
-      <div className="flex flex-col md:flex-row justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Dashboard</h1>
           <p className="text-sm text-muted-foreground mt-1">
             პრემიუმ დონის SaaS ინვოისების პლატფორმა
           </p>
         </div>
-        <div className="flex gap-3 items-center">
-          <div className="relative">
+        <div className="flex w-full flex-col gap-3 sm:w-auto sm:flex-row sm:items-center">
+          <div className="relative w-full sm:w-auto">
             <Calendar
               size={14}
               className="absolute left-3 top-1/2 -translate-y-1/2 text-primary pointer-events-none"
             />
             <input
               type="month"
-              className="bg-card border border-border pl-9 pr-3 py-2.5 rounded-xl text-sm outline-none cursor-pointer hover:border-primary/40 transition-colors"
+              className="w-full sm:w-auto min-w-[10rem] bg-card border border-border pl-9 pr-3 py-2.5 rounded-xl text-sm outline-none cursor-pointer hover:border-primary/40 transition-colors"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
             />
@@ -515,17 +556,16 @@ export default function UserDashboard() {
           <Button
             onClick={handleProfessionalExportExcel}
             disabled={isExporting}
-            className="bg-primary hover:bg-primary-hover text-primary-foreground flex items-center gap-2 text-[0px]"
+            className="w-full sm:w-auto justify-center bg-primary hover:bg-primary-hover text-primary-foreground flex items-center gap-2 whitespace-nowrap"
           >
             <FileSpreadsheet size={16} />
-            <span className="text-sm">{isExporting ? "მზადდება..." : "პროფესიონალური ექსპორტი"}</span>
-            ექსპორტი
+            <span className="text-sm">{isExporting ? "მზადდება..." : "ექსპორტი"}</span>
           </Button>
         </div>
       </div>
 
       {/* KPI CARDS */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <KpiCard
           title="შემოსავალი"
           value={formatCurrency(metrics.sTotal)}
@@ -583,7 +623,7 @@ export default function UserDashboard() {
       </div>
 
       {/* TOP CLIENTS + PRODUCTS CHART */}
-      <div className="grid lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <div className="bg-card border border-border rounded-2xl p-5">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-bold">TOP კლიენტები</h3>
@@ -657,7 +697,7 @@ export default function UserDashboard() {
           <h2 className="text-lg font-bold tracking-tight">კადრები / HR</h2>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <KpiCard
             title="ჯამი თანამშრომლები"
             value={employeeMetrics.total}
@@ -685,7 +725,7 @@ export default function UserDashboard() {
         </div>
 
         {/* Info + Top payouts */}
-        <div className="grid lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <div className="bg-card border border-border rounded-2xl p-5">
             <h3 className="text-sm font-bold mb-4">ხელფასის ფონდი</h3>
             <div className="space-y-4">
@@ -788,7 +828,7 @@ export default function UserDashboard() {
           <h2 className="text-lg font-bold tracking-tight">ხარჯები</h2>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <KpiCard
             title="ამ თვეში"
             value={formatCurrency(expenseMetrics.combinedTotal)}
@@ -815,7 +855,7 @@ export default function UserDashboard() {
           />
         </div>
 
-        <div className="grid lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="bg-card border border-border rounded-2xl p-5">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-sm font-bold">კატეგორიების სტრუქტურა</h3>
