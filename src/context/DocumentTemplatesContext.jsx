@@ -1,455 +1,467 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
+import { useLocation } from "react-router-dom";
+import { getDefaultTemplate } from "../templates/defaultDocumentTemplates";
 
 const DocumentTemplatesContext = createContext(null);
 
-const STORAGE_KEY = "allDocumentTemplates";
-const DOCUMENT_TYPES = ["invoice", "act", "contract"];
+export const TEMPLATE_TYPES = [
+  "invoice",
+  "acceptance_act",
+  "reconciliation_act",
+  "lease_contract",
+  "rental_contract",
+  "rental_car_contract",
+  "salary_certificate",
+  "custom",
+];
 
-const normalizeEmailKey = (email) => String(email || "").trim().toLowerCase();
+const LEGACY_TO_TEMPLATE_TYPE = {
+  invoice: "invoice",
+  act: "acceptance_act",
+  acceptance_act: "acceptance_act",
+  reconciliation: "reconciliation_act",
+  reconciliation_act: "reconciliation_act",
+  contract: "lease_contract",
+  lease: "lease_contract",
+  lease_contract: "lease_contract",
+  rental: "rental_contract",
+  rental_contract: "rental_contract",
+  rentalCar: "rental_car_contract",
+  rental_car: "rental_car_contract",
+  rental_car_contract: "rental_car_contract",
+  salary: "salary_certificate",
+  salary_certificate: "salary_certificate",
+  custom: "custom",
+};
 
-const generateId = () => {
-  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
-  return `tpl_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+const TEMPLATE_TO_LEGACY_TYPE = {
+  invoice: "invoice",
+  acceptance_act: "act",
+  reconciliation_act: "reconciliation",
+  lease_contract: "contract",
+  rental_contract: "contract",
+  rental_car_contract: "contract",
+  salary_certificate: "salary",
+  custom: "custom",
+};
+
+const FALLBACK_BASE_TYPE = {
+  invoice: "invoice",
+  acceptance_act: "act",
+  reconciliation_act: "act",
+  lease_contract: "contract",
+  rental_contract: "contract",
+  rental_car_contract: "contract",
+  salary_certificate: "contract",
+  custom: "contract",
+};
+
+const FALLBACK_NAMES = {
+  invoice: "სტანდარტული ინვოისი",
+  acceptance_act: "სტანდარტული მიღება-ჩაბარების აქტი",
+  reconciliation_act: "სტანდარტული შედარების აქტი",
+  lease_contract: "სტანდარტული იჯარის ხელშეკრულება",
+  rental_contract: "სტანდარტული ქირავნობის ხელშეკრულება",
+  rental_car_contract: "სტანდარტული მანქანის ქირავნობის ხელშეკრულება",
+  salary_certificate: "სტანდარტული ხელფასის ცნობა",
+  custom: "სტანდარტული დოკუმენტი",
 };
 
 const nowISO = () => new Date().toISOString();
 
-const safeParseJSON = (key, fallback = {}) => {
+export const normalizeTemplateType = (type) => {
+  const key = String(type || "invoice").trim();
+  return LEGACY_TO_TEMPLATE_TYPE[key] || (TEMPLATE_TYPES.includes(key) ? key : "custom");
+};
+
+const legacyDocumentType = (templateType) => TEMPLATE_TO_LEGACY_TYPE[normalizeTemplateType(templateType)] || "custom";
+
+const parseSampleData = (value) => {
+  if (!value) return {};
+  if (typeof value === "object") return value;
   try {
-    if (typeof window === "undefined") return fallback;
-
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
-
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : fallback;
-  } catch (error) {
-    console.error(`Failed to parse ${key}:`, error);
-    return fallback;
+    return JSON.parse(value);
+  } catch {
+    return {};
   }
 };
 
-const saveToStorage = (allTemplates) => {
-  try {
-    if (typeof window === "undefined") return false;
+const getAssignedProfileId = (sampleData = {}) =>
+  sampleData?.assignedProfileId || sampleData?.assigned_profile_id || "";
 
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(allTemplates));
-    return true;
-  } catch (error) {
-    console.error("Failed to save document templates:", error);
-    return false;
-  }
-};
+const normalizeTemplate = (row = {}, { fallback = false } = {}) => {
+  const templateType = normalizeTemplateType(row.template_type || row.templateType || row.documentType);
+  const htmlContent = String(row.html_content ?? row.htmlContent ?? row.html ?? "");
+  const cssContent = String(row.css_content ?? row.cssContent ?? row.css ?? "");
+  const isActive = row.is_active ?? row.isActive ?? row.active ?? true;
+  const createdAt = row.created_at || row.createdAt || nowISO();
 
-const normalizeDocumentType = (documentType) =>
-  DOCUMENT_TYPES.includes(documentType) ? documentType : "invoice";
-
-const normalizeTemplate = (template = {}, ownerEmail = "") => {
-  const createdAt = template.createdAt || nowISO();
-  const assignedUserEmail = normalizeEmailKey(template.assignedUserEmail || ownerEmail);
+  const sampleData = parseSampleData(row.sample_data ?? row.sampleData);
 
   return {
-    id: String(template.id || generateId()),
-    name: String(template.name || "დოკუმენტის შაბლონი").trim(),
-    documentType: normalizeDocumentType(template.documentType),
-    html: String(template.html || ""),
-    css: String(template.css || ""),
-    active: Boolean(template.active),
-    isDefault: Boolean(template.isDefault),
-    assignedUserEmail,
+    id: String(row.id || `fallback_${templateType}`),
+    createdBy: row.created_by || row.createdBy || null,
+    name: String(row.name || FALLBACK_NAMES[templateType] || "დოკუმენტის შაბლონი").trim(),
+    description: String(row.description || ""),
+    templateType,
+    documentType: legacyDocumentType(templateType),
+    htmlContent,
+    cssContent,
+    sampleData,
+    assignedProfileId: row.assignedProfileId || row.assigned_profile_id || getAssignedProfileId(sampleData),
+    isActive: Boolean(isActive),
+    isDefault: Boolean(row.is_default ?? row.isDefault),
+    isAdminTemplate: Boolean(row.is_admin_template ?? row.isAdminTemplate ?? !fallback),
     createdAt,
-    updatedAt: template.updatedAt || createdAt,
+    updatedAt: row.updated_at || row.updatedAt || createdAt,
+    isFallback: fallback,
+
+    html: htmlContent,
+    css: cssContent,
+    active: Boolean(isActive),
   };
 };
 
-const normalizeTemplateList = (templates, ownerEmail = "") => {
-  if (!Array.isArray(templates)) return [];
-
-  const activeByType = {};
-
-  return templates.map((template) => normalizeTemplate(template, ownerEmail)).map((template) => {
-    if (!template.active) return template;
-
-    if (activeByType[template.documentType]) {
-      return { ...template, active: false };
-    }
-
-    activeByType[template.documentType] = true;
-    return template;
+const buildFallbackTemplates = () =>
+  TEMPLATE_TYPES.map((templateType) => {
+    const base = getDefaultTemplate(FALLBACK_BASE_TYPE[templateType] || "contract");
+    return normalizeTemplate(
+      {
+        id: `fallback_${templateType}`,
+        name: FALLBACK_NAMES[templateType],
+        description: "სისტემური fallback შაბლონი",
+        template_type: templateType,
+        html_content: base?.html || "",
+        css_content: base?.css || "",
+        is_active: true,
+        is_default: true,
+        is_admin_template: false,
+        created_at: nowISO(),
+        updated_at: nowISO(),
+      },
+      { fallback: true },
+    );
   });
+
+const toSupabasePayload = (data = {}, userId) => {
+  const templateType = normalizeTemplateType(data.templateType || data.template_type || data.documentType);
+  const sampleData = {
+    ...(parseSampleData(data.sampleData ?? data.sample_data)),
+  };
+  const assignedProfileId = Object.prototype.hasOwnProperty.call(data, "assignedProfileId")
+    ? data.assignedProfileId
+    : data.assigned_profile_id || getAssignedProfileId(sampleData);
+  if (assignedProfileId) sampleData.assignedProfileId = assignedProfileId;
+  else delete sampleData.assignedProfileId;
+
+  return {
+    created_by: data.createdBy || data.created_by || userId,
+    name: String(data.name || "დოკუმენტის შაბლონი").trim(),
+    description: data.description || "",
+    template_type: templateType,
+    html_content: data.htmlContent ?? data.html_content ?? data.html ?? "",
+    css_content: data.cssContent ?? data.css_content ?? data.css ?? "",
+    sample_data: sampleData,
+    is_active: data.isActive ?? data.is_active ?? data.active ?? true,
+    is_default: data.isDefault ?? data.is_default ?? false,
+    is_admin_template: data.isAdminTemplate ?? data.is_admin_template ?? true,
+  };
 };
 
-const loadFromStorage = () => safeParseJSON(STORAGE_KEY, {});
+const sameType = (template, type) => template.templateType === normalizeTemplateType(type);
+
+const matchesTypeRequest = (template, requestedType) => {
+  const type = normalizeTemplateType(requestedType);
+  if (type === "lease_contract" && String(requestedType) === "contract") {
+    return ["lease_contract", "rental_contract", "rental_car_contract"].includes(template.templateType);
+  }
+  return template.templateType === type;
+};
 
 export function DocumentTemplatesProvider({ children }) {
   const { user } = useAuth();
-  const userKey = normalizeEmailKey(user?.email);
+  const location = useLocation();
+  const isAdmin = Boolean(user?.isAdmin);
 
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+  const hasFetchedRef = useRef(false);
+  const lastFetchKeyRef = useRef(null);
+  const templatesRef = useRef([]);
 
-  const loadTemplates = useCallback(() => {
-    if (!userKey) {
+  useEffect(() => {
+    templatesRef.current = templates;
+  }, [templates]);
+
+  const loadTemplates = useCallback(async (force = true) => {
+    if (!user?.id) {
       setTemplates([]);
       setError(null);
       setLoading(false);
-      return;
+      hasFetchedRef.current = false;
+      lastFetchKeyRef.current = null;
+      return [];
     }
 
-    try {
-      const allTemplates = loadFromStorage();
-      const storedTemplates = Array.isArray(allTemplates[userKey]) ? allTemplates[userKey] : [];
-      const normalized = normalizeTemplateList(storedTemplates, userKey);
+    const pathname = location.pathname || "";
+    const shouldLoad =
+      pathname.startsWith("/templates") ||
+      pathname.startsWith("/documents") ||
+      pathname.startsWith("/invoices/new") ||
+      pathname.startsWith("/invoices/");
 
-      if (JSON.stringify(storedTemplates) !== JSON.stringify(normalized)) {
-        allTemplates[userKey] = normalized;
-        saveToStorage(allTemplates);
-      }
+    if (!force && !shouldLoad) {
+      setLoading(false);
+      return templatesRef.current;
+    }
+
+    const fetchKey = `${user.id}:${isAdmin ? "admin" : "user"}`;
+    if (!force && hasFetchedRef.current && lastFetchKeyRef.current === fetchKey) {
+      setLoading(false);
+      return templatesRef.current;
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      let query = supabase
+        .from("document_templates")
+        .select("*")
+        .order("template_type", { ascending: true })
+        .order("is_default", { ascending: false })
+        .order("created_at", { ascending: false });
+
+      if (!isAdmin) query = query.eq("is_active", true);
+
+      const { data, error } = await query;
+      if (error) throw error;
+
+      const normalized = Array.isArray(data) && data.length
+        ? data.map((row) => normalizeTemplate(row))
+        : buildFallbackTemplates();
 
       setTemplates(normalized);
-      setError(null);
-    } catch (error) {
-      console.error("Error loading document templates:", error);
+      hasFetchedRef.current = true;
+      lastFetchKeyRef.current = fetchKey;
+      return normalized;
+    } catch (err) {
+      console.error("Error loading document templates from Supabase:", err);
       setError("დოკუმენტის შაბლონების ჩატვირთვა ვერ მოხერხდა");
-      setTemplates([]);
+      const fallback = buildFallbackTemplates();
+      setTemplates(fallback);
+      return fallback;
     } finally {
       setLoading(false);
     }
-  }, [userKey]);
+  }, [isAdmin, location.pathname, user?.id]);
 
   useEffect(() => {
-    loadTemplates();
+    loadTemplates(false);
+  }, [loadTemplates]);
 
-    const handler = (event) => {
-      if (event.key === STORAGE_KEY && userKey) loadTemplates();
-    };
-
-    window.addEventListener("storage", handler);
-    return () => window.removeEventListener("storage", handler);
-  }, [loadTemplates, userKey]);
-
-  const updateAndPersist = useCallback(
-    (updater) => {
-      if (!userKey) return null;
-
-      const allTemplates = loadFromStorage();
-      const current = normalizeTemplateList(
-        Array.isArray(allTemplates[userKey]) ? allTemplates[userKey] : templates,
-        userKey
-      );
-      const next = normalizeTemplateList(updater(current), userKey);
-
-      allTemplates[userKey] = next;
-      if (!saveToStorage(allTemplates)) {
-        setError("დოკუმენტის შაბლონების შენახვა ვერ მოხერხდა");
-        return null;
-      }
-
-      setTemplates(next);
-      setError(null);
-      return next;
-    },
-    [templates, userKey]
-  );
-
-  const updateAndPersistForUser = useCallback(
-    (ownerEmail, updater) => {
-      const ownerKey = normalizeEmailKey(ownerEmail);
-      if (!ownerKey) return null;
-
-      const allTemplates = loadFromStorage();
-      const current = normalizeTemplateList(
-        Array.isArray(allTemplates[ownerKey]) ? allTemplates[ownerKey] : [],
-        ownerKey
-      );
-      const next = normalizeTemplateList(updater(current), ownerKey);
-
-      allTemplates[ownerKey] = next;
-      if (!saveToStorage(allTemplates)) {
-        setError("áƒ“áƒáƒ™áƒ£áƒ›áƒ”áƒœáƒ¢áƒ˜áƒ¡ áƒ¨áƒáƒ‘áƒšáƒáƒœáƒ”áƒ‘áƒ˜áƒ¡ áƒ¨áƒ”áƒœáƒáƒ®áƒ•áƒ áƒ•áƒ”áƒ  áƒ›áƒáƒ®áƒ”áƒ áƒ®áƒ“áƒ");
-        return null;
-      }
-
-      if (ownerKey === userKey) setTemplates(next);
-      setError(null);
-      return next;
-    },
-    [userKey]
-  );
+  const refresh = useCallback(() => loadTemplates(), [loadTemplates]);
 
   const addTemplate = useCallback(
-    (data = {}) => {
-      if (!userKey) return null;
+    async (data = {}) => {
+      if (!user?.id) return null;
 
-      const createdAt = nowISO();
-      const newTemplate = normalizeTemplate({
-        ...data,
-        id: generateId(),
-        documentType: normalizeDocumentType(data.documentType),
-        active: Boolean(data.active),
-        isDefault: Boolean(data.isDefault),
-        createdAt,
-        updatedAt: createdAt,
-      }, userKey);
+      setSaving(true);
+      setError(null);
 
-      const next = updateAndPersist((current) => {
-        const cleared = newTemplate.active
-          ? current.map((template) =>
-              template.documentType === newTemplate.documentType
-                ? { ...template, active: false, updatedAt: nowISO() }
-                : template
-            )
-          : current;
+      try {
+        const payload = toSupabasePayload(
+          {
+            ...data,
+            isAdminTemplate: true,
+            createdBy: user.id,
+          },
+          user.id,
+        );
 
-        return [...cleared, newTemplate];
-      });
+        if (payload.is_default) {
+          await supabase
+            .from("document_templates")
+            .update({ is_default: false })
+            .eq("template_type", payload.template_type);
+        }
 
-      return next ? newTemplate : null;
+        const { data: inserted, error } = await supabase
+          .from("document_templates")
+          .insert(payload)
+          .select("*")
+          .single();
+
+        if (error) throw error;
+
+        const normalized = normalizeTemplate(inserted);
+        await loadTemplates();
+        return normalized;
+      } catch (err) {
+        console.error("Error creating document template:", err);
+        setError("შაბლონის შექმნა ვერ მოხერხდა");
+        return null;
+      } finally {
+        setSaving(false);
+      }
     },
-    [updateAndPersist, userKey]
+    [loadTemplates, user?.id],
   );
 
   const updateTemplate = useCallback(
-    (id, updates = {}) => {
-      if (!userKey || !id) return false;
+    async (id, updates = {}) => {
+      if (!user?.id || !id || String(id).startsWith("fallback_")) return false;
 
-      const next = updateAndPersist((current) => {
-        const target = current.find((template) => String(template.id) === String(id));
-        const nextType = normalizeDocumentType(updates.documentType || target?.documentType);
-        const willBeActive = updates.active === true || (updates.active === undefined && target?.active);
+      setSaving(true);
+      setError(null);
 
-        return current.map((template) => {
-          if (willBeActive && template.documentType === nextType && String(template.id) !== String(id)) {
-            return { ...template, active: false, updatedAt: nowISO() };
-          }
+      try {
+        const current = templates.find((template) => String(template.id) === String(id));
+        const payload = toSupabasePayload({ ...current, ...updates }, user.id);
+        delete payload.created_by;
 
-          if (String(template.id) !== String(id)) return template;
+        if (payload.is_default) {
+          await supabase
+            .from("document_templates")
+            .update({ is_default: false })
+            .eq("template_type", payload.template_type)
+            .neq("id", id);
+        }
 
-          return normalizeTemplate({
-            ...template,
-            ...updates,
-            id: template.id,
-            documentType: nextType,
-            createdAt: template.createdAt,
-            updatedAt: nowISO(),
-          }, userKey);
-        });
-      });
+        const { error } = await supabase
+          .from("document_templates")
+          .update(payload)
+          .eq("id", id);
 
-      return Boolean(next);
+        if (error) throw error;
+
+        await loadTemplates();
+        return true;
+      } catch (err) {
+        console.error("Error updating document template:", err);
+        setError("შაბლონის განახლება ვერ მოხერხდა");
+        return false;
+      } finally {
+        setSaving(false);
+      }
     },
-    [updateAndPersist, userKey]
+    [loadTemplates, templates, user?.id],
   );
 
   const deleteTemplate = useCallback(
-    (id) => {
-      if (!userKey || !id) return false;
+    async (id) => {
+      if (!user?.id || !id || String(id).startsWith("fallback_")) return false;
 
-      const next = updateAndPersist((current) =>
-        current.filter((template) => String(template.id) !== String(id))
-      );
+      setSaving(true);
+      setError(null);
 
-      return Boolean(next);
+      try {
+        const { error } = await supabase.from("document_templates").delete().eq("id", id);
+        if (error) throw error;
+
+        await loadTemplates();
+        return true;
+      } catch (err) {
+        console.error("Error deleting document template:", err);
+        setError("შაბლონის წაშლა ვერ მოხერხდა");
+        return false;
+      } finally {
+        setSaving(false);
+      }
     },
-    [updateAndPersist, userKey]
+    [loadTemplates, user?.id],
+  );
+
+  const setActiveTemplate = useCallback(
+    (id) => updateTemplate(id, { isActive: true, active: true }),
+    [updateTemplate],
+  );
+
+  const setDefaultTemplate = useCallback(
+    async (id, templateType) => {
+      if (!user?.id || !id || String(id).startsWith("fallback_")) return false;
+
+      const type = normalizeTemplateType(templateType || templates.find((template) => String(template.id) === String(id))?.templateType);
+      setSaving(true);
+      setError(null);
+
+      try {
+        const { error: clearError } = await supabase
+          .from("document_templates")
+          .update({ is_default: false })
+          .eq("template_type", type);
+        if (clearError) throw clearError;
+
+        const { error: setErrorResult } = await supabase
+          .from("document_templates")
+          .update({ is_default: true, is_active: true })
+          .eq("id", id);
+        if (setErrorResult) throw setErrorResult;
+
+        await loadTemplates();
+        return true;
+      } catch (err) {
+        console.error("Error setting default document template:", err);
+        setError("default შაბლონის დაყენება ვერ მოხერხდა");
+        return false;
+      } finally {
+        setSaving(false);
+      }
+    },
+    [loadTemplates, templates, user?.id],
   );
 
   const getTemplatesByType = useCallback(
-    (documentType) => {
-      const type = normalizeDocumentType(documentType);
-      return templates.filter((template) => template.documentType === type);
-    },
-    [templates]
+    (documentType) =>
+      templates
+        .filter((template) => matchesTypeRequest(template, documentType))
+        .filter((template) => {
+          if (isAdmin) return true;
+          if (!template.isActive) return false;
+          return !template.assignedProfileId || String(template.assignedProfileId) === String(user?.id);
+        }),
+    [isAdmin, templates, user?.id],
   );
 
   const getActiveTemplate = useCallback(
     (documentType) => {
-      const type = normalizeDocumentType(documentType);
-      return (
-        templates.find(
-          (template) => template.documentType === type && template.active && !template.isDefault
-        ) || null
-      );
+      const type = normalizeTemplateType(documentType);
+      const candidates = templates.filter((template) => {
+        if (!sameType(template, type) || !template.isActive) return false;
+        if (isAdmin) return true;
+        return !template.assignedProfileId || String(template.assignedProfileId) === String(user?.id);
+      });
+      return candidates.find((template) => template.isDefault) || candidates[0] || null;
     },
-    [templates]
+    [isAdmin, templates, user?.id],
   );
 
-  const setActiveTemplate = useCallback(
-    (id, documentType) => {
-      if (!userKey || !id) return false;
-
-      const type = normalizeDocumentType(documentType);
-      const next = updateAndPersist((current) =>
-        current.map((template) =>
-          template.documentType === type
-            ? {
-                ...template,
-                active: String(template.id) === String(id),
-                updatedAt: nowISO(),
-              }
-            : template
-        )
-      );
-
-      return Boolean(next);
-    },
-    [updateAndPersist, userKey]
-  );
-
-  const getTemplatesForUser = useCallback(
-    (ownerEmail) => {
-      const ownerKey = normalizeEmailKey(ownerEmail || userKey);
-      if (!ownerKey) return [];
-
-      if (ownerKey === userKey) return templates;
-
-      const allTemplates = loadFromStorage();
-      return normalizeTemplateList(
-        Array.isArray(allTemplates[ownerKey]) ? allTemplates[ownerKey] : [],
-        ownerKey
-      );
-    },
-    [templates, userKey]
-  );
+  const getTemplatesForUser = useCallback(() => templates, [templates]);
 
   const getTemplatesByTypeForUser = useCallback(
-    (documentType, ownerEmail) => {
-      const type = normalizeDocumentType(documentType);
-      return getTemplatesForUser(ownerEmail).filter((template) => template.documentType === type);
-    },
-    [getTemplatesForUser]
+    (documentType) => getTemplatesByType(documentType),
+    [getTemplatesByType],
   );
 
   const getActiveTemplateForUser = useCallback(
-    (documentType, ownerEmail) =>
-      getTemplatesByTypeForUser(documentType, ownerEmail).find(
-        (template) => template.active && !template.isDefault
-      ) || null,
-    [getTemplatesByTypeForUser]
+    (documentType) => getActiveTemplate(documentType),
+    [getActiveTemplate],
   );
 
-  const addTemplateForUser = useCallback(
-    (ownerEmail, data = {}) => {
-      const ownerKey = normalizeEmailKey(ownerEmail || userKey);
-      if (!ownerKey) return null;
-
-      const createdAt = nowISO();
-      const newTemplate = normalizeTemplate(
-        {
-          ...data,
-          id: generateId(),
-          documentType: normalizeDocumentType(data.documentType),
-          active: Boolean(data.active),
-          isDefault: Boolean(data.isDefault),
-          assignedUserEmail: ownerKey,
-          createdAt,
-          updatedAt: createdAt,
-        },
-        ownerKey
-      );
-
-      const next = updateAndPersistForUser(ownerKey, (current) => {
-        const cleared = newTemplate.active
-          ? current.map((template) =>
-              template.documentType === newTemplate.documentType
-                ? { ...template, active: false, updatedAt: nowISO() }
-                : template
-            )
-          : current;
-
-        return [...cleared, newTemplate];
-      });
-
-      return next ? newTemplate : null;
-    },
-    [updateAndPersistForUser, userKey]
-  );
-
-  const updateTemplateForUser = useCallback(
-    (ownerEmail, id, updates = {}) => {
-      const ownerKey = normalizeEmailKey(ownerEmail || userKey);
-      if (!ownerKey || !id) return false;
-
-      const next = updateAndPersistForUser(ownerKey, (current) => {
-        const target = current.find((template) => String(template.id) === String(id));
-        const nextType = normalizeDocumentType(updates.documentType || target?.documentType);
-        const willBeActive = updates.active === true || (updates.active === undefined && target?.active);
-
-        return current.map((template) => {
-          if (willBeActive && template.documentType === nextType && String(template.id) !== String(id)) {
-            return { ...template, active: false, updatedAt: nowISO() };
-          }
-
-          if (String(template.id) !== String(id)) return template;
-
-          return normalizeTemplate(
-            {
-              ...template,
-              ...updates,
-              id: template.id,
-              documentType: nextType,
-              assignedUserEmail: ownerKey,
-              createdAt: template.createdAt,
-              updatedAt: nowISO(),
-            },
-            ownerKey
-          );
-        });
-      });
-
-      return Boolean(next);
-    },
-    [updateAndPersistForUser, userKey]
-  );
-
-  const deleteTemplateForUser = useCallback(
-    (ownerEmail, id) => {
-      const ownerKey = normalizeEmailKey(ownerEmail || userKey);
-      if (!ownerKey || !id) return false;
-
-      const next = updateAndPersistForUser(ownerKey, (current) =>
-        current.filter((template) => String(template.id) !== String(id))
-      );
-
-      return Boolean(next);
-    },
-    [updateAndPersistForUser, userKey]
-  );
-
-  const setActiveTemplateForUser = useCallback(
-    (ownerEmail, id, documentType) => {
-      const ownerKey = normalizeEmailKey(ownerEmail || userKey);
-      if (!ownerKey || !id) return false;
-
-      const type = normalizeDocumentType(documentType);
-      const next = updateAndPersistForUser(ownerKey, (current) =>
-        current.map((template) =>
-          template.documentType === type
-            ? {
-                ...template,
-                active: String(template.id) === String(id),
-                updatedAt: nowISO(),
-              }
-            : template
-        )
-      );
-
-      return Boolean(next);
-    },
-    [updateAndPersistForUser, userKey]
-  );
-
-  const refresh = useCallback(() => {
-    setLoading(true);
-    loadTemplates();
-  }, [loadTemplates]);
+  const addTemplateForUser = useCallback((ownerEmail, data = {}) => addTemplate(data), [addTemplate]);
+  const updateTemplateForUser = useCallback((ownerEmail, id, updates = {}) => updateTemplate(id, updates), [updateTemplate]);
+  const deleteTemplateForUser = useCallback((ownerEmail, id) => deleteTemplate(id), [deleteTemplate]);
+  const setActiveTemplateForUser = useCallback((ownerEmail, id, documentType) => setActiveTemplate(id, documentType), [setActiveTemplate]);
 
   const value = useMemo(
     () => ({
       templates,
       loading,
+      saving,
       error,
       addTemplate,
       updateTemplate,
@@ -457,6 +469,7 @@ export function DocumentTemplatesProvider({ children }) {
       getTemplatesByType,
       getActiveTemplate,
       setActiveTemplate,
+      setDefaultTemplate,
       getTemplatesForUser,
       getTemplatesByTypeForUser,
       getActiveTemplateForUser,
@@ -469,6 +482,7 @@ export function DocumentTemplatesProvider({ children }) {
     [
       templates,
       loading,
+      saving,
       error,
       addTemplate,
       updateTemplate,
@@ -476,6 +490,7 @@ export function DocumentTemplatesProvider({ children }) {
       getTemplatesByType,
       getActiveTemplate,
       setActiveTemplate,
+      setDefaultTemplate,
       getTemplatesForUser,
       getTemplatesByTypeForUser,
       getActiveTemplateForUser,
@@ -484,7 +499,7 @@ export function DocumentTemplatesProvider({ children }) {
       deleteTemplateForUser,
       setActiveTemplateForUser,
       refresh,
-    ]
+    ],
   );
 
   return (

@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { supabase } from "../lib/supabaseClient";
@@ -104,8 +105,10 @@ export function InventoryProvider({ children }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const hasFetchedRef = useRef(false);
+  const lastUserIdRef = useRef(null);
 
-  const refresh = useCallback(async () => {
+  const loadProducts = useCallback(async (force = false) => {
     if (authLoading) {
       setLoading(true);
       return;
@@ -115,6 +118,13 @@ export function InventoryProvider({ children }) {
       setProducts([]);
       setLoading(false);
       setError(null);
+      hasFetchedRef.current = false;
+      lastUserIdRef.current = null;
+      return;
+    }
+
+    if (!force && hasFetchedRef.current && lastUserIdRef.current === user.id) {
+      setLoading(false);
       return;
     }
 
@@ -130,6 +140,8 @@ export function InventoryProvider({ children }) {
 
       if (fetchError) throw fetchError;
       setProducts((data || []).map(toProductView));
+      hasFetchedRef.current = true;
+      lastUserIdRef.current = user.id;
     } catch (err) {
       logSupabaseError("Error loading products from Supabase", err);
       setError(getErrorMessage(err, "პროდუქტების ჩატვირთვა ვერ მოხერხდა"));
@@ -139,8 +151,10 @@ export function InventoryProvider({ children }) {
     }
   }, [authLoading, user?.id]);
 
+  const refresh = useCallback(() => loadProducts(true), [loadProducts]);
+
   useEffect(() => {
-    refresh();
+    loadProducts(false);
 
     if (typeof window === "undefined") return undefined;
 
@@ -150,7 +164,7 @@ export function InventoryProvider({ children }) {
 
     window.addEventListener("inventory:refresh", handleRefresh);
     return () => window.removeEventListener("inventory:refresh", handleRefresh);
-  }, [refresh]);
+  }, [loadProducts, refresh]);
 
   const addProduct = useCallback(
     async (productData) => {

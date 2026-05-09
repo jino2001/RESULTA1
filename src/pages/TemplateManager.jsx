@@ -15,6 +15,7 @@ import {
 import Button from "../components/Button";
 import { useAuth } from "../context/AuthContext";
 import { useDocumentTemplates } from "../context/DocumentTemplatesContext";
+import { supabase } from "../lib/supabaseClient";
 import { buildDocumentHtml, renderTemplate } from "../utils/templateRenderer";
 import { getSampleData } from "../utils/sampleTemplateData";
 import { getDefaultTemplate } from "../templates/defaultDocumentTemplates";
@@ -25,12 +26,39 @@ const DOCUMENT_TYPES = [
   { value: "contract", label: "ხელშეკრულება" },
 ];
 
+const TEMPLATE_TYPE_OPTIONS = [
+  { value: "invoice", label: "ინვოისი" },
+  { value: "acceptance_act", label: "მიღება-ჩაბარების აქტი" },
+  { value: "reconciliation_act", label: "შედარების აქტი" },
+  { value: "lease_contract", label: "იჯარის ხელშეკრულება" },
+  { value: "rental_contract", label: "ქირავნობის ხელშეკრულება" },
+  { value: "rental_car_contract", label: "მანქანის ქირავნობა" },
+  { value: "salary_certificate", label: "ხელფასის ცნობა" },
+  { value: "custom", label: "სხვა" },
+];
+
 const emptyForm = (documentType = "invoice") => ({
   name: "",
   documentType,
   html: "",
   css: "",
+  assignedProfileId: "",
 });
+
+const getFallbackBaseType = (templateType) => {
+  if (templateType === "acceptance_act" || templateType === "reconciliation_act") return "act";
+  if (templateType !== "invoice") return "contract";
+  return "invoice";
+};
+
+const logSupabaseError = (message, error) => {
+  console.error(message, {
+    message: error?.message,
+    details: error?.details,
+    hint: error?.hint,
+    code: error?.code,
+  });
+};
 
 const formatDate = (value) => {
   if (!value) return "";
@@ -67,6 +95,7 @@ export default function TemplateManager() {
   const {
     templates,
     loading,
+    saving,
     error,
     addTemplate,
     updateTemplate,
@@ -74,6 +103,7 @@ export default function TemplateManager() {
     getTemplatesByType,
     getActiveTemplate,
     setActiveTemplate,
+    setDefaultTemplate,
     getTemplatesByTypeForUser,
     getActiveTemplateForUser,
     addTemplateForUser,
@@ -84,39 +114,59 @@ export default function TemplateManager() {
 
   const [selectedType, setSelectedType] = useState("invoice");
   const [users, setUsers] = useState([]);
-  const [selectedUserEmail, setSelectedUserEmail] = useState(user?.email || "");
+  const [selectedUserEmail, setSelectedUserEmail] = useState("");
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState("");
   const [form, setForm] = useState(null);
   const [editingId, setEditingId] = useState(null);
   const [formErrors, setFormErrors] = useState({});
   const [selectedPreviewId, setSelectedPreviewId] = useState(null);
   const [templatesVersion, setTemplatesVersion] = useState(0);
-  const isAdmin = user?.role === "admin" || user?.isAdmin;
-  const targetUserEmail = isAdmin ? selectedUserEmail : user?.email || "";
+  const isAdmin = Boolean(user?.isAdmin);
+  const targetUserEmail = "";
 
   useEffect(() => {
     if (!isAdmin) {
       setUsers([]);
-      setSelectedUserEmail(user?.email || "");
       return;
     }
 
-    try {
-      const storedUsers = JSON.parse(localStorage.getItem("users") || "[]");
-      const normalizedUsers = Array.isArray(storedUsers)
-        ? storedUsers.filter((item) => item?.email)
-        : [];
+    let cancelled = false;
 
-      setUsers(normalizedUsers);
-      setSelectedUserEmail((current) => current || normalizedUsers[0]?.email || user?.email || "");
-    } catch (error) {
-      console.error("Failed to load users for templates:", error);
-      setUsers([]);
-      setSelectedUserEmail(user?.email || "");
-    }
-  }, [isAdmin, user?.email]);
+    const loadActiveUsers = async () => {
+      setUsersLoading(true);
+      setUsersError("");
+
+      try {
+        const response = await supabase
+          .from("profiles")
+          .select("*")
+          .eq("subscription_status", "active")
+          .order("full_name", { ascending: true });
+
+        if (response.error) throw response.error;
+
+        if (!cancelled) setUsers(response.data || []);
+      } catch (err) {
+        logSupabaseError("Failed to load active profiles for template binding", err);
+        if (!cancelled) {
+          setUsers([]);
+          setUsersError("აქტიური მომხმარებლების ჩატვირთვა ვერ მოხერხდა");
+        }
+      } finally {
+        if (!cancelled) setUsersLoading(false);
+      }
+    };
+
+    loadActiveUsers();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isAdmin]);
 
   const selectedTypeLabel =
-    DOCUMENT_TYPES.find((type) => type.value === selectedType)?.label || "დოკუმენტი";
+    TEMPLATE_TYPE_OPTIONS.find((type) => type.value === selectedType)?.label || "დოკუმენტი";
 
   const filteredTemplates = useMemo(
     () =>
@@ -127,7 +177,7 @@ export default function TemplateManager() {
   );
 
   const sampleData = useMemo(() => getSampleData(selectedType), [selectedType]);
-  const defaultTemplate = useMemo(() => getDefaultTemplate(selectedType), [selectedType]);
+  const defaultTemplate = useMemo(() => getDefaultTemplate(getFallbackBaseType(selectedType)), [selectedType]);
   const activeTemplate = targetUserEmail
     ? getActiveTemplateForUser(selectedType, targetUserEmail)
     : getActiveTemplate(selectedType);
@@ -165,7 +215,7 @@ export default function TemplateManager() {
   }, [selectedType, targetUserEmail]);
 
   const startCreate = () => {
-    const source = getDefaultTemplate(selectedType);
+    const source = getDefaultTemplate(getFallbackBaseType(selectedType));
 
     setEditingId(null);
     setForm({
@@ -180,9 +230,10 @@ export default function TemplateManager() {
     setEditingId(template.id);
     setForm({
       name: template.name,
-      documentType: template.documentType,
+      documentType: template.templateType || template.documentType,
       html: template.html,
       css: template.css,
+      assignedProfileId: template.assignedProfileId || "",
     });
     setFormErrors({});
     setSelectedPreviewId(template.id);
@@ -205,21 +256,22 @@ export default function TemplateManager() {
     return Object.keys(nextErrors).length === 0;
   };
 
-  const saveTemplate = () => {
+  const saveTemplate = async () => {
     if (!validate()) return;
 
     const payload = {
       name: form.name.trim(),
       documentType: form.documentType,
+      templateType: form.documentType,
       html: form.html,
       css: form.css,
-      assignedUserEmail: targetUserEmail,
+      isActive: true,
+      isAdminTemplate: true,
+      assignedProfileId: form.assignedProfileId || "",
     };
 
     if (editingId) {
-      const saved = targetUserEmail
-        ? updateTemplateForUser(targetUserEmail, editingId, payload)
-        : updateTemplate(editingId, payload);
+      const saved = await updateTemplate(editingId, payload);
       if (saved) {
         setTemplatesVersion((version) => version + 1);
         setSelectedType(payload.documentType);
@@ -229,34 +281,37 @@ export default function TemplateManager() {
       return;
     }
 
-    const created = targetUserEmail
-      ? addTemplateForUser(targetUserEmail, payload)
-      : addTemplate(payload);
+    const created = await addTemplate(payload);
     if (created) {
       setTemplatesVersion((version) => version + 1);
-      setSelectedType(created.documentType);
+      setSelectedType(created.templateType || created.documentType);
       setSelectedPreviewId(created.id);
       cancelForm();
     }
   };
 
-  const activateTemplate = (template) => {
-    if (targetUserEmail) {
-      setActiveTemplateForUser(targetUserEmail, template.id, template.documentType);
-    } else {
-      setActiveTemplate(template.id, template.documentType);
-    }
+  const toggleActiveTemplate = async (template) => {
+    const updated = await updateTemplate(template.id, {
+      isActive: !template.isActive,
+      active: !template.isActive,
+    });
+    if (!updated) return;
     setTemplatesVersion((version) => version + 1);
     setSelectedPreviewId(template.id);
   };
 
-  const removeTemplate = (template) => {
+  const makeDefaultTemplate = async (template) => {
+    const updated = await setDefaultTemplate(template.id, template.templateType || template.documentType);
+    if (!updated) return;
+    setTemplatesVersion((version) => version + 1);
+    setSelectedPreviewId(template.id);
+  };
+
+  const removeTemplate = async (template) => {
     const confirmed = window.confirm("ნამდვილად გსურთ შაბლონის წაშლა?");
     if (!confirmed) return;
 
-    const removed = targetUserEmail
-      ? deleteTemplateForUser(targetUserEmail, template.id)
-      : deleteTemplate(template.id);
+    const removed = await deleteTemplate(template.id);
     if (removed) setTemplatesVersion((version) => version + 1);
     if (removed && String(selectedPreviewId) === String(template.id)) {
       setSelectedPreviewId(null);
@@ -311,8 +366,8 @@ export default function TemplateManager() {
               </p>
             </div>
             <select
-              value={selectedUserEmail}
-              onChange={(event) => setSelectedUserEmail(event.target.value)}
+              value=""
+              onChange={() => {}}
               className="w-full md:w-[320px] bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground transition"
             >
               {users.length === 0 && user?.email && (
@@ -330,7 +385,7 @@ export default function TemplateManager() {
       )}
 
       <div className="bg-card border border-border rounded-2xl p-2 flex flex-col sm:flex-row gap-2">
-        {DOCUMENT_TYPES.map((type) => (
+        {TEMPLATE_TYPE_OPTIONS.map((type) => (
           <button
             key={type.value}
             type="button"
@@ -397,6 +452,11 @@ export default function TemplateManager() {
                               აქტიური
                             </span>
                           )}
+                          {template.isDefault && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
+                              default
+                            </span>
+                          )}
                         </div>
                         <p className="text-[11px] text-muted-foreground mt-2">
                           შექმნა: {formatDate(template.createdAt) || "—"}
@@ -422,8 +482,8 @@ export default function TemplateManager() {
                         type="button"
                         variant="outline"
                         size="sm"
-                        onClick={() => activateTemplate(template)}
-                        disabled={template.active}
+                        onClick={() => toggleActiveTemplate(template)}
+                        disabled={saving || template.isFallback}
                         className="gap-1.5"
                       >
                         <CheckCircle2 size={13} />
@@ -431,9 +491,21 @@ export default function TemplateManager() {
                       </Button>
                       <Button
                         type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => makeDefaultTemplate(template)}
+                        disabled={saving || template.isDefault || template.isFallback}
+                        className="gap-1.5"
+                      >
+                        <CheckCircle2 size={13} />
+                        default
+                      </Button>
+                      <Button
+                        type="button"
                         variant="danger"
                         size="sm"
                         onClick={() => removeTemplate(template)}
+                        disabled={saving || template.isFallback}
                         className="gap-1.5"
                       >
                         <Trash2 size={13} />
@@ -479,7 +551,7 @@ export default function TemplateManager() {
                     onChange={(event) => updateForm("documentType", event.target.value)}
                     className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground transition"
                   >
-                    {DOCUMENT_TYPES.map((type) => (
+                    {TEMPLATE_TYPE_OPTIONS.map((type) => (
                       <option key={type.value} value={type.value}>
                         {type.label}
                       </option>
@@ -487,6 +559,29 @@ export default function TemplateManager() {
                   </select>
                   <ErrorText>{formErrors.documentType}</ErrorText>
                 </div>
+
+                {isAdmin && (
+                  <div>
+                    <FieldLabel icon={FileText}>მომხმარებელზე მიბმა</FieldLabel>
+                    <select
+                      value={form.assignedProfileId || ""}
+                      onChange={(event) => updateForm("assignedProfileId", event.target.value)}
+                      className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground transition"
+                      disabled={usersLoading}
+                    >
+                      <option value="">ყველა აქტიური მომხმარებელი</option>
+                      {users.map((profile) => (
+                        <option key={profile.id} value={profile.id}>
+                          {profile.full_name || profile.company_name || profile.email || profile.id}
+                          {profile.email ? ` — ${profile.email}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-1.5 text-[11px] text-muted-foreground">
+                      არჩეული მომხმარებლისთვის შაბლონი ინახება Supabase-ში და refresh-ის შემდეგაც დარჩება.
+                    </p>
+                  </div>
+                )}
 
                 <div>
                   <FieldLabel icon={Code2}>HTML</FieldLabel>
@@ -512,7 +607,7 @@ export default function TemplateManager() {
                 </div>
 
                 <div className="flex flex-col sm:flex-row gap-3">
-                  <Button type="button" onClick={saveTemplate} className="gap-2">
+                  <Button type="button" onClick={saveTemplate} disabled={saving} className="gap-2">
                     <Save size={15} />
                     შენახვა
                   </Button>

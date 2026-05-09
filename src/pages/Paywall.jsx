@@ -1,4 +1,4 @@
-import { Link, Navigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import {
   Lock,
@@ -8,12 +8,14 @@ import {
   Mail,
   ArrowLeft,
   AlertCircle,
+  LogOut,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import PublicLayout from "../layouts/PublicLayout";
 import { hasProfileAccess } from "../utils/subscriptionAccess";
 
 export default function Paywall() {
+  const navigate = useNavigate();
   const {
     user,
     profile,
@@ -21,9 +23,23 @@ export default function Paywall() {
     authLoading,
     profileLoading,
     refreshProfile,
+    logout,
   } = useAuth();
   const [timedOut, setTimedOut] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
   const allowed = hasProfileAccess(profile);
+
+  const handleSignOut = async () => {
+    if (isSigningOut) return;
+
+    setIsSigningOut(true);
+    try {
+      await logout?.();
+      navigate("/login", { replace: true });
+    } finally {
+      setIsSigningOut(false);
+    }
+  };
 
   useEffect(() => {
     if (!authLoading && !profileLoading) {
@@ -34,10 +50,6 @@ export default function Paywall() {
     const timer = window.setTimeout(() => setTimedOut(true), 8000);
     return () => window.clearTimeout(timer);
   }, [authLoading, profileLoading]);
-
-  useEffect(() => {
-    console.debug("[subscription] access result", allowed);
-  }, [allowed]);
 
   if (authLoading || profileLoading) {
     return (
@@ -151,7 +163,14 @@ export default function Paywall() {
           </a>
         </div>
 
-        <div className="pt-2">
+        <div className="pt-2 space-y-2">
+          <Link
+            to="/payment"
+            className="w-full inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-sm bg-primary hover:bg-primary-hover text-primary-foreground transition"
+          >
+            <CreditCard size={14} />
+            გადახდა
+          </Link>
           <Link
             to="/login"
             className="w-full inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-sm bg-card border border-border hover:bg-surface text-muted-foreground hover:text-foreground transition"
@@ -159,6 +178,15 @@ export default function Paywall() {
             <ArrowLeft size={14} />
             მთავარ გვერდზე დაბრუნება
           </Link>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={isSigningOut}
+            className="w-full inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-sm bg-red-500/10 border border-red-500/20 hover:bg-red-500/15 text-red-500 transition disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            <LogOut size={14} />
+            {isSigningOut ? "გასვლა..." : "ანგარიშიდან გასვლა"}
+          </button>
         </div>
       </div>
     </PublicLayout>

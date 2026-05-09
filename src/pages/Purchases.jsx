@@ -169,11 +169,6 @@ export default function Purchases() {
     [inventory, supabaseProducts]
   );
 
-  useEffect(() => {
-    console.log("Purchases products.length", inventoryOptions.length);
-    console.log("Purchases products shown in dropdown", inventoryOptions);
-  }, [inventoryOptions]);
-
   const calculateItemTotal = useCallback((item) => {
     const base = parseNumber(item.qty, 0) * parseNumber(item.price, 0);
     const extras = item.additionalCosts?.reduce((sum, c) => sum + parseNumber(c?.amount, 0), 0) || 0;
@@ -286,9 +281,6 @@ export default function Purchases() {
         const selectedProduct = inventoryOptions.find(
           (product) => String(product.id) === String(value)
         );
-
-        console.log("Purchases selectedProductId", value);
-        console.log("Purchases selectedProduct", selectedProduct);
 
         if (selectedProduct) {
           const quantity = parseNumber(updatedItem.qty, 1) || 1;

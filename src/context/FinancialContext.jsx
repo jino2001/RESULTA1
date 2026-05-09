@@ -1,5 +1,8 @@
-import { createContext, useContext, useState, useEffect, useCallback, useMemo } from "react";
+import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useAuth } from "./AuthContext";
+import { useInventory } from "./InventoryContext";
+import { useClients } from "./ClientsContext";
+import { useLocation } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import { normalizePaymentStatus } from "../utils/paymentStatus";
 import { updateLinkedPaymentStatus } from "../utils/paymentStatusSync";
@@ -602,6 +605,9 @@ const recalculateInventory = (vendorsList, purchasesList, salesList, baseInvento
 
 export function FinancialProvider({ children }) {
   const { user } = useAuth();
+  const location = useLocation();
+  const { products: contextProducts = [] } = useInventory();
+  const { clients: contextClients = [] } = useClients();
 
   const [sales, setSales] = useState([]);
   const [purchases, setPurchases] = useState([]);
@@ -612,6 +618,19 @@ export function FinancialProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [lastSync, setLastSync] = useState(null);
+  const hasFetchedRef = useRef(false);
+  const lastUserIdRef = useRef(null);
+  const productsRef = useRef([]);
+  const clientsRef = useRef([]);
+
+  useEffect(() => {
+    productsRef.current = contextProducts;
+    setInventory((contextProducts || []).map((product) => toInventoryProduct(product.raw || product)));
+  }, [contextProducts]);
+
+  useEffect(() => {
+    clientsRef.current = contextClients;
+  }, [contextClients]);
 
   // ─── Load ──────────────────────────────────────────────────────────────────
 
@@ -780,7 +799,7 @@ export function FinancialProvider({ children }) {
     }
   }, [user?.id]);
 
-  const loadSales = useCallback(async () => {
+  const loadSales = useCallback(async (productLookupRows = null, clientLookupRows = null) => {
     if (!user?.id) {
       setSales([]);
       return [];
@@ -802,18 +821,29 @@ export function FinancialProvider({ children }) {
       const clientIds = [...new Set(rows.map((sale) => sale.client_id).filter(Boolean))];
       const invoiceIds = [...new Set(rows.map((sale) => sale.invoice_id).filter(Boolean))];
 
+      const productLookup = Array.isArray(productLookupRows)
+        ? { data: productLookupRows.map((product) => ({ id: product.id, name: product.name })), error: null }
+        : await supabase.from("products").select("id, name").eq("user_id", user.id);
+      const clientLookup = Array.isArray(clientLookupRows)
+        ? {
+            data: clientLookupRows
+              .filter((client) => clientIds.map(String).includes(String(client.id)))
+              .map((client) => ({ id: client.id, name: client.name || client.company })),
+            error: null,
+          }
+        : clientIds.length
+          ? supabase.from("clients").select("id, name").in("id", clientIds).eq("user_id", user.id)
+          : Promise.resolve({ data: [], error: null });
+
       const [
         { data: itemRows, error: itemsError },
         { data: clientRows, error: clientsError },
         { data: invoiceRows, error: invoicesError },
-        { data: productRows, error: productsError },
       ] = await Promise.all([
         saleIds.length
           ? supabase.from("sale_items").select(saleItemSelect).in("sale_id", saleIds)
           : Promise.resolve({ data: [], error: null }),
-        clientIds.length
-          ? supabase.from("clients").select("id, name").in("id", clientIds).eq("user_id", user.id)
-          : Promise.resolve({ data: [], error: null }),
+        clientLookup,
         invoiceIds.length
           ? supabase
               .from("invoices")
@@ -821,8 +851,8 @@ export function FinancialProvider({ children }) {
               .in("id", invoiceIds)
               .eq("user_id", user.id)
           : Promise.resolve({ data: [], error: null }),
-        supabase.from("products").select("id, name").eq("user_id", user.id),
       ]);
+      const { data: productRows, error: productsError } = productLookup;
 
       if (itemsError) throw itemsError;
       if (clientsError) throw clientsError;
@@ -865,7 +895,7 @@ export function FinancialProvider({ children }) {
     }
   }, [materializeInvoiceSales, user?.id]);
 
-  const loadPurchases = useCallback(async () => {
+  const loadPurchases = useCallback(async (productLookupRows = null) => {
     if (!user?.id) {
       setPurchases([]);
       return [];
@@ -885,10 +915,13 @@ export function FinancialProvider({ children }) {
       const purchaseIds = rows.map((purchase) => purchase.id);
       const supplierIds = [...new Set(rows.map((purchase) => purchase.supplier_id).filter(Boolean))];
 
+      const productLookup = Array.isArray(productLookupRows)
+        ? { data: productLookupRows.map((product) => ({ id: product.id, name: product.name })), error: null }
+        : await supabase.from("products").select("id, name").eq("user_id", user.id);
+
       const [
         { data: itemRows, error: itemsError },
         { data: supplierRows, error: suppliersError },
-        { data: productRows, error: productsError },
       ] = await Promise.all([
         purchaseIds.length
           ? supabase.from("purchase_items").select(purchaseItemSelect).in("purchase_id", purchaseIds)
@@ -896,8 +929,8 @@ export function FinancialProvider({ children }) {
         supplierIds.length
           ? supabase.from("suppliers").select(supplierSelect).in("id", supplierIds).eq("user_id", user.id)
           : Promise.resolve({ data: [], error: null }),
-        supabase.from("products").select("id, name").eq("user_id", user.id),
       ]);
+      const { data: productRows, error: productsError } = productLookup;
 
       if (itemsError) throw itemsError;
       if (suppliersError) throw suppliersError;
@@ -934,25 +967,24 @@ export function FinancialProvider({ children }) {
     }
   }, [user?.id]);
 
-  const loadStockMovements = useCallback(async () => {
+  const loadStockMovements = useCallback(async (productLookupRows = null) => {
     if (!user?.id) {
       setStockMovements([]);
       return [];
     }
 
     try {
-      const [
-        { data: movementRows, error: movementsError },
-        { data: productRows, error: productsError },
-      ] = await Promise.all([
-        supabase
-          .from("stock_movements")
-          .select(stockMovementSelect)
-          .eq("user_id", user.id)
-          .order("movement_date", { ascending: false })
-          .order("created_at", { ascending: false }),
-        supabase.from("products").select("id, name").eq("user_id", user.id),
-      ]);
+      const productLookup = Array.isArray(productLookupRows)
+        ? { data: productLookupRows.map((product) => ({ id: product.id, name: product.name })), error: null }
+        : await supabase.from("products").select("id, name").eq("user_id", user.id);
+
+      const { data: movementRows, error: movementsError } = await supabase
+        .from("stock_movements")
+        .select(stockMovementSelect)
+        .eq("user_id", user.id)
+        .order("movement_date", { ascending: false })
+        .order("created_at", { ascending: false });
+      const { data: productRows, error: productsError } = productLookup;
 
       if (movementsError) throw movementsError;
       if (productsError) throw productsError;
@@ -965,7 +997,7 @@ export function FinancialProvider({ children }) {
         toStockMovementView(movement, productsById),
       );
 
-      setStockMovements(mapped);
+    setStockMovements(mapped);
       return mapped;
     } catch (err) {
       logSupabaseError("Error loading stock movements from Supabase", err);
@@ -974,22 +1006,57 @@ export function FinancialProvider({ children }) {
     }
   }, [user?.id]);
 
-  const loadFinancialData = useCallback(async () => {
-    if (!user?.email || !user?.id) {
+  const loadFinancialData = useCallback(async (force = true) => {
+    if (!user?.id) {
       setSales([]); setPurchases([]); setVendors([]);
       setInventory([]); setStockMovements([]);
       setLoading(false);
+      hasFetchedRef.current = false;
+      lastUserIdRef.current = null;
       return;
     }
+
+    if (!force && hasFetchedRef.current && lastUserIdRef.current === user.id) {
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     try {
-      await Promise.all([
-        loadSales(),
-        loadVendors(),
-        loadProducts(),
-        loadPurchases(),
-        loadStockMovements(),
-      ]);
+      const loadedProducts = (productsRef.current || []).map((product) => toInventoryProduct(product.raw || product));
+      setInventory(loadedProducts);
+      const pathname = location.pathname || "";
+      const needsAll = pathname === "/dashboard";
+      const needsSales =
+        needsAll ||
+        pathname.startsWith("/sales") ||
+        pathname.startsWith("/clients") ||
+        pathname.startsWith("/inventory");
+      const needsPurchases =
+        needsAll ||
+        pathname.startsWith("/purchases") ||
+        pathname.startsWith("/expenses") ||
+        pathname.startsWith("/vendors") ||
+        pathname.startsWith("/inventory");
+      const needsVendors =
+        needsAll ||
+        pathname.startsWith("/purchases") ||
+        pathname.startsWith("/expenses") ||
+        pathname.startsWith("/vendors");
+      const needsStockMovements =
+        needsAll ||
+        pathname.startsWith("/purchases") ||
+        pathname.startsWith("/inventory");
+
+      const tasks = [];
+      if (needsSales) tasks.push(loadSales(loadedProducts, clientsRef.current));
+      if (needsVendors) tasks.push(loadVendors());
+      if (needsPurchases) tasks.push(loadPurchases(loadedProducts));
+      if (needsStockMovements) tasks.push(loadStockMovements(loadedProducts));
+
+      if (tasks.length) {
+        await Promise.all(tasks);
+      }
       /*
       if (data) {
         setPurchases((data.purchases || []).map((purchase) => ({
@@ -1005,6 +1072,8 @@ export function FinancialProvider({ children }) {
       }
       */
       setError(null);
+      hasFetchedRef.current = true;
+      lastUserIdRef.current = user.id;
     } catch (e) {
       console.error("Error loading data:", {
         message: e?.message,
@@ -1018,10 +1087,10 @@ export function FinancialProvider({ children }) {
       setLoading(false);
       setLastSync(new Date().toISOString());
     }
-  }, [loadProducts, loadPurchases, loadSales, loadStockMovements, loadVendors, user?.email, user?.id]);
+  }, [loadPurchases, loadSales, loadStockMovements, loadVendors, location.pathname, user?.id]);
 
   useEffect(() => {
-    loadFinancialData();
+    loadFinancialData(false);
   }, [loadFinancialData]);
 
   useEffect(() => {
@@ -1266,18 +1335,6 @@ export function FinancialProvider({ children }) {
     if (!productRow) throw new Error("პროდუქტი ვერ მოიძებნა");
 
     const beforeStock = parseNumber(productRow.stock_quantity, 0);
-    console.log("stock_adjustment", {
-      beforeStock,
-      delta: nextStock - beforeStock,
-      afterStock: nextStock,
-      actionType: "stock_reconcile",
-      productId,
-      sourceId: "purchase_items_minus_sale_items",
-      purchasedQty,
-      soldQty,
-      adjustmentQty,
-    });
-
     const { error: updateError } = await supabase
       .from("products")
       .update({ stock_quantity: nextStock })
@@ -1475,15 +1532,6 @@ export function FinancialProvider({ children }) {
 
     const beforeStock = parseNumber(productRow.stock_quantity, 0);
     const afterStock = beforeStock + numericDelta;
-    console.log("stock_adjustment", {
-      beforeStock,
-      delta: numericDelta,
-      afterStock,
-      actionType,
-      productId,
-      sourceId,
-    });
-
     const { error: updateError } = await supabase
       .from("products")
       .update({ stock_quantity: afterStock })
@@ -1614,7 +1662,6 @@ export function FinancialProvider({ children }) {
 
     const saleNumber = data.saleNumber || data.sale_number || `SAL-${Date.now().toString().slice(-8)}`;
     const createSalePayload = toSaleRow(data, user.id, saleNumber);
-    console.log("createSale payload", createSalePayload);
     const { data: insertedSale, error: insertError } = await supabase
       .from("sales")
       .insert(createSalePayload)
@@ -1627,8 +1674,6 @@ export function FinancialProvider({ children }) {
       setError(safeError.message);
       throw safeError;
     }
-    console.log("inserted sale response", insertedSale);
-
     const itemRows = (data.items || [])
       .filter((item) => (item.description || item.product || item.name || item.item)?.trim?.())
       .map((item) => {
@@ -1928,15 +1973,6 @@ export function FinancialProvider({ children }) {
 
     const beforeStock = parseNumber(productRow.stock_quantity, 0);
     const afterStock = beforeStock + numericDelta;
-
-    console.log("stock_adjustment", {
-      beforeStock,
-      delta: numericDelta,
-      afterStock,
-      actionType,
-      productId,
-      sourceId,
-    });
 
     const { error: updateError } = await supabase
       .from("products")

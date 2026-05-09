@@ -1,6 +1,9 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "./AuthContext";
 import { useFinancial } from "./FinancialContext";
+import { useClients } from "./ClientsContext";
+import { useInventory } from "./InventoryContext";
+import { useLocation } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import { updateLinkedPaymentStatus } from "../utils/paymentStatusSync";
 
@@ -185,19 +188,57 @@ const syncProductSalePrices = async (items = [], userId) => {
 export function InvoicesProvider({ children }) {
   const { user } = useAuth();
   const { addSale, refresh: refreshFinancial } = useFinancial();
+  const { clients: contextClients = [] } = useClients();
+  const { products: contextProducts = [] } = useInventory();
+  const location = useLocation();
 
   const [invoices, setInvoices] = useState([]);
   const [supplier, setSupplier] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const hasFetchedRef = useRef(false);
+  const lastUserIdRef = useRef(null);
+  const invoicesRef = useRef([]);
+  const clientsRef = useRef([]);
+  const productsRef = useRef([]);
 
-  const loadInvoices = useCallback(async () => {
+  useEffect(() => {
+    invoicesRef.current = invoices;
+  }, [invoices]);
+
+  useEffect(() => {
+    clientsRef.current = contextClients;
+  }, [contextClients]);
+
+  useEffect(() => {
+    productsRef.current = contextProducts;
+  }, [contextProducts]);
+
+  const loadInvoices = useCallback(async (force = true) => {
     if (!user?.id) {
       setInvoices([]);
       setSupplier(null);
       setError(null);
       setLoading(false);
+      hasFetchedRef.current = false;
+      lastUserIdRef.current = null;
       return [];
+    }
+
+    if (!force && hasFetchedRef.current && lastUserIdRef.current === user.id) {
+      setLoading(false);
+      return invoicesRef.current;
+    }
+
+    const pathname = location.pathname || "";
+    const shouldLoad =
+      pathname.startsWith("/dashboard") ||
+      pathname.startsWith("/invoices") ||
+      pathname.startsWith("/sales");
+
+    if (!force && !shouldLoad) {
+      setLoading(false);
+      return invoicesRef.current;
     }
 
     setLoading(true);
@@ -216,6 +257,31 @@ export function InvoicesProvider({ children }) {
       const invoiceIds = rows.map((invoice) => invoice.id);
       const clientIds = [...new Set(rows.map((invoice) => invoice.client_id).filter(Boolean))];
 
+      const availableClients = clientsRef.current || [];
+      const availableProducts = productsRef.current || [];
+
+      const clientLookup = availableClients.length
+        ? {
+            data: availableClients
+              .filter((client) => clientIds.map(String).includes(String(client.id)))
+              .map((client) => client.raw || {
+                id: client.id,
+                name: client.name || client.company,
+                identification_number: client.identificationNumber || client.code,
+                email: client.email,
+                phone: client.phone,
+                address: client.address,
+              }),
+            error: null,
+          }
+        : clientIds.length
+          ? supabase
+              .from("clients")
+              .select("id, name, identification_number, email, phone, address")
+              .in("id", clientIds)
+              .eq("user_id", user.id)
+          : Promise.resolve({ data: [], error: null });
+
       const [
         { data: itemRows, error: itemsError },
         { data: clientRows, error: clientsError },
@@ -224,13 +290,7 @@ export function InvoicesProvider({ children }) {
           invoiceIds.length
             ? supabase.from("invoice_items").select(itemSelect).in("invoice_id", invoiceIds)
             : Promise.resolve({ data: [], error: null }),
-          clientIds.length
-            ? supabase
-                .from("clients")
-                .select("id, name, identification_number, email, phone, address")
-                .in("id", clientIds)
-                .eq("user_id", user.id)
-            : Promise.resolve({ data: [], error: null }),
+          clientLookup,
         ]);
 
       if (itemsError) throw itemsError;
@@ -239,13 +299,25 @@ export function InvoicesProvider({ children }) {
       const productIds = [
         ...new Set((itemRows || []).map((item) => item.product_id).filter(Boolean)),
       ];
-      const { data: productRows, error: productsError } = productIds.length
-        ? await supabase
-            .from("products")
-            .select("id, name, unit")
-            .in("id", productIds)
-            .eq("user_id", user.id)
-        : { data: [], error: null };
+      const productLookup = availableProducts.length
+        ? {
+            data: availableProducts
+              .filter((product) => productIds.map(String).includes(String(product.id)))
+              .map((product) => ({
+                id: product.id,
+                name: product.name,
+                unit: product.unit,
+              })),
+            error: null,
+          }
+        : productIds.length
+          ? await supabase
+              .from("products")
+              .select("id, name, unit")
+              .in("id", productIds)
+              .eq("user_id", user.id)
+          : { data: [], error: null };
+      const { data: productRows, error: productsError } = productLookup;
 
       if (productsError) throw productsError;
 
@@ -281,6 +353,8 @@ export function InvoicesProvider({ children }) {
         code: "",
         logo: "",
       });
+      hasFetchedRef.current = true;
+      lastUserIdRef.current = user.id;
       return mapped;
     } catch (err) {
       console.error("Error loading invoices from Supabase:", err);
@@ -290,10 +364,10 @@ export function InvoicesProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [user?.email, user?.id]);
+  }, [location.pathname, user?.email, user?.id]);
 
   useEffect(() => {
-    loadInvoices();
+    loadInvoices(false);
   }, [loadInvoices]);
 
   const addInvoice = useCallback(

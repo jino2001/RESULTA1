@@ -376,7 +376,7 @@ export default function InvoiceDetails() {
   const invoiceTemplates = useMemo(
     () =>
       templates.filter(
-        (template) => template.documentType === "invoice" && template.html && !template.isDefault
+        (template) => template.documentType === "invoice" && template.html && template.isActive !== false
       ),
     [templates]
   );
@@ -384,7 +384,7 @@ export default function InvoiceDetails() {
   const actTemplates = useMemo(
     () =>
       templates.filter(
-        (template) => template.documentType === "act" && template.html && !template.isDefault
+        (template) => template.documentType === "act" && template.html && template.isActive !== false
       ),
     [templates]
   );

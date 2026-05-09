@@ -40,9 +40,6 @@ export default function InvoiceItems({
       (product) => String(product.id) === String(selectedProductId)
     );
 
-    console.log("selectedProductId", selectedProductId);
-    console.log("selectedProduct", selectedProduct);
-
     if (!selectedProduct) return;
 
     const unitPrice = Number(

@@ -211,11 +211,6 @@ export default function Sales() {
     [inventory, supabaseProducts]
   );
 
-  useEffect(() => {
-    console.log("Sales products.length", inventoryOptions.length);
-    console.log("Sales products shown in dropdown", inventoryOptions);
-  }, [inventoryOptions]);
-
   const salesWithClientNames = useMemo(
     () =>
       sales.map((sale) => {
@@ -243,12 +238,6 @@ export default function Sales() {
     const matchedClient = clients.find(
       (client) => String(client.id) === String(invoiceClientId)
     );
-
-    console.log("sourceInvoice", sourceInvoice);
-    console.log("sourceInvoice.client_id / sourceInvoice.clientId", sourceInvoice.client_id, sourceInvoice.clientId);
-    console.log("clients.length", clients.length);
-    console.log("matchedClient", matchedClient);
-    console.log("saleForm.clientId", formData.clientId || formData.client_id);
 
     if (!invoiceClientId) return;
 
@@ -375,9 +364,6 @@ export default function Sales() {
 
       if (field === "product" && value) {
         const prod = inventoryOptions.find((p) => String(p.id) === String(value));
-
-        console.log("Sales selectedProductId", value);
-        console.log("Sales selectedProduct", prod);
 
         if (prod) {
           const hasLastSale = prod.lastSalePrice != null;
@@ -515,13 +501,6 @@ export default function Sales() {
         subtotal: totalAmount,
         updatedAt: new Date().toISOString(),
       };
-
-      console.log("selectedClientId", selectedClientId);
-      console.log("saleForm before save", formData);
-      if (sourceInvoice) {
-        console.log("sourceInvoice client id if sale is from invoice", sourceInvoiceClientId);
-      }
-      console.log("createSale payload", saleData);
 
       if (editingId) {
         await updateSale(editingId, saleData);

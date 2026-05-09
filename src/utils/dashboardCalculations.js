@@ -113,6 +113,33 @@ const itemCost = (item) =>
 
 const sumAmount = (items) => (items || []).reduce((sum, item) => sum + getAmount(item), 0);
 
+const firstFilled = (...values) =>
+  values.find((value) => typeof value === "string" && value.trim())?.trim();
+
+const buildClientLookup = (clients = []) =>
+  (clients || []).reduce((acc, client) => {
+    if (!client?.id) return acc;
+    acc[String(client.id)] = client;
+    return acc;
+  }, {});
+
+const getClientDisplayName = (sale, clientsById = {}) => {
+  const clientId = sale?.clientId || sale?.client_id;
+  const linkedClient = clientId ? clientsById[String(clientId)] : null;
+  return (
+    firstFilled(
+      sale?.client?.company,
+      sale?.client?.name,
+      sale?.clientName,
+      sale?.client_name,
+      sale?.client,
+      linkedClient?.company,
+      linkedClient?.name,
+      linkedClient?.full_name,
+    ) || (clientId ? `Client ${String(clientId).slice(0, 8)}` : "Unknown")
+  );
+};
+
 const paidAmount = (items) =>
   (items || [])
     .filter((item) => normalizePaymentStatus(item?.paymentStatus || item?.payment_status || item?.status) === "paid")
@@ -206,6 +233,7 @@ export const calculateDashboardMetrics = ({
   expenses = [],
   purchases = [],
   products = [],
+  clients = [],
 } = {}) => {
   const prevMonth = getPrevMonth(selectedMonth);
   const uniqueSales = uniqueSalesForReporting(sales);
@@ -238,10 +266,16 @@ export const calculateDashboardMetrics = ({
   const prevProfit = prevSalesAmount - prevExpensesAmount;
   const prevMargin = prevSalesAmount > 0 ? (prevProfit / prevSalesAmount) * 100 : 0;
 
-  const clients = {};
+  const clientsById = buildClientLookup(clients);
+  const clientTotals = {};
   currSales.forEach((sale) => {
-    const clientName = sale.client || sale.clientName || sale.client_name || "Unknown";
-    clients[clientName] = (clients[clientName] || 0) + getAmount(sale);
+    const clientId = sale.clientId || sale.client_id;
+    const clientName = getClientDisplayName(sale, clientsById);
+    const clientKey = clientId ? `id:${clientId}` : `name:${clientName}`;
+    if (!clientTotals[clientKey]) {
+      clientTotals[clientKey] = { name: clientName, total: 0 };
+    }
+    clientTotals[clientKey].total += getAmount(sale);
   });
 
   const revenueData = buildProductAnalytics(currSales, currPurchases);
@@ -283,7 +317,10 @@ export const calculateDashboardMetrics = ({
     profitChange: calcChange(netProfit, prevProfit),
     marginChange: margin - prevMargin,
     revenueData,
-    topClients: Object.entries(clients).sort((a, b) => b[1] - a[1]).slice(0, 5),
+    topClients: Object.values(clientTotals)
+      .sort((a, b) => b.total - a.total)
+      .slice(0, 5)
+      .map((client) => [client.name, client.total]),
     filteredSales: currSales,
     filteredPurchases: currPurchases,
     filteredExpenses: currExpenses,
@@ -291,23 +328,6 @@ export const calculateDashboardMetrics = ({
       currPurchaseExpenses.map((expense) => String(expense.purchaseId || expense.purchase_id)).filter(Boolean),
     ),
   };
-
-  console.debug("[dashboard calculations]", {
-    month: selectedMonth,
-    salesCount: currSales.length,
-    salesTotal: totalSalesAmount,
-    invoicesCount: (invoices || []).length,
-    linkedInvoicesTotal: sumAmount(linkedInvoices),
-    unlinkedInvoicesTotal: sumAmount(unlinkedInvoices),
-    expensesCount: currExpenses.length,
-    expensesTotal: totalExpensesAmount,
-    purchaseExpensesTotal: purchaseExpensesAmount,
-    purchasesTotal: totalPurchasesAmount,
-    payrollExpensesTotal: payrollExpensesAmount,
-    cogsSelfCostAnalyticsTotal: cogsAnalyticsTotal,
-    finalTotalExpenses: totalExpensesAmount,
-    finalNetProfit: netProfit,
-  });
 
   return metrics;
 };

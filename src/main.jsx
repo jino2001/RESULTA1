@@ -17,29 +17,27 @@ import { ExpensesProvider } from "./context/ExpensesContext.jsx";
 import { DocumentTemplatesProvider } from "./context/DocumentTemplatesContext.jsx";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
-  <React.StrictMode>
-    <ThemeProvider>
-      <BrowserRouter>
-        <AuthProvider>
-          <FinancialProvider>
-            <InventoryProvider>
-              <ClientsProvider>
-                <EmployeesProvider>
-                  <ExpensesProvider>
-                    <SettingsProvider>
-                      <DocumentTemplatesProvider>
-                        <InvoicesProvider>
-                          <App />
-                        </InvoicesProvider>
-                      </DocumentTemplatesProvider>
-                    </SettingsProvider>
-                  </ExpensesProvider>
-                </EmployeesProvider>
-              </ClientsProvider>
-            </InventoryProvider>
-          </FinancialProvider>
-        </AuthProvider>
-      </BrowserRouter>
-    </ThemeProvider>
-  </React.StrictMode>,
+  <ThemeProvider>
+    <BrowserRouter>
+      <AuthProvider>
+        <InventoryProvider>
+          <ClientsProvider>
+            <FinancialProvider>
+              <EmployeesProvider>
+                <ExpensesProvider>
+                  <SettingsProvider>
+                    <DocumentTemplatesProvider>
+                      <InvoicesProvider>
+                        <App />
+                      </InvoicesProvider>
+                    </DocumentTemplatesProvider>
+                  </SettingsProvider>
+                </ExpensesProvider>
+              </EmployeesProvider>
+            </FinancialProvider>
+          </ClientsProvider>
+        </InventoryProvider>
+      </AuthProvider>
+    </BrowserRouter>
+  </ThemeProvider>,
 );

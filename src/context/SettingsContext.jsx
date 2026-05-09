@@ -5,10 +5,12 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useAuth } from "./AuthContext";
 import { supabase } from "../lib/supabaseClient";
+import { useLocation } from "react-router-dom";
 
 const SettingsContext = createContext(null);
 
@@ -368,9 +370,12 @@ const rowFromSettings = (settings, userId, previousRawData = {}) => {
 
 export function SettingsProvider({ children }) {
   const { user, refreshProfile } = useAuth();
+  const location = useLocation();
   const [settings, setSettings] = useState(() => mergeSettings(DEFAULT_SETTINGS));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const hasFetchedRef = useRef(false);
+  const lastUserIdRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -380,8 +385,27 @@ export function SettingsProvider({ children }) {
       setError("");
 
       try {
+        const pathname = location.pathname || "";
+        const shouldLoad =
+          pathname.startsWith("/settings") ||
+          pathname.startsWith("/documents") ||
+          pathname.startsWith("/invoices/new") ||
+          pathname.startsWith("/invoices/") ||
+          pathname.startsWith("/employees/");
+
+        if (!shouldLoad) {
+          if (!cancelled) setLoading(false);
+          return;
+        }
+
         if (!user?.id) {
           if (!cancelled) setSettings(mergeSettings(DEFAULT_SETTINGS));
+          hasFetchedRef.current = false;
+          lastUserIdRef.current = null;
+          return;
+        }
+
+        if (hasFetchedRef.current && lastUserIdRef.current === user.id) {
           return;
         }
 
@@ -401,7 +425,11 @@ export function SettingsProvider({ children }) {
               companyEmail: user.email || "",
             });
 
-        if (!cancelled) setSettings(nextSettings);
+        if (!cancelled) {
+          setSettings(nextSettings);
+          hasFetchedRef.current = true;
+          lastUserIdRef.current = user.id;
+        }
       } catch (loadError) {
         console.error("Failed to load settings:", loadError);
         if (!cancelled) {
@@ -418,7 +446,7 @@ export function SettingsProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [user?.companyName, user?.email, user?.id]);
+  }, [location.pathname, user?.id]);
 
   const updateSettings = useCallback(
     async (newData) => {

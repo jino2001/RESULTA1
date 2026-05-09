@@ -62,7 +62,7 @@ export default function NewInvoice() {
   const { settings } = useSettings();
   const { inventory } = useFinancial();
   const { products: supabaseProducts = [] } = useInventory();
-  const { getTemplatesByType } = useDocumentTemplates();
+  const { getTemplatesByType, getActiveTemplate } = useDocumentTemplates();
 
   const [step, setStep] = useState(1);
   const [isSaving, setIsSaving] = useState(false);
@@ -108,8 +108,9 @@ export default function NewInvoice() {
   const selectedTemplate = useMemo(
     () =>
       invoiceTemplates.find((template) => String(template.id) === String(selectedTemplateId)) ||
+      getActiveTemplate("invoice") ||
       null,
-    [invoiceTemplates, selectedTemplateId]
+    [getActiveTemplate, invoiceTemplates, selectedTemplateId]
   );
 
   /* LOAD SUPPLIER FROM SETTINGS */
@@ -131,7 +132,6 @@ export default function NewInvoice() {
       iban: settings.iban || settings.bankAccount || settings.bank || "",
     };
 
-    console.log("provider/company settings used", providerSettings);
     setSupplier(providerSettings);
   }, [settings]);
 
@@ -141,8 +141,6 @@ export default function NewInvoice() {
       (client) => String(client.id) === String(selectedClientId)
     );
 
-    console.log("selectedClientId", selectedClientId);
-    console.log("selectedClient", selectedClient);
     setSelectedClientId(selectedClientId);
 
     if (!selectedClientId) {
@@ -186,9 +184,6 @@ export default function NewInvoice() {
     const selectedProduct = productOptions.find(
       (product) => String(product.id) === String(selectedProductId)
     );
-
-    console.log("selectedProductId", selectedProductId);
-    console.log("selectedProduct", selectedProduct);
 
     const copy = [...items];
     if (!selectedProduct) {

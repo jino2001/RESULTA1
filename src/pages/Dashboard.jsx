@@ -7,5 +7,5 @@ export default function Dashboard() {
 
   if (!user) return null;
 
-  return user.role === "admin" ? <AdminDashboard /> : <UserDashboard />;
+  return user.isAdmin ? <AdminDashboard /> : <UserDashboard />;
 }

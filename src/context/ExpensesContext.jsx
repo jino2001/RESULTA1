@@ -1,5 +1,5 @@
 // ===================== ExpensesContext.jsx =====================
-import { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import {
   Megaphone,
   Home,
@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
+import { useLocation } from "react-router-dom";
 import { normalizePaymentStatus } from "../utils/paymentStatus";
 
 const ExpensesContext = createContext(null);
@@ -362,16 +363,38 @@ const shouldGenerateExpense = (
 
 export function ExpensesProvider({ children }) {
   const { user } = useAuth();
+  const location = useLocation();
   const [expenses, setExpenses] = useState([]);
   const [recurring, setRecurring] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const hasFetchedRef = useRef(false);
+  const lastUserIdRef = useRef(null);
 
-  const loadExpenses = useCallback(async () => {
+  const loadExpenses = useCallback(async (force = true) => {
     if (!user?.id) {
       setExpenses([]);
       setRecurring([]);
       setError(null);
+      setLoading(false);
+      hasFetchedRef.current = false;
+      lastUserIdRef.current = null;
+      return;
+    }
+
+    const pathname = location.pathname || "";
+    const shouldLoad =
+      pathname.startsWith("/dashboard") ||
+      pathname.startsWith("/expenses") ||
+      pathname.startsWith("/employees") ||
+      pathname.startsWith("/vendors");
+
+    if (!force && !shouldLoad) {
+      setLoading(false);
+      return;
+    }
+
+    if (!force && hasFetchedRef.current && lastUserIdRef.current === user.id) {
       setLoading(false);
       return;
     }
@@ -409,6 +432,10 @@ export function ExpensesProvider({ children }) {
       }
 
       if (!expensesResult.error && !recurringResult.error) setError(null);
+      if (!expensesResult.error && !recurringResult.error) {
+        hasFetchedRef.current = true;
+        lastUserIdRef.current = user.id;
+      }
     } catch (err) {
       console.error("Unexpected error loading expenses:", err);
       setError("ხარჯების ჩატვირთვა ვერ მოხერხდა");
@@ -417,15 +444,15 @@ export function ExpensesProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [user?.id]);
+  }, [location.pathname, user?.id]);
 
   useEffect(() => {
-    loadExpenses();
+    loadExpenses(false);
 
     if (typeof window === "undefined") return undefined;
 
     const handleRefresh = () => {
-      loadExpenses();
+      loadExpenses(true);
     };
 
     window.addEventListener("expenses:refresh", handleRefresh);

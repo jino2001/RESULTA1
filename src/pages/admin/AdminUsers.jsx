@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Users,
   Search,
@@ -11,9 +11,13 @@ import {
   Calendar,
   FilterX,
   AlertCircle,
+  Loader2,
+  Phone,
+  Building2,
 } from "lucide-react";
-import { useAuth } from "../../context/AuthContext";
 import Button from "../../components/Button";
+import { useAuth } from "../../context/AuthContext";
+import { supabase } from "../../lib/supabaseClient";
 
 const AVATAR_COLORS = [
   { bg: "bg-purple-500/20", text: "text-purple-400" },
@@ -24,6 +28,22 @@ const AVATAR_COLORS = [
   { bg: "bg-cyan-500/20", text: "text-cyan-400" },
 ];
 
+const logSupabaseError = (message, error) => {
+  console.error(message, {
+    message: error?.message,
+    details: error?.details,
+    hint: error?.hint,
+    code: error?.code,
+  });
+};
+
+const formatSupabaseError = (error) => ({
+  message: error?.message || "",
+  details: error?.details || "",
+  hint: error?.hint || "",
+  code: error?.code || "",
+});
+
 const getAvatarColor = (str) => {
   if (!str) return AVATAR_COLORS[0];
   return AVATAR_COLORS[str.charCodeAt(0) % AVATAR_COLORS.length];
@@ -33,20 +53,46 @@ const formatDate = (dateStr) => {
   if (!dateStr) return "—";
   try {
     return new Date(dateStr).toLocaleDateString("ka-GE", {
-      year: "numeric", month: "short", day: "numeric",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
     });
   } catch {
-    return dateStr;
+    return String(dateStr);
   }
 };
 
-/* ───── KPI CARD ────────────────────────────────────────── */
+const isPaidPlan = (plan) => {
+  const normalized = String(plan || "").toLowerCase().trim();
+  return normalized && !["free", "trial", "none", "basic"].includes(normalized);
+};
+
+const normalizeProfile = (profile) => {
+  const role = String(profile.role || "user").toLowerCase().trim();
+  const status = profile.subscription_status || "inactive";
+  const plan = profile.subscription_plan || "free";
+
+  return {
+    ...profile,
+    role,
+    isAdmin: role === "admin",
+    name: profile.full_name || profile.company_name || "უსახელო მომხმარებელი",
+    email: profile.email || "",
+    subscription: {
+      status,
+      plan,
+      paid: status === "active" && isPaidPlan(plan),
+      expiresAt: profile.subscription_expires_at || null,
+    },
+  };
+};
+
 function KpiCard({ title, value, subtitle, icon: Icon, color = "purple" }) {
   const colorMap = {
-    green:  { bg: "bg-green-500/10",  text: "text-green-400" },
-    red:    { bg: "bg-red-500/10",    text: "text-red-400" },
-    purple: { bg: "bg-primary/10",    text: "text-primary" },
-    blue:   { bg: "bg-blue-500/10",   text: "text-blue-400" },
+    green: { bg: "bg-green-500/10", text: "text-green-400" },
+    red: { bg: "bg-red-500/10", text: "text-red-400" },
+    purple: { bg: "bg-primary/10", text: "text-primary" },
+    blue: { bg: "bg-blue-500/10", text: "text-blue-400" },
     yellow: { bg: "bg-yellow-500/10", text: "text-yellow-400" },
   };
   const c = colorMap[color];
@@ -65,137 +111,196 @@ function KpiCard({ title, value, subtitle, icon: Icon, color = "purple" }) {
   );
 }
 
-/* ───── MAIN ────────────────────────────────────────────── */
 export default function AdminUsers() {
-  const { refreshUser } = useAuth();
+  const { user } = useAuth();
   const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [savingId, setSavingId] = useState(null);
+  const [error, setError] = useState("");
+  const [errorDetails, setErrorDetails] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all"); // all | active | inactive
-  const [confirmAction, setConfirmAction] = useState(null); // { type, user }
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [confirmAction, setConfirmAction] = useState(null);
+  const [drafts, setDrafts] = useState({});
+
+  const fetchUsers = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    setErrorDetails(null);
+
+    try {
+      if (!user?.isAdmin) {
+        setUsers([]);
+        return;
+      }
+
+      const response = await supabase
+        .from("profiles")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (response.error) throw response.error;
+      setUsers((response.data || []).map(normalizeProfile));
+      setDrafts({});
+    } catch (err) {
+      logSupabaseError("Failed to load admin users from Supabase", err);
+      setError("მომხმარებლების ჩატვირთვა ვერ მოხერხდა");
+      setErrorDetails(formatSupabaseError(err));
+      setUsers([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.isAdmin, user?.role]);
 
   useEffect(() => {
-    const stored = JSON.parse(localStorage.getItem("users") || "[]");
-    setUsers(stored);
-  }, []);
+    fetchUsers();
+  }, [fetchUsers]);
 
-  const persist = (updatedUsers) => {
-    localStorage.setItem("users", JSON.stringify(updatedUsers));
-    setUsers(updatedUsers);
-    refreshUser();
+  const updateUserSubscription = async (profileId, updates) => {
+    setSavingId(profileId);
+    setError("");
+    setErrorDetails(null);
+
+    try {
+      const { error: updateError } = await supabase
+        .from("profiles")
+        .update(updates)
+        .eq("id", profileId);
+
+      if (updateError) throw updateError;
+      await fetchUsers();
+      setConfirmAction(null);
+    } catch (err) {
+      logSupabaseError("Failed to update user subscription in Supabase", err);
+      setError("მომხმარებლის განახლება ვერ მოხერხდა");
+      setErrorDetails(formatSupabaseError(err));
+    } finally {
+      setSavingId(null);
+    }
   };
 
-  const activateUser = (id) => {
-    const updated = users.map((u) =>
-      u.id === id
-        ? {
-            ...u,
-            subscription: {
-              paid: true,
-              status: "active",
-              expiresAt: "2026-12-31",
-            },
-          }
-        : u,
-    );
-    persist(updated);
-    setConfirmAction(null);
+  const getDraft = (profile) => ({
+    subscription_status:
+      drafts[profile.id]?.subscription_status ?? profile.subscription.status ?? "inactive",
+    subscription_plan:
+      drafts[profile.id]?.subscription_plan ?? profile.subscription.plan ?? "free",
+    subscription_expires_at:
+      drafts[profile.id]?.subscription_expires_at ??
+      profile.subscription.expiresAt ??
+      "",
+  });
+
+  const updateDraft = (profileId, field, value) => {
+    setDrafts((current) => ({
+      ...current,
+      [profileId]: {
+        ...current[profileId],
+        [field]: value,
+      },
+    }));
   };
 
-  const suspendUser = (id) => {
-    const updated = users.map((u) =>
-      u.id === id
-        ? {
-            ...u,
-            subscription: {
-              paid: false,
-              status: "inactive",
-              expiresAt: null,
-            },
-          }
-        : u,
-    );
-    persist(updated);
-    setConfirmAction(null);
+  const saveDraft = (profile) => {
+    const draft = getDraft(profile);
+    return updateUserSubscription(profile.id, {
+      subscription_status: draft.subscription_status || "inactive",
+      subscription_plan: draft.subscription_plan || "free",
+      subscription_expires_at: draft.subscription_expires_at || null,
+    });
   };
 
-  /* ───── STATS ─────────────────────────────────────────── */
-  const nonAdmins = useMemo(() => users.filter((u) => !u.isAdmin), [users]);
+  const activateUser = (id) =>
+    updateUserSubscription(id, {
+      subscription_status: "active",
+      subscription_plan: "paid",
+      subscription_expires_at: "2026-12-31",
+    });
+
+  const suspendUser = (id) =>
+    updateUserSubscription(id, {
+      subscription_status: "inactive",
+      subscription_plan: "free",
+      subscription_expires_at: null,
+    });
 
   const stats = useMemo(() => {
-    const active = nonAdmins.filter((u) => u.subscription?.status === "active").length;
-    const paid = nonAdmins.filter((u) => u.subscription?.paid).length;
+    const active = users.filter((u) => u.subscription.status === "active").length;
+    const paid = users.filter((u) => u.subscription.paid).length;
     return {
-      total: nonAdmins.length,
+      total: users.length,
       active,
-      inactive: nonAdmins.length - active,
+      inactive: users.length - active,
       paid,
     };
-  }, [nonAdmins]);
+  }, [users]);
 
-  /* ───── FILTERED ──────────────────────────────────────── */
   const filteredUsers = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
-    return nonAdmins.filter((u) => {
-      // status filter
-      if (statusFilter === "active" && u.subscription?.status !== "active") return false;
-      if (statusFilter === "inactive" && u.subscription?.status === "active") return false;
-      // search
+    return users.filter((u) => {
+      if (statusFilter === "active" && u.subscription.status !== "active") return false;
+      if (statusFilter === "inactive" && u.subscription.status === "active") return false;
       if (!term) return true;
-      const haystack = [u.name, u.email].join(" ").toLowerCase();
+      const haystack = [
+        u.id,
+        u.full_name,
+        u.company_name,
+        u.email,
+        u.phone,
+        u.role,
+        u.subscription.status,
+        u.subscription.plan,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
       return haystack.includes(term);
     });
-  }, [nonAdmins, searchTerm, statusFilter]);
+  }, [searchTerm, statusFilter, users]);
+
+  if (loading) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <Loader2 className="w-8 h-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 pb-10 text-foreground">
-
-      {/* HEADER */}
       <div>
         <h1 className="text-3xl font-bold tracking-tight">მომხმარებლების მართვა</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          აქტივაცია, შეჩერება და subscription კონტროლი
+          რეალური Supabase profiles მონაცემები და subscription კონტროლი
         </p>
       </div>
 
-      {/* KPI CARDS */}
+      {error && (
+        <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-4 text-sm text-red-300 space-y-2">
+          <p>{error}</p>
+          {errorDetails && (
+            <div className="rounded-xl bg-black/20 border border-red-500/20 p-3 text-xs font-mono text-red-200/90 space-y-1">
+              {errorDetails.code && <p>code: {errorDetails.code}</p>}
+              {errorDetails.message && <p>message: {errorDetails.message}</p>}
+              {errorDetails.details && <p>details: {errorDetails.details}</p>}
+              {errorDetails.hint && <p>hint: {errorDetails.hint}</p>}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard
-          title="სულ მომხმარებლები"
-          value={stats.total}
-          icon={Users}
-          color="blue"
-          subtitle="რეგისტრირებული"
-        />
-        <KpiCard
-          title="აქტიური"
-          value={stats.active}
-          icon={UserCheck}
-          color="green"
-          subtitle="subscription ჩართული"
-        />
-        <KpiCard
-          title="არააქტიური"
-          value={stats.inactive}
-          icon={UserX}
-          color="yellow"
-          subtitle="შეზღუდული წვდომა"
-        />
-        <KpiCard
-          title="გადახდილი"
-          value={stats.paid}
-          icon={CreditCard}
-          color="purple"
-          subtitle="paid users"
-        />
+        <KpiCard title="სულ მომხმარებლები" value={stats.total} icon={Users} color="blue" subtitle="public.profiles" />
+        <KpiCard title="აქტიური" value={stats.active} icon={UserCheck} color="green" subtitle="subscription_status = active" />
+        <KpiCard title="არააქტიური" value={stats.inactive} icon={UserX} color="yellow" subtitle="active არ არის" />
+        <KpiCard title="Paid მომხმარებლები" value={stats.paid} icon={CreditCard} color="purple" subtitle="paid plan" />
       </div>
 
-      {/* FILTERS */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[250px]">
           <Search size={16} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" />
           <input
             type="text"
-            placeholder="ძებნა სახელით ან ელ. ფოსტით..."
+            placeholder="ძებნა სახელით, ელ. ფოსტით, კომპანიით..."
             className="w-full bg-card border border-border rounded-xl py-2.5 pl-11 pr-4 outline-none focus:border-primary/40 text-sm text-foreground transition"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -225,7 +330,10 @@ export default function AdminUsers() {
         {(searchTerm || statusFilter !== "all") && (
           <Button
             variant="outline"
-            onClick={() => { setSearchTerm(""); setStatusFilter("all"); }}
+            onClick={() => {
+              setSearchTerm("");
+              setStatusFilter("all");
+            }}
             className="flex items-center gap-2"
           >
             <FilterX size={14} /> გასუფთავება
@@ -233,62 +341,43 @@ export default function AdminUsers() {
         )}
       </div>
 
-      {/* TABLE */}
       <div className="bg-card border border-border rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[900px]">
+          <table className="w-full min-w-[1040px]">
             <thead className="bg-surface border-b border-border">
               <tr>
-                <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  მომხმარებლის ID
-                </th>
-                <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  მომხმარებელი
-                </th>
-                <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  ელ. ფოსტა
-                </th>
-                <th className="px-6 py-4 text-center text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  სტატუსი
-                </th>
-                <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  გადახდა
-                </th>
-                <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  ვადა
-                </th>
-                <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  მოქმედება
-                </th>
+                {["ID", "მომხმარებელი", "კონტაქტი", "როლი", "სტატუსი", "გეგმა", "ვადა", "მოქმედება"].map((header) => (
+                  <th key={header} className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
+                    {header}
+                  </th>
+                ))}
               </tr>
             </thead>
 
             <tbody className="divide-y divide-border">
               {filteredUsers.length === 0 ? (
                 <tr>
-                  <td colSpan="7" className="px-6 py-16 text-center">
+                  <td colSpan="8" className="px-6 py-16 text-center">
                     <div className="flex flex-col items-center gap-3 text-muted-foreground">
                       <Users size={40} className="opacity-20" />
                       <p className="text-sm">
-                        {searchTerm || statusFilter !== "all"
-                          ? "ძებნის შედეგი არ მოიძებნა"
-                          : "მომხმარებლები არ არის"}
+                        {searchTerm || statusFilter !== "all" ? "ძებნის შედეგი არ მოიძებნა" : "მომხმარებლები არ არის"}
                       </p>
                     </div>
                   </td>
                 </tr>
               ) : (
                 filteredUsers.map((u) => {
-                  const isActive = u.subscription?.status === "active";
-                  const isPaid = u.subscription?.paid;
+                  const isActive = u.subscription.status === "active";
                   const initial = (u.name?.[0] || u.email?.[0] || "?").toUpperCase();
-                  const avatar = getAvatarColor(u.name || u.email);
+                  const avatar = getAvatarColor(u.name || u.email || u.id);
+                  const draft = getDraft(u);
 
                   return (
                     <tr key={u.id} className="group hover:bg-surface transition">
                       <td className="px-6 py-4">
                         <span className="font-mono text-xs text-foreground font-medium">
-                          USR-{String(u.id).slice(-8).toUpperCase()}
+                          {String(u.id).slice(0, 8)}
                         </span>
                       </td>
 
@@ -298,73 +387,116 @@ export default function AdminUsers() {
                             {initial}
                           </div>
                           <div className="min-w-0">
-                            <p className="text-sm font-medium text-foreground truncate">
-                              {u.name || "—"}
-                            </p>
+                            <p className="text-sm font-medium text-foreground truncate">{u.name}</p>
+                            {u.company_name && (
+                              <p className="text-[11px] text-muted-foreground truncate flex items-center gap-1">
+                                <Building2 size={10} /> {u.company_name}
+                              </p>
+                            )}
                           </div>
                         </div>
                       </td>
 
-                      <td className="px-6 py-4">
+                      <td className="px-6 py-4 space-y-1">
                         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                           <Mail size={11} className="opacity-60" />
-                          <span className="truncate max-w-[200px]">{u.email}</span>
+                          <span className="truncate max-w-[220px]">{u.email || "ელ. ფოსტა profiles-ში არ არის"}</span>
                         </div>
-                      </td>
-
-                      <td className="px-6 py-4 text-center">
-                        <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${
-                          isActive
-                            ? "bg-green-500/10 text-green-400 border-green-500/20"
-                            : "bg-yellow-500/10 text-yellow-400 border-yellow-500/20"
-                        }`}>
-                          {isActive ? "აქტიური" : "არააქტიური"}
-                        </span>
+                        {u.phone && (
+                          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                            <Phone size={11} className="opacity-60" />
+                            <span>{u.phone}</span>
+                          </div>
+                        )}
                       </td>
 
                       <td className="px-6 py-4">
-                        <div className="flex items-center gap-1.5 text-xs">
-                          {isPaid ? (
-                            <>
-                              <CheckCircle2 size={11} className="text-green-400" />
-                              <span className="text-green-400 font-medium">გადახდილი</span>
-                            </>
-                          ) : (
-                            <>
-                              <Ban size={11} className="text-muted-foreground" />
-                              <span className="text-muted-foreground">არ გადახდილი</span>
-                            </>
-                          )}
-                        </div>
+                        <span className="text-xs font-bold text-foreground">{u.role}</span>
                       </td>
 
                       <td className="px-6 py-4">
-                        {u.subscription?.expiresAt ? (
+                        <select
+                          value={draft.subscription_status}
+                          onChange={(event) =>
+                            updateDraft(u.id, "subscription_status", event.target.value)
+                          }
+                          className="w-32 bg-surface border border-border rounded-lg px-2 py-1.5 text-xs text-foreground outline-none focus:border-primary/40"
+                        >
+                          <option value="active">active</option>
+                          <option value="inactive">inactive</option>
+                          <option value="expired">expired</option>
+                          <option value="blocked">blocked</option>
+                          <option value="free">free</option>
+                        </select>
+                      </td>
+
+                      <td className="px-6 py-4">
+                        <select
+                          value={draft.subscription_plan}
+                          onChange={(event) =>
+                            updateDraft(u.id, "subscription_plan", event.target.value)
+                          }
+                          className="w-28 bg-surface border border-border rounded-lg px-2 py-1.5 text-xs text-foreground outline-none focus:border-primary/40"
+                        >
+                          <option value="free">free</option>
+                          <option value="trial">trial</option>
+                          <option value="paid">paid</option>
+                          <option value="pro">pro</option>
+                          <option value="business">business</option>
+                        </select>
+                      </td>
+
+                      <td className="px-6 py-4">
+                        <input
+                          type="date"
+                          value={draft.subscription_expires_at || ""}
+                          onChange={(event) =>
+                            updateDraft(u.id, "subscription_expires_at", event.target.value)
+                          }
+                          className="w-36 bg-surface border border-border rounded-lg px-2 py-1.5 text-xs text-foreground outline-none focus:border-primary/40"
+                        />
+                        {u.subscription.expiresAt ? (
                           <div className="flex items-center gap-1.5 text-xs text-muted-foreground font-mono">
                             <Calendar size={11} className="opacity-60" />
                             {formatDate(u.subscription.expiresAt)}
                           </div>
                         ) : (
-                          <span className="text-muted-foreground/30 text-xs">—</span>
+                          <span className="text-muted-foreground/40 text-xs">—</span>
                         )}
                       </td>
 
                       <td className="px-6 py-4 text-right">
-                        {isPaid ? (
+                        <div className="flex justify-end gap-2">
+                          <button
+                            onClick={() => saveDraft(u)}
+                            disabled={savingId === u.id}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary/10 hover:bg-primary/20 border border-primary/20 hover:border-primary/40 text-primary text-xs font-medium transition disabled:opacity-50"
+                          >
+                            {savingId === u.id ? (
+                              <Loader2 size={11} className="animate-spin" />
+                            ) : (
+                              <CheckCircle2 size={11} />
+                            )}
+                            შენახვა
+                          </button>
+                        {isActive ? (
                           <button
                             onClick={() => setConfirmAction({ type: "suspend", user: u })}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 hover:border-red-500/40 text-red-400 text-xs font-medium transition"
+                            disabled={savingId === u.id}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 hover:border-red-500/40 text-red-400 text-xs font-medium transition disabled:opacity-50"
                           >
                             <Ban size={11} /> შეჩერება
                           </button>
                         ) : (
                           <button
                             onClick={() => setConfirmAction({ type: "activate", user: u })}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-500/10 hover:bg-green-500/20 border border-green-500/20 hover:border-green-500/40 text-green-400 text-xs font-medium transition"
+                            disabled={savingId === u.id}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-500/10 hover:bg-green-500/20 border border-green-500/20 hover:border-green-500/40 text-green-400 text-xs font-medium transition disabled:opacity-50"
                           >
                             <CheckCircle2 size={11} /> გააქტიურება
                           </button>
                         )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -374,31 +506,21 @@ export default function AdminUsers() {
           </table>
         </div>
 
-        {/* Footer */}
         {filteredUsers.length > 0 && (
           <div className="flex items-center justify-between px-6 py-3 border-t border-border">
             <span className="text-xs text-muted-foreground">
               ნაჩვენებია {filteredUsers.length} მომხმარებელი
-              {(searchTerm || statusFilter !== "all") && ` / სულ ${nonAdmins.length}`}
+              {(searchTerm || statusFilter !== "all") && ` / სულ ${users.length}`}
             </span>
           </div>
         )}
       </div>
 
-      {/* CONFIRM MODAL */}
       {confirmAction && (
-        <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4" role="dialog" aria-modal="true">
           <div className="bg-card border border-border rounded-2xl max-w-md w-full p-6 space-y-4">
             <div className="flex items-start gap-3">
-              <div className={`p-2 rounded-lg ${
-                confirmAction.type === "activate"
-                  ? "bg-green-500/20"
-                  : "bg-red-500/20"
-              }`}>
+              <div className={`p-2 rounded-lg ${confirmAction.type === "activate" ? "bg-green-500/20" : "bg-red-500/20"}`}>
                 {confirmAction.type === "activate" ? (
                   <CheckCircle2 className="text-green-400" size={24} />
                 ) : (
@@ -411,33 +533,21 @@ export default function AdminUsers() {
                 </h3>
                 <p className="text-sm text-muted-foreground mt-1">
                   დარწმუნებული ხართ, რომ გსურთ{" "}
-                  <strong className="text-foreground">
-                    {confirmAction.user.name || confirmAction.user.email}
-                  </strong>
-                  -ის{" "}
-                  {confirmAction.type === "activate" ? "გააქტიურება" : "შეჩერება"}?
+                  <strong className="text-foreground">{confirmAction.user.name || confirmAction.user.email || confirmAction.user.id}</strong>
+                  -ის {confirmAction.type === "activate" ? "გააქტიურება" : "შეჩერება"}?
                 </p>
               </div>
             </div>
             <div className="flex justify-end gap-3 pt-3 border-t border-border">
-              <Button
-                variant="outline"
-                onClick={() => setConfirmAction(null)}
-              >
+              <Button variant="outline" onClick={() => setConfirmAction(null)}>
                 გაუქმება
               </Button>
               {confirmAction.type === "activate" ? (
-                <Button
-                  onClick={() => activateUser(confirmAction.user.id)}
-                  className="bg-green-500 hover:bg-green-600 text-white border-green-500"
-                >
+                <Button onClick={() => activateUser(confirmAction.user.id)} className="bg-green-500 hover:bg-green-600 text-white border-green-500">
                   გააქტიურება
                 </Button>
               ) : (
-                <Button
-                  onClick={() => suspendUser(confirmAction.user.id)}
-                  variant="danger"
-                >
+                <Button onClick={() => suspendUser(confirmAction.user.id)} variant="danger">
                   შეჩერება
                 </Button>
               )}

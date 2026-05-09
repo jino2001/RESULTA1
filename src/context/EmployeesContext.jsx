@@ -1,6 +1,7 @@
-import { createContext, useContext, useEffect, useState, useCallback, useMemo } from "react";
+import { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
+import { useLocation } from "react-router-dom";
 
 const EmployeesContext = createContext(null);
 
@@ -226,15 +227,35 @@ const getMonthlyEquivalent = (employee) => {
 
 export function EmployeesProvider({ children }) {
   const { user } = useAuth();
+  const location = useLocation();
 
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const hasFetchedRef = useRef(false);
+  const lastUserIdRef = useRef(null);
 
-  const loadEmployees = useCallback(async () => {
+  const loadEmployees = useCallback(async (force = true) => {
     if (!user?.id) {
       setEmployees([]);
       setError(null);
+      setLoading(false);
+      hasFetchedRef.current = false;
+      lastUserIdRef.current = null;
+      return;
+    }
+
+    const pathname = location.pathname || "";
+    const shouldLoad =
+      pathname.startsWith("/dashboard") ||
+      pathname.startsWith("/employees");
+
+    if (!force && !shouldLoad) {
+      setLoading(false);
+      return;
+    }
+
+    if (!force && hasFetchedRef.current && lastUserIdRef.current === user.id) {
       setLoading(false);
       return;
     }
@@ -255,6 +276,8 @@ export function EmployeesProvider({ children }) {
       }
 
       setEmployees((data || []).map(mapEmployeeFromSupabase));
+      hasFetchedRef.current = true;
+      lastUserIdRef.current = user.id;
       setError(null);
     } catch (err) {
       console.error("Unexpected error loading employees:", err);
@@ -263,10 +286,10 @@ export function EmployeesProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [user?.id]);
+  }, [location.pathname, user?.id]);
 
   useEffect(() => {
-    loadEmployees();
+    loadEmployees(false);
   }, [loadEmployees]);
 
   const addEmployee = useCallback(
@@ -481,7 +504,7 @@ export function EmployeesProvider({ children }) {
   }, [employees]);
 
   const refresh = useCallback(() => {
-    loadEmployees();
+    loadEmployees(true);
   }, [loadEmployees]);
 
   const persist = useCallback(

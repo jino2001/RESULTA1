@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { supabase } from "../lib/supabaseClient";
@@ -57,8 +58,10 @@ export function ClientsProvider({ children }) {
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const hasFetchedRef = useRef(false);
+  const lastUserIdRef = useRef(null);
 
-  const loadClients = useCallback(async () => {
+  const loadClients = useCallback(async (force = true) => {
     if (authLoading) {
       setLoading(true);
       return;
@@ -68,6 +71,13 @@ export function ClientsProvider({ children }) {
       setClients([]);
       setLoading(false);
       setError(null);
+      hasFetchedRef.current = false;
+      lastUserIdRef.current = null;
+      return;
+    }
+
+    if (!force && hasFetchedRef.current && lastUserIdRef.current === user.id) {
+      setLoading(false);
       return;
     }
 
@@ -86,6 +96,8 @@ export function ClientsProvider({ children }) {
       }
 
       setClients((data || []).map(toClientView));
+      hasFetchedRef.current = true;
+      lastUserIdRef.current = user.id;
     } catch (err) {
       console.error("Error loading clients from Supabase:", err);
       setError(getErrorMessage(err, "კლიენტების ჩატვირთვა ვერ მოხერხდა"));
@@ -96,7 +108,7 @@ export function ClientsProvider({ children }) {
   }, [authLoading, user?.id]);
 
   useEffect(() => {
-    loadClients();
+    loadClients(false);
   }, [loadClients]);
 
   const addClient = useCallback(

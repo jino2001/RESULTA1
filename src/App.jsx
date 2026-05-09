@@ -3,12 +3,16 @@
     APP.JSX (სრული ვერსია ცვლილებით)
 ====================== */
 }
-import { lazy, Suspense, useEffect } from "react";
-import { Routes, Route, Navigate, useLocation } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { Routes, Route, Navigate } from "react-router-dom";
 import Layout from "./components/Layout";
 import ProtectedRoute from "./components/ProtectedRoute";
 import SubscriptionGuard from "./components/SubscriptionGuard";
 import AdminGuard from "./components/AdminGuard";
+import Login from "./pages/Login";
+import Register from "./pages/Register";
+import Paywall from "./pages/Paywall";
+import Payment from "./pages/Payment";
 
 /* USER PAGES */
 const UserDashboard = lazy(() => import("./pages/dashboard/UserDashboard"));
@@ -31,9 +35,6 @@ const TemplateManager = lazy(() => import("./pages/TemplateManager"));
 /* ADMIN & AUTH */
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
-const Login = lazy(() => import("./pages/Login"));
-const Register = lazy(() => import("./pages/Register"));
-const Paywall = lazy(() => import("./pages/Paywall"));
 function PageLoader() {
   return (
     <div className="min-h-screen flex items-center justify-center text-muted-foreground">
@@ -43,18 +44,13 @@ function PageLoader() {
 }
 
 export default function App() {
-  const location = useLocation();
-
-  useEffect(() => {
-    console.debug("[route] current route", location.pathname);
-  }, [location.pathname]);
-
   return (
     <Suspense fallback={<PageLoader />}>
       <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
       <Route path="/paywall" element={<Paywall />} />
+      <Route path="/payment" element={<Payment />} />
 
       <Route
         path="/"

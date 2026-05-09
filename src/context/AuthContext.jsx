@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { supabase } from "../lib/supabaseClient";
@@ -20,7 +21,9 @@ const normalizeUser = (supabaseUser, profile = null) => {
 
   const metadata = supabaseUser.user_metadata || {};
   const appMetadata = supabaseUser.app_metadata || {};
-  const role = profile?.role || appMetadata.role || metadata.role || "user";
+  const role = String(profile?.role || appMetadata.role || metadata.role || "user")
+    .toLowerCase()
+    .trim();
 
   return {
     id: supabaseUser.id,
@@ -97,6 +100,8 @@ export function AuthProvider({ children }) {
   const [profileError, setProfileError] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(false);
+  const lastProfileUserIdRef = useRef(null);
+  const profileRequestRef = useRef(null);
 
   const applyAuthUser = useCallback((nextAuthUser) => {
     setAuthUser(nextAuthUser);
@@ -119,7 +124,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const refreshProfileForUser = useCallback(
-    async (nextAuthUser) => {
+    async (nextAuthUser, force = false) => {
       if (!nextAuthUser?.id) {
         const error = new Error("Missing authenticated user");
         setProfile(null);
@@ -129,11 +134,23 @@ export function AuthProvider({ children }) {
 
       setProfileLoading(true);
       setProfileError(null);
-      console.debug("[auth] user.id", nextAuthUser.id);
+      if (!force && profile && lastProfileUserIdRef.current === nextAuthUser.id) {
+        setProfileLoading(false);
+        return {
+          ok: true,
+          profile,
+          user: normalizeUser(nextAuthUser, profile),
+        };
+      }
+
+      if (!force && profileRequestRef.current?.userId === nextAuthUser.id) {
+        return profileRequestRef.current.promise;
+      }
 
       try {
-        const { profile: fetchedProfile, error: fetchError } =
-          await fetchProfile(nextAuthUser.id);
+        const requestPromise = fetchProfile(nextAuthUser.id);
+        profileRequestRef.current = { userId: nextAuthUser.id, promise: requestPromise };
+        const { profile: fetchedProfile, error: fetchError } = await requestPromise;
 
         if (fetchError) {
           console.error("Failed to fetch Supabase profile", fetchError);
@@ -163,8 +180,8 @@ export function AuthProvider({ children }) {
           latestProfile = createdProfile;
         }
 
-        console.debug("[auth] profile", latestProfile);
         applyProfile(nextAuthUser, latestProfile);
+        lastProfileUserIdRef.current = nextAuthUser.id;
         return {
           ok: true,
           profile: latestProfile,
@@ -176,15 +193,18 @@ export function AuthProvider({ children }) {
         applyProfile(nextAuthUser, null);
         return { ok: false, profile: null, error };
       } finally {
+        if (profileRequestRef.current?.userId === nextAuthUser.id) {
+          profileRequestRef.current = null;
+        }
         setProfileLoading(false);
       }
     },
-    [applyProfile],
+    [applyProfile, profile],
   );
 
   const refreshProfile = useCallback(async () => {
     if (authUser?.id) {
-      return refreshProfileForUser(authUser);
+      return refreshProfileForUser(authUser, true);
     }
 
     setProfileLoading(true);
@@ -205,7 +225,7 @@ export function AuthProvider({ children }) {
       }
 
       applyAuthUser(data.user);
-      return refreshProfileForUser(data.user);
+      return refreshProfileForUser(data.user, true);
     } catch (error) {
       console.error("Unexpected error while refreshing profile", error);
       setProfileError("პროფილის განახლება ვერ მოხერხდა");
@@ -232,8 +252,6 @@ export function AuthProvider({ children }) {
           return;
         }
 
-        console.debug("[auth] session", data.session);
-        console.debug("[auth] user", data.session?.user || null);
         applyAuthUser(data.session?.user || null);
       } catch (error) {
         console.error("Unexpected error while loading Supabase session", error);
@@ -250,9 +268,6 @@ export function AuthProvider({ children }) {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      console.debug("[auth] session", session);
-      console.debug("[auth] user", session?.user || null);
-
       if (cancelled) return;
 
       applyAuthUser(session?.user || null);
@@ -301,7 +316,7 @@ export function AuthProvider({ children }) {
 
         if (data.session?.user) {
           applyAuthUser(data.session.user);
-          await refreshProfileForUser(data.session.user);
+          await refreshProfileForUser(data.session.user, true);
         }
 
         return { ok: true, user: data.user, session: data.session };
@@ -330,7 +345,7 @@ export function AuthProvider({ children }) {
         }
 
         applyAuthUser(data.user);
-        const refreshed = await refreshProfileForUser(data.user);
+        const refreshed = await refreshProfileForUser(data.user, true);
         return { ok: true, user: refreshed.user, session: data.session };
       } catch (error) {
         console.error("Unexpected Supabase sign in error", error);
@@ -362,14 +377,6 @@ export function AuthProvider({ children }) {
       setProfileLoading(false);
     }
   }, [applyAuthUser]);
-
-  useEffect(() => {
-    console.debug("[auth] authLoading", authLoading);
-  }, [authLoading]);
-
-  useEffect(() => {
-    console.debug("[auth] profileLoading", profileLoading);
-  }, [profileLoading]);
 
   const value = useMemo(
     () => ({

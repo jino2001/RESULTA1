@@ -1,4 +1,5 @@
 import { useEffect, useState, useCallback } from "react";
+import { Link } from "react-router-dom";
 import {
   Save,
   Building2,
@@ -185,6 +186,13 @@ export default function Settings() {
             კომპანიისა და პლატფორმის დეტალების მართვა
           </p>
         </div>
+        <Link
+          to="/payment"
+          className="inline-flex items-center justify-center gap-2 rounded-xl border border-primary/20 bg-primary/10 px-4 py-2.5 text-sm font-medium text-primary transition hover:bg-primary/15"
+        >
+          <CreditCard size={14} />
+          გადახდა
+        </Link>
         <Button
           onClick={save}
           disabled={submitting}

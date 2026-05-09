@@ -103,6 +103,78 @@ const buildContractTemplateData = ({ data = {}, settings = {}, clauses = [], typ
   };
 };
 
+const buildSalaryTemplateData = ({ data = {}, settings = {} }) => ({
+  company: {
+    name: settings.companyName || "",
+    code: settings.companyCode || settings.code || settings.taxId || "",
+    address: settings.companyAddress || settings.address || "",
+    email: settings.companyEmail || settings.email || "",
+    phone: settings.companyPhone || settings.phone || "",
+  },
+  client: {
+    name: data.fullName || "",
+    code: data.personalId || "",
+    address: "",
+    email: "",
+    phone: "",
+  },
+  document: {
+    number: `SAL-${Date.now()}`,
+    date: new Date().toLocaleDateString("ka-GE"),
+    total: moneyValue(data.salary),
+    notes: data.target || "",
+  },
+  invoice: {
+    number: "",
+    date: new Date().toLocaleDateString("ka-GE"),
+    total: moneyValue(data.salary),
+  },
+  items: [
+    {
+      description: `${data.position || "თანამშრომელი"} - ${data.fullName || ""}`,
+      quantity: 1,
+      unitPrice: Number(data.salary || 0),
+      total: Number(data.salary || 0),
+    },
+  ],
+});
+
+const buildReconciliationTemplateData = ({ data = {}, settings = {} }) => ({
+  company: {
+    name: settings.companyName || data.companyName || "",
+    code: settings.companyCode || settings.code || "",
+    address: settings.companyAddress || settings.address || "",
+    email: settings.companyEmail || "",
+    phone: settings.companyPhone || "",
+  },
+  client: {
+    name: data.counterpartyName || data.clientName || "",
+    code: data.counterpartyCode || data.clientCode || "",
+    address: data.counterpartyAddress || "",
+    email: "",
+    phone: "",
+  },
+  document: {
+    number: `REC-${Date.now()}`,
+    date: new Date().toLocaleDateString("ka-GE"),
+    total: moneyValue(data.balance || data.amount),
+    notes: data.notes || "",
+  },
+  invoice: {
+    number: "",
+    date: new Date().toLocaleDateString("ka-GE"),
+    total: moneyValue(data.balance || data.amount),
+  },
+  items: [
+    {
+      description: data.description || "შედარების აქტის ნაშთი",
+      quantity: 1,
+      unitPrice: Number(data.balance || data.amount || 0),
+      total: Number(data.balance || data.amount || 0),
+    },
+  ],
+});
+
 const DOC_TEMPLATES = [
   {
     type: "salary",
@@ -147,6 +219,14 @@ const DOC_LABELS = {
   rentalCar: "მანქანის ქირავნობა",
   lease: "იჯარის ხელშეკრულება",
   reconciliation: "შედარების აქტი",
+};
+
+const DOCUMENT_TYPE_TO_TEMPLATE_TYPE = {
+  salary: "salary_certificate",
+  rental: "rental_contract",
+  rentalCar: "rental_car_contract",
+  lease: "lease_contract",
+  reconciliation: "reconciliation_act",
 };
 
 const COLOR_MAP = {
@@ -211,15 +291,18 @@ export default function Documents() {
   const contractTemplates = useMemo(
     () =>
       templates.filter(
-        (template) => template.documentType === "contract" && template.html && !template.isDefault
+        (template) =>
+          template.templateType === DOCUMENT_TYPE_TO_TEMPLATE_TYPE[docType] &&
+          template.html &&
+          template.isActive !== false
       ),
-    [templates]
+    [docType, templates]
   );
 
   const selectedContractTemplate = useMemo(() => {
-    if (!String(pdfVariant).startsWith("template:contract:")) return null;
+    if (!String(pdfVariant).startsWith("template:document:")) return null;
 
-    const templateId = String(pdfVariant).replace("template:contract:", "");
+    const templateId = String(pdfVariant).replace("template:document:", "");
     return (
       contractTemplates.find((template) => String(template.id) === String(templateId)) || null
     );
@@ -230,11 +313,10 @@ export default function Documents() {
     : "modern";
 
   useEffect(() => {
-    const isContractDocument = ["rental", "rentalCar", "lease"].includes(docType);
-    if (!isContractDocument && String(pdfVariant).startsWith("template:contract:")) {
+    if (String(pdfVariant).startsWith("template:document:") && !selectedContractTemplate) {
       setPdfVariant("modern");
     }
-  }, [docType, pdfVariant]);
+  }, [docType, pdfVariant, selectedContractTemplate]);
 
   const [salaryForm, setSalaryForm] = useState({
     fullName: "", personalId: "", position: "", salary: "", startDate: "", target: "",
@@ -416,28 +498,43 @@ export default function Documents() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docType]);
 
-  const createSalaryDoc = () => {
+  const exportSelectedTemplate = async ({ data, filename }) => {
+    if (!selectedContractTemplate?.html) return false;
+
+    const { prepareRenderedDocumentForExport } = await import("../utils/getDocumentTemplateForExport");
+    const result = prepareRenderedDocumentForExport({
+      documentType: selectedContractTemplate.templateType || selectedContractTemplate.documentType,
+      customTemplate: selectedContractTemplate,
+      data,
+    });
+
+    if (!result?.fullHtml) return false;
+    await exportHtmlAsPdf(result.fullHtml, filename);
+    return true;
+  };
+
+  const createSalaryDoc = async () => {
     const newDoc = { id: Date.now(), type: "salary", data: salaryForm, createdAt: new Date().toISOString() };
     saveDocuments([...documents, newDoc]);
+    if (selectedContractTemplate?.html) {
+      const exported = await exportSelectedTemplate({
+        data: buildSalaryTemplateData({ data: salaryForm, settings }),
+        filename: `Salary_Certificate_${Date.now()}.pdf`,
+      });
+      if (exported) {
+        setDocType("");
+        return;
+      }
+    }
     generateSalaryPDF(salaryForm, settings, builtInPdfVariant);
     setDocType(""); // ბრუნდება ტემპლეიტების არჩევის ეკრანზე
   };
 
   const exportCustomContract = async ({ data, clauses, type }) => {
-    const { prepareRenderedDocumentForExport } = await import("../utils/getDocumentTemplateForExport");
-    const result = prepareRenderedDocumentForExport({
-      documentType: "contract",
-      customTemplate: selectedContractTemplate,
+    return exportSelectedTemplate({
       data: buildContractTemplateData({ data, settings, clauses, type }),
+      filename: `${type === "rentalCar" ? "Car_Contract" : type === "lease" ? "Lease_Contract" : "Contract"}_${Date.now()}.pdf`,
     });
-
-    if (!result?.fullHtml) return false;
-
-    await exportHtmlAsPdf(
-      result.fullHtml,
-      `${type === "rentalCar" ? "Car_Contract" : type === "lease" ? "Lease_Contract" : "Contract"}_${Date.now()}.pdf`
-    );
-    return true;
   };
 
   const createRentalDoc = async () => {
@@ -525,7 +622,7 @@ export default function Documents() {
     setDocType("");
   };
 
-  const createReconciliationDoc = () => {
+  const createReconciliationDoc = async () => {
     const newDoc = {
       id: Date.now(),
       type: "reconciliation",
@@ -533,6 +630,16 @@ export default function Documents() {
       createdAt: new Date().toISOString(),
     };
     saveDocuments([...documents, newDoc]);
+    if (selectedContractTemplate?.html) {
+      const exported = await exportSelectedTemplate({
+        data: buildReconciliationTemplateData({ data: reconciliationForm, settings }),
+        filename: `Reconciliation_Act_${Date.now()}.pdf`,
+      });
+      if (exported) {
+        setDocType("");
+        return;
+      }
+    }
     generateReconciliationActPDF(reconciliationForm, settings, builtInPdfVariant);
     setDocType("");
   };
@@ -650,12 +757,12 @@ export default function Documents() {
                   {design.label}
                 </option>
               ))}
-              {["rental", "rentalCar", "lease"].includes(docType) && contractTemplates.length > 0 && (
+              {contractTemplates.length > 0 && (
                 <optgroup label="ჩემი ხელშეკრულების შაბლონები" className="bg-slate-900">
                   {contractTemplates.map((template) => (
                     <option
                       key={template.id}
-                      value={`template:contract:${template.id}`}
+                      value={`template:document:${template.id}`}
                       className="bg-slate-900"
                     >
                       {template.name}

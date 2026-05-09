@@ -1,21 +1,6 @@
-import { useState, useMemo } from "react";
-import {
-  LineChart,
-  Line,
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  Legend,
-} from "recharts";
+import { lazy, Suspense, useState, useMemo } from "react";
 
 import Button from "../../components/Button";
-import { exportDashboardExcel } from "../../utils/dashboardExport";
 import { normalizePaymentStatus } from "../../utils/paymentStatus";
 import {
   calculateDashboardEmployeeMetrics,
@@ -29,6 +14,7 @@ import { useEmployees } from "../../context/EmployeesContext";
 import { useExpenses, EXPENSE_CATEGORIES } from "../../context/ExpensesContext";
 import { useInvoices } from "../../context/InvoicesContext";
 import { useInventory } from "../../context/InventoryContext";
+import { useClients } from "../../context/ClientsContext";
 import { useTheme } from "../../context/ThemeContext";
 
 import {
@@ -47,6 +33,17 @@ import {
   Clock,
   Layers,
 } from "lucide-react";
+
+const ProductFinanceChart = lazy(() =>
+  import("../../components/dashboard/DashboardCharts").then((module) => ({
+    default: module.ProductFinanceChart,
+  })),
+);
+const DailyFlowChart = lazy(() =>
+  import("../../components/dashboard/DashboardCharts").then((module) => ({
+    default: module.DailyFlowChart,
+  })),
+);
 
 /* ───── UTILS ───────────────────────────────────────────── */
 const formatCurrency = (v = 0) =>
@@ -85,18 +82,32 @@ function useChartColors() {
 /* ───── MINI SPARKLINE ──────────────────────────────────── */
 function Sparkline({ data, color = "#8b5cf6" }) {
   if (!data || data.length === 0) return null;
+  const width = 120;
+  const height = 40;
+  const values = data.map((item) => Number(item.value || 0));
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const range = max - min || 1;
+  const points = values
+    .map((value, index) => {
+      const x = values.length === 1 ? width : (index / (values.length - 1)) * width;
+      const y = height - ((value - min) / range) * (height - 6) - 3;
+      return `${x.toFixed(2)},${y.toFixed(2)}`;
+    })
+    .join(" ");
+
   return (
-    <ResponsiveContainer width="100%" height={40}>
-      <LineChart data={data}>
-        <Line
-          type="monotone"
-          dataKey="value"
-          stroke={color}
-          strokeWidth={1.5}
-          dot={false}
-        />
-      </LineChart>
-    </ResponsiveContainer>
+    <svg viewBox={`0 0 ${width} ${height}`} className="h-10 w-full overflow-visible" preserveAspectRatio="none" aria-hidden="true">
+      <polyline
+        points={points}
+        fill="none"
+        stroke={color}
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
   );
 }
 
@@ -169,6 +180,7 @@ export default function UserDashboard() {
   const { sales, purchases } = useFinancial();
   const { invoices } = useInvoices();
   const { products } = useInventory();
+  const { clients: contextClients = [] } = useClients();
   const { employees, getEmployeeStats } = useEmployees();
   const { expenses, recurring, getExpenseStats } = useExpenses();
   const chartColors = useChartColors();
@@ -312,8 +324,9 @@ export default function UserDashboard() {
         expenses,
         purchases,
         products,
+        clients: contextClients,
       }),
-    [selectedMonth, sales, invoices, expenses, purchases, products],
+    [selectedMonth, sales, invoices, expenses, purchases, products, contextClients],
   );
 
   const sparkData = useMemo(() => {
@@ -507,6 +520,7 @@ export default function UserDashboard() {
 
     setIsExporting(true);
     try {
+      const { exportDashboardExcel } = await import("../../utils/dashboardExport");
       await exportDashboardExcel({
         selectedMonth,
         metrics,
@@ -667,7 +681,14 @@ export default function UserDashboard() {
             </p>
           ) : (
             <div className="h-[260px]">
-              <ResponsiveContainer width="100%" height="100%">
+              <Suspense fallback={<div className="h-full rounded-xl bg-surface animate-pulse" />}>
+                <ProductFinanceChart
+                  data={metrics.revenueData}
+                  chartColors={chartColors}
+                  tooltipStyle={tooltipStyle}
+                />
+              </Suspense>
+              {false && <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={metrics.revenueData.slice(0, 6)}>
                   <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} vertical={false} />
                   <XAxis dataKey="name" fontSize={10} tick={{ fill: chartColors.text }} axisLine={false} tickLine={false} />
@@ -682,7 +703,7 @@ export default function UserDashboard() {
                   <Bar dataKey="costValue" name="შესყიდვა" fill="#8B5CF6" radius={[4, 4, 0, 0]} />
                   <Bar dataKey="netProfit" name="მოგება" fill="#F43F5E" radius={[4, 4, 0, 0]} />
                 </BarChart>
-              </ResponsiveContainer>
+              </ResponsiveContainer>}
             </div>
           )}
         </div>
@@ -970,7 +991,14 @@ export default function UserDashboard() {
           <h3 className="text-sm font-bold">ფულადი ნაკადების დინამიკა (დღიური)</h3>
         </div>
         <div className="h-[280px]">
-          <ResponsiveContainer width="100%" height="100%">
+          <Suspense fallback={<div className="h-full rounded-xl bg-surface animate-pulse" />}>
+            <DailyFlowChart
+              data={sparkData}
+              chartColors={chartColors}
+              tooltipStyle={tooltipStyle}
+            />
+          </Suspense>
+          {false && <ResponsiveContainer width="100%" height="100%">
             <AreaChart data={sparkData}>
               <defs>
                 <linearGradient id="gRev" x1="0" y1="0" x2="0" y2="1">
@@ -1006,7 +1034,7 @@ export default function UserDashboard() {
                 fill="url(#gExp)"
               />
             </AreaChart>
-          </ResponsiveContainer>
+          </ResponsiveContainer>}
         </div>
       </div>
     </div>
