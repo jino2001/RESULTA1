@@ -106,8 +106,8 @@ async function findPendingPayment({ supabaseAdmin, orderId }) {
 
 function createSupabaseAdmin() {
   return createClient(
-    process.env.SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
+    process.env.SUPABASE_URL.trim(),
+    process.env.SUPABASE_SERVICE_ROLE_KEY.trim(),
     {
       auth: {
         persistSession: false,
@@ -185,7 +185,7 @@ exports.handler = async (event) => {
 
   const expectedSignature = generateFlittSignature(
     payload,
-    process.env.FLITT_SECRET_KEY,
+    process.env.FLITT_SECRET_KEY.trim(),
   );
 
   if (expectedSignature !== payload.signature) {

@@ -39,8 +39,8 @@ function createSupabaseAdmin() {
   }
 
   return createClient(
-    process.env.SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY,
+    process.env.SUPABASE_URL.trim(),
+    process.env.SUPABASE_SERVICE_ROLE_KEY.trim(),
     {
       auth: {
         persistSession: false,
@@ -131,7 +131,7 @@ exports.handler = async (event) => {
   try {
     const flitt = new FlittPay({
       merchantId,
-      secretKey: process.env.FLITT_SECRET_KEY,
+      secretKey: process.env.FLITT_SECRET_KEY.trim(),
     });
 
     const data = await flitt.Checkout(requestData);

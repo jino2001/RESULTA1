@@ -24,6 +24,11 @@ export default function PaymentResult() {
   const profileActive = useMemo(() => hasProfileAccess(profile), [profile]);
   const returnSuccessful = orderStatus === "approved" || responseStatus === "success";
   const active = profileActive || subscriptionActive;
+  const syncDetails = syncStatus?.database?.profiles?.message ||
+    syncStatus?.database?.profiles?.details ||
+    syncStatus?.database?.payment_logs?.message ||
+    syncStatus?.database?.subscriptions?.message ||
+    syncStatus?.error;
 
   useEffect(() => {
     if (!user?.id || active || attempts >= maxAttempts) {
@@ -142,10 +147,11 @@ export default function PaymentResult() {
           </div>
         )}
 
-        {!active && syncStatus?.error && (
+        {!active && syncDetails && (
           <div className="bg-red-500/10 border border-red-500/20 rounded-2xl p-4 text-left text-xs text-red-300">
             <p className="font-semibold mb-1">Payment sync error</p>
-            <p>{syncStatus.error}</p>
+            <p>{syncStatus.error || "Database update failed"}</p>
+            <p className="mt-2 break-words text-red-200/90">{syncDetails}</p>
           </div>
         )}
 
