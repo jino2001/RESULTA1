@@ -57,6 +57,14 @@ export default function PaymentResult() {
           if (!response.ok || result.error || result.database) {
             console.info("Flitt payment sync result", result);
           }
+
+          if (
+            result.status === "approved" &&
+            result.database?.subscriptions?.ok === true
+          ) {
+            setSubscriptionActive(true);
+            return;
+          }
         } catch (error) {
           console.warn("Payment sync request failed", error);
         }
@@ -80,6 +88,25 @@ export default function PaymentResult() {
 
       if (!profileError && latestProfile?.subscription_status === "active") {
         setSubscriptionActive(true);
+        return;
+      }
+
+      const { data: subscription, error: subscriptionError } = await supabase
+        .from("subscriptions")
+        .select("status, current_period_end")
+        .eq("user_id", session.user.id)
+        .maybeSingle();
+
+      if (!subscriptionError && subscription?.status === "active") {
+        if (!subscription.current_period_end) {
+          setSubscriptionActive(true);
+          return;
+        }
+
+        const expiresAt = new Date(subscription.current_period_end).getTime();
+        if (Number.isFinite(expiresAt) && expiresAt > Date.now()) {
+          setSubscriptionActive(true);
+        }
       }
     }, 3000);
 

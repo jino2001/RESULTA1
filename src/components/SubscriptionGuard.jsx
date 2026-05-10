@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { hasProfileAccess } from "../utils/subscriptionAccess";
+import { supabase } from "../lib/supabaseClient";
+import { hasProfileAccess, hasSubscriptionAccess } from "../utils/subscriptionAccess";
 
 function RetryState({ message, onRetry }) {
   return (
@@ -28,6 +29,12 @@ export default function SubscriptionGuard({ children }) {
     refreshProfile,
   } = useAuth();
   const [timedOut, setTimedOut] = useState(false);
+  const [subscriptionAllowed, setSubscriptionAllowed] = useState(false);
+  const [subscriptionChecked, setSubscriptionChecked] = useState(false);
+  const warnedSubscriptionFallbackRef = useRef(false);
+
+  const profileAllowed = useMemo(() => hasProfileAccess(profile), [profile]);
+  const allowed = profileAllowed || subscriptionAllowed;
 
   useEffect(() => {
     if (!authLoading && !profileLoading) {
@@ -39,11 +46,52 @@ export default function SubscriptionGuard({ children }) {
     return () => window.clearTimeout(timer);
   }, [authLoading, profileLoading]);
 
-  const allowed = useMemo(() => hasProfileAccess(profile), [profile]);
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!user?.id || !profile || profileAllowed) {
+      setSubscriptionAllowed(false);
+      setSubscriptionChecked(true);
+      return undefined;
+    }
+
+    setSubscriptionAllowed(false);
+    setSubscriptionChecked(false);
+
+    const loadSubscriptionFallback = async () => {
+      const { data, error } = await supabase
+        .from("subscriptions")
+        .select("status, current_period_end")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (cancelled) return;
+
+      if (error) {
+        if (!warnedSubscriptionFallbackRef.current) {
+          console.warn("Subscription fallback is unavailable", error);
+          warnedSubscriptionFallbackRef.current = true;
+        }
+
+        setSubscriptionAllowed(false);
+      } else {
+        setSubscriptionAllowed(hasSubscriptionAccess(data));
+      }
+
+      setSubscriptionChecked(true);
+    };
+
+    loadSubscriptionFallback();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [profile, profileAllowed, user?.id]);
 
   if (
     authLoading ||
-    profileLoading
+    profileLoading ||
+    (user && profile && !profileAllowed && !subscriptionChecked)
   ) {
     return (
       <div className="h-screen flex flex-col items-center justify-center gap-4">
