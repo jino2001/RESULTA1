@@ -63,6 +63,52 @@ function createSupabaseAdmin() {
   );
 }
 
+function isMissingExpiresColumn(error) {
+  const text = [
+    error?.message,
+    error?.details,
+    error?.hint,
+    error?.code,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+  return text.includes("subscription_expires_at");
+}
+
+async function updateProfileSubscription({
+  supabaseAdmin,
+  userId,
+  plan,
+  currentPeriodEnd,
+}) {
+  const updateWithExpiry = await supabaseAdmin
+    .from("profiles")
+    .update({
+      subscription_status: "active",
+      subscription_plan: plan,
+      subscription_expires_at: currentPeriodEnd.toISOString(),
+    })
+    .eq("id", userId);
+
+  if (!updateWithExpiry.error || !isMissingExpiresColumn(updateWithExpiry.error)) {
+    return updateWithExpiry;
+  }
+
+  console.warn(
+    "profiles.subscription_expires_at is unavailable; retrying profile sync without expiry",
+  );
+
+  return supabaseAdmin
+    .from("profiles")
+    .update({
+      subscription_status: "active",
+      subscription_plan: plan,
+    })
+    .eq("id", userId);
+}
+
 async function findPendingPayment({ supabaseAdmin, orderId }) {
   const { data, error } = await supabaseAdmin
     .from("payment_logs")
@@ -164,14 +210,12 @@ async function applyApprovedPayment({ supabaseAdmin, payload, requestUserId }) {
     console.error("Supabase subscriptions sync error", subscriptionError);
   }
 
-  const { error: profileError } = await supabaseAdmin
-    .from("profiles")
-    .update({
-      subscription_status: "active",
-      subscription_plan: plan,
-      subscription_expires_at: currentPeriodEnd.toISOString(),
-    })
-    .eq("id", userId);
+  const { error: profileError } = await updateProfileSubscription({
+    supabaseAdmin,
+    userId,
+    plan,
+    currentPeriodEnd,
+  });
 
   database.profiles = profileError
     ? {

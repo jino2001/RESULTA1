@@ -117,6 +117,52 @@ function createSupabaseAdmin() {
   );
 }
 
+function isMissingExpiresColumn(error) {
+  const text = [
+    error?.message,
+    error?.details,
+    error?.hint,
+    error?.code,
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+
+  return text.includes("subscription_expires_at");
+}
+
+async function updateProfileSubscription({
+  supabaseAdmin,
+  userId,
+  plan,
+  currentPeriodEnd,
+}) {
+  const updateWithExpiry = await supabaseAdmin
+    .from("profiles")
+    .update({
+      subscription_status: "active",
+      subscription_plan: plan,
+      subscription_expires_at: currentPeriodEnd.toISOString(),
+    })
+    .eq("id", userId);
+
+  if (!updateWithExpiry.error || !isMissingExpiresColumn(updateWithExpiry.error)) {
+    return updateWithExpiry;
+  }
+
+  console.warn(
+    "profiles.subscription_expires_at is unavailable; retrying profile activation without expiry",
+  );
+
+  return supabaseAdmin
+    .from("profiles")
+    .update({
+      subscription_status: "active",
+      subscription_plan: plan,
+    })
+    .eq("id", userId);
+}
+
 exports.handler = async (event) => {
   if (event.httpMethod !== "POST") {
     return json(405, { error: "Method not allowed" });
@@ -219,14 +265,12 @@ exports.handler = async (event) => {
         console.error("subscription update error", subscriptionError);
       }
 
-      const { error: profileError } = await supabaseAdmin
-        .from("profiles")
-        .update({
-          subscription_status: "active",
-          subscription_plan: plan,
-          subscription_expires_at: currentPeriodEnd.toISOString(),
-        })
-        .eq("id", userId);
+      const { error: profileError } = await updateProfileSubscription({
+        supabaseAdmin,
+        userId,
+        plan,
+        currentPeriodEnd,
+      });
 
       if (profileError) {
         console.error("profile subscription activation error", profileError);
