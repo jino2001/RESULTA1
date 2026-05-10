@@ -1,12 +1,12 @@
 // src/layouts/PublicLayout.jsx
-export default function PublicLayout({ children }) {
+export default function PublicLayout({ children, wide = false }) {
   return (
     <div
       className="min-h-screen flex items-center justify-center px-4 
       bg-background 
       bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.15),transparent_70%)]"
     >
-      <div className="w-full max-w-md relative">
+      <div className={`w-full ${wide ? "max-w-5xl" : "max-w-md"} relative`}>
         {/* Outer glow ring */}
         <div
           className="absolute inset-0 blur-3xl opacity-30 

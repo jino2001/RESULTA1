@@ -4,6 +4,7 @@
   "description": "This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.",
   "main": "eslint.config.js",
   "dependencies": {
+    "@flittpayments/flitt-node-js-sdk": "^1.0.1",
     "@supabase/supabase-js": "^2.105.1",
     "abab": "^1.0.4",
     "accepts": "^2.0.0",

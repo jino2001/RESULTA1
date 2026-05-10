@@ -13,3 +13,12 @@ export const hasProfileAccess = (profile) => {
   const expiresAt = new Date(profile.subscription_expires_at).getTime();
   return Number.isFinite(expiresAt) && expiresAt > Date.now();
 };
+
+export const hasSubscriptionAccess = (subscription) => {
+  if (!subscription || subscription.status !== "active") return false;
+
+  if (!subscription.current_period_end) return true;
+
+  const expiresAt = new Date(subscription.current_period_end).getTime();
+  return Number.isFinite(expiresAt) && expiresAt > Date.now();
+};

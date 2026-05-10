@@ -16,6 +16,10 @@ const profileSelect =
 const firstFilled = (...values) =>
   values.find((value) => typeof value === "string" && value.trim())?.trim();
 
+const isNetworkFetchError = (error) =>
+  error instanceof TypeError &&
+  /failed to fetch|networkerror|load failed/i.test(error.message || "");
+
 const normalizeUser = (supabaseUser, profile = null) => {
   if (!supabaseUser) return null;
 
@@ -54,6 +58,9 @@ const normalizeUser = (supabaseUser, profile = null) => {
 
 const authErrorMessage = (error, fallback) => {
   if (!error) return fallback;
+  if (isNetworkFetchError(error)) {
+    return "Supabase-თან დაკავშირება ვერ მოხერხდა. შეამოწმე ინტერნეტი, ad blocker/proxy და Supabase URL/key.";
+  }
   if (error.message?.includes("Invalid login credentials")) {
     return "ელ. ფოსტა ან პაროლი არასწორია";
   }
@@ -322,7 +329,11 @@ export function AuthProvider({ children }) {
         return { ok: true, user: data.user, session: data.session };
       } catch (error) {
         console.error("Unexpected Supabase sign up error", error);
-        return { ok: false, message: "რეგისტრაცია ვერ მოხერხდა", error };
+        return {
+          ok: false,
+          message: authErrorMessage(error, "რეგისტრაცია ვერ მოხერხდა"),
+          error,
+        };
       }
     },
     [applyAuthUser, refreshProfileForUser],
@@ -349,7 +360,11 @@ export function AuthProvider({ children }) {
         return { ok: true, user: refreshed.user, session: data.session };
       } catch (error) {
         console.error("Unexpected Supabase sign in error", error);
-        return { ok: false, message: "შესვლა ვერ მოხერხდა", error };
+        return {
+          ok: false,
+          message: authErrorMessage(error, "შესვლა ვერ მოხერხდა"),
+          error,
+        };
       }
     },
     [applyAuthUser, refreshProfileForUser],
@@ -371,7 +386,11 @@ export function AuthProvider({ children }) {
       return { ok: true };
     } catch (error) {
       console.error("Unexpected Supabase sign out error", error);
-      return { ok: false, message: "გასვლა ვერ მოხერხდა", error };
+      return {
+        ok: false,
+        message: authErrorMessage(error, "გასვლა ვერ მოხერხდა"),
+        error,
+      };
     } finally {
       setAuthLoading(false);
       setProfileLoading(false);

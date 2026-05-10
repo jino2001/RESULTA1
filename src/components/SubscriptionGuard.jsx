@@ -41,7 +41,10 @@ export default function SubscriptionGuard({ children }) {
 
   const allowed = useMemo(() => hasProfileAccess(profile), [profile]);
 
-  if (authLoading || profileLoading) {
+  if (
+    authLoading ||
+    profileLoading
+  ) {
     return (
       <div className="h-screen flex flex-col items-center justify-center gap-4">
         <div>იტვირთება...</div>

@@ -13,6 +13,7 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import Paywall from "./pages/Paywall";
 import Payment from "./pages/Payment";
+import PaymentResult from "./pages/PaymentResult";
 
 /* USER PAGES */
 const UserDashboard = lazy(() => import("./pages/dashboard/UserDashboard"));
@@ -51,6 +52,7 @@ export default function App() {
       <Route path="/register" element={<Register />} />
       <Route path="/paywall" element={<Paywall />} />
       <Route path="/payment" element={<Payment />} />
+      <Route path="/payment/result" element={<PaymentResult />} />
 
       <Route
         path="/"
