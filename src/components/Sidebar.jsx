@@ -15,7 +15,6 @@ import {
   Files,
   UserCog,
   Wallet,
-  Receipt,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useInvoices } from "../context/InvoicesContext";
@@ -164,12 +163,14 @@ export default function Sidebar({ open, setOpen }) {
         {/* HEADER — Logo */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="h-9 w-9 rounded-lg bg-primary flex items-center justify-center shrink-0">
-              <Receipt className="text-primary-foreground" size={18} strokeWidth={2.5} />
-            </div>
+            <img
+              src="/image/ResultaLogo2.png"
+              alt="RESULTA"
+              className="h-10 w-10 rounded-lg object-contain shrink-0"
+            />
             <div className="min-w-0">
               <h1 className="text-sm font-bold text-foreground truncate leading-tight">
-                Invoice Studio
+                RESULTA
               </h1>
               <p className="text-[10px] text-muted-foreground truncate">
                 {user?.role === "admin" ? "Admin Console" : "Business Suite"}
