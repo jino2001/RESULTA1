@@ -301,7 +301,7 @@ export default function Paywall() {
           <div className="text-xs text-foreground/80 space-y-1">
             <p>
               Local development-ზე Flitt checkout გვერდზე გადამისამართება იმუშავებს,
-              მაგრამ callback-ის მისაღებად საჭიროა Netlify deploy URL ან ngrok/localtunnel.
+              მაგრამ callback-ის მისაღებად საჭიროა https://app.resulta.ge ან ngrok/localtunnel.
             </p>
           </div>
         </div>

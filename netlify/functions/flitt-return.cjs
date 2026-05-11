@@ -1,4 +1,4 @@
-const DEFAULT_SITE_URL = "https://resulta1.netlify.app";
+const DEFAULT_SITE_URL = "https://app.resulta.ge";
 
 function parseBody(event) {
   const query = event.queryStringParameters || {};
