@@ -269,7 +269,7 @@ export async function generateRentalCarPDF(data, clauses = [], settings, variant
     addSectionTitle(clause.title, index + 1);
 
     (clause.subClauses || []).forEach((subClause, subIndex) => {
-      addNestedSubClause(index + 1, subIndex + 1, subClause.content);
+      addNestedSubClause(index + 1, subIndex + 1, subClause.text || subClause.content);
     });
   });
 

@@ -1,6 +1,7 @@
 // ===================== Documents.jsx (Redesigned) =====================
 import { useState, useEffect, useMemo } from "react";
 import Button from "../components/Button";
+import ContractBuilder from "../components/contracts/ContractBuilder";
 
 import { generateSalaryPDF } from "../pdf/salaryCertificatePdf";
 import { generateRentalPDF } from "../pdf/rentalContractPdf";
@@ -27,6 +28,12 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { useSettings } from "../context/SettingsContext";
+import {
+  DOC_TYPE_TO_CONTRACT_LIBRARY_TYPE,
+  createEmptyContractArticle,
+  normalizeContractArticles,
+  toPdfContractArticles,
+} from "../utils/contractArticles";
 
 /* ───── UTILS ───────────────────────────────────────────── */
 const formatDate = (d) => {
@@ -46,8 +53,8 @@ const moneyValue = (value) => `${Number(value || 0).toFixed(2)} ₾`;
 const formatClauseNotes = (clauses = []) =>
   clauses
     .map((clause) => {
-      const subClauses = (clause.subClauses || [])
-        .map((subClause, subIndex) => `  ${subIndex + 1}. ${subClause.content}`)
+      const subClauses = (clause.clauses || clause.subClauses || [])
+        .map((subClause, subIndex) => `  ${subIndex + 1}. ${subClause.text || subClause.content || ""}`)
         .join("\n");
       return [`${clause.title}:`, subClauses].filter(Boolean).join("\n");
     })
@@ -443,9 +450,9 @@ export default function Documents() {
     [],
   );
 
-  const [rentalClauses, setRentalClauses] = useState([{ id: Date.now(), title: "", content: "" }]);
-  const [rentalCarClauses, setRentalCarClauses] = useState([{ id: Date.now() + 100, title: "", content: "" }]);
-  const [leaseClauses, setLeaseClauses] = useState([
+  const [rentalClauses, setRentalClauses] = useState([createEmptyContractArticle()]);
+  const [rentalCarClauses, setRentalCarClauses] = useState([createEmptyContractArticle()]);
+  const [leaseClauses, setLeaseClauses] = useState(normalizeContractArticles([
     {
       id: Date.now() + 301,
       title: "ხელშეკრულების საგანი",
@@ -470,7 +477,7 @@ export default function Documents() {
       content:
         "მხარეები პასუხისმგებელნი არიან ხელშეკრულებით ნაკისრი ვალდებულებების დროულად და სათანადოდ შესრულებაზე საქართველოს მოქმედი კანონმდებლობის შესაბამისად.",
     },
-  ]);
+  ]));
 
   useEffect(() => {
     setDocuments(JSON.parse(localStorage.getItem("documents") || "[]"));
@@ -488,12 +495,14 @@ export default function Documents() {
 
   useEffect(() => {
     if (docType === "rental") {
-      const isBlank = rentalClauses.length === 1 && rentalClauses[0].title.trim() === "" && rentalClauses[0].content.trim() === "";
-      if (isBlank) setRentalClauses(refinedRentalClauses);
+      const firstClauseText = rentalClauses[0]?.clauses?.[0]?.text || rentalClauses[0]?.content || "";
+      const isBlank = rentalClauses.length === 1 && rentalClauses[0].title.trim() === "" && firstClauseText.trim() === "";
+      if (isBlank) setRentalClauses(normalizeContractArticles(refinedRentalClauses));
     }
     if (docType === "rentalCar") {
-      const isBlank = rentalCarClauses.length === 1 && rentalCarClauses[0].title.trim() === "" && rentalCarClauses[0].content.trim() === "";
-      if (isBlank) setRentalCarClauses(refinedRentalCarClauses);
+      const firstClauseText = rentalCarClauses[0]?.clauses?.[0]?.text || rentalCarClauses[0]?.content || "";
+      const isBlank = rentalCarClauses.length === 1 && rentalCarClauses[0].title.trim() === "" && firstClauseText.trim() === "";
+      if (isBlank) setRentalCarClauses(normalizeContractArticles(refinedRentalCarClauses));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [docType]);
@@ -538,7 +547,8 @@ export default function Documents() {
   };
 
   const createRentalDoc = async () => {
-    const cleanedClauses = normalizeClauses(rentalClauses);
+    const cleanedClauses = normalizeContractArticles(rentalClauses);
+    const pdfClauses = toPdfContractArticles(cleanedClauses);
     const newDoc = {
       id: Date.now(),
       type: "rental",
@@ -561,12 +571,13 @@ export default function Documents() {
       }
     }
 
-    generateRentalPDF(rentalForm, cleanedClauses, settings, builtInPdfVariant);
+    generateRentalPDF(rentalForm, pdfClauses, settings, builtInPdfVariant);
     setDocType("");
   };
 
   const createRentalCarDoc = async () => {
-    const cleanedClauses = normalizeClauses(rentalCarClauses);
+    const cleanedClauses = normalizeContractArticles(rentalCarClauses);
+    const pdfClauses = toPdfContractArticles(cleanedClauses);
     const newDoc = {
       id: Date.now(),
       type: "rentalCar",
@@ -589,12 +600,13 @@ export default function Documents() {
       }
     }
 
-    generateRentalCarPDF(rentalCarForm, cleanedClauses, settings, builtInPdfVariant);
+    generateRentalCarPDF(rentalCarForm, pdfClauses, settings, builtInPdfVariant);
     setDocType("");
   };
 
   const createLeaseDoc = async () => {
-    const cleanedClauses = normalizeClauses(leaseClauses);
+    const cleanedClauses = normalizeContractArticles(leaseClauses);
+    const pdfClauses = toPdfContractArticles(cleanedClauses);
     const newDoc = {
       id: Date.now(),
       type: "lease",
@@ -618,7 +630,7 @@ export default function Documents() {
       }
     }
 
-    generateLeaseContractPDF(leaseForm, cleanedClauses, settings, builtInPdfVariant);
+    generateLeaseContractPDF(leaseForm, pdfClauses, settings, builtInPdfVariant);
     setDocType("");
   };
 
@@ -817,7 +829,12 @@ export default function Documents() {
                 <Input label="ქირავნობის თანხა" value={rentalForm.price}
                   onChange={(e) => setRentalForm({ ...rentalForm, price: e.target.value })} />
               </div>
-              <ClauseBuilder title="ხელშეკრულების მუხლები" clauses={rentalClauses} setClauses={setRentalClauses} />
+              <ContractBuilder
+                title="ხელშეკრულების მუხლები"
+                documentType={DOC_TYPE_TO_CONTRACT_LIBRARY_TYPE.rental}
+                articles={rentalClauses}
+                setArticles={setRentalClauses}
+              />
               <GenerateButton onClick={createRentalDoc} label="ხელშეკრულება + PDF" />
             </div>
           )}
@@ -845,7 +862,12 @@ export default function Documents() {
                 <Input label="ქირავნობის ფასი" value={rentalCarForm.price}
                   onChange={(e) => setRentalCarForm({ ...rentalCarForm, price: e.target.value })} />
               </div>
-              <ClauseBuilder title="ხელშეკრულების მუხლები" clauses={rentalCarClauses} setClauses={setRentalCarClauses} />
+              <ContractBuilder
+                title="ხელშეკრულების მუხლები"
+                documentType={DOC_TYPE_TO_CONTRACT_LIBRARY_TYPE.rentalCar}
+                articles={rentalCarClauses}
+                setArticles={setRentalCarClauses}
+              />
               <GenerateButton onClick={createRentalCarDoc} label="მანქანის ხელშეკრულება + PDF" />
             </div>
           )}
@@ -879,7 +901,12 @@ export default function Documents() {
                 <Input label="დეპოზიტი" value={leaseForm.deposit}
                   onChange={(e) => setLeaseForm({ ...leaseForm, deposit: e.target.value })} />
               </div>
-              <ClauseBuilder title="იჯარის ხელშეკრულების მუხლები" clauses={leaseClauses} setClauses={setLeaseClauses} />
+              <ContractBuilder
+                title="იჯარის ხელშეკრულების მუხლები"
+                documentType={DOC_TYPE_TO_CONTRACT_LIBRARY_TYPE.lease}
+                articles={leaseClauses}
+                setArticles={setLeaseClauses}
+              />
               <GenerateButton onClick={createLeaseDoc} label="იჯარის ხელშეკრულება + PDF" />
             </div>
           )}

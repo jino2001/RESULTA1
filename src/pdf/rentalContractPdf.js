@@ -304,7 +304,7 @@ export async function generateRentalPDF(data, clauses = [], settings, variant = 
     ensureSpace(35);
     addSectionTitle(clause.title, index + 1);
     (clause.subClauses || []).forEach((subClause, subIndex) => {
-      addNestedSubClause(index + 1, subIndex + 1, subClause.content);
+      addNestedSubClause(index + 1, subIndex + 1, subClause.text || subClause.content);
     });
     y += 2;
   });

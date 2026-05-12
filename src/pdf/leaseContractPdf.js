@@ -118,7 +118,7 @@ export async function generateLeaseContractPDF(data, clauses = [], settings, var
         setText(9.2, "bold", theme.text);
         doc.text(`${index + 1}.${subIndex + 1}`, margin + 4, y);
         setText(9.2, "normal", theme.text);
-        const lines = doc.splitTextToSize(safe(subClause.content), contentWidth - 20);
+        const lines = doc.splitTextToSize(safe(subClause.text || subClause.content), contentWidth - 20);
         doc.text(lines, margin + 20, y, { lineHeightFactor: 1.35 });
         y += lines.length * 5.1 + 4;
       });
