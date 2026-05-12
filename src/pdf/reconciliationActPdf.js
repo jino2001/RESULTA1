@@ -7,7 +7,25 @@ const safe = (value, fallback = "________________") =>
     ? String(value)
     : fallback;
 
-const money = (value) => `${Number(value || 0).toFixed(2)} ლარი`;
+const amount = (value) => Number(value || 0).toFixed(2);
+
+const underline = (value, width = 28) => {
+  const text = value !== undefined && value !== null ? String(value).trim() : "";
+  return text || "_".repeat(width);
+};
+
+const getDateParts = (value) => {
+  const date = value ? new Date(value) : new Date();
+  if (Number.isNaN(date.getTime())) {
+    return { year: "20__", month: "__", day: "__" };
+  }
+
+  return {
+    year: String(date.getFullYear()),
+    month: String(date.getMonth() + 1).padStart(2, "0"),
+    day: String(date.getDate()).padStart(2, "0"),
+  };
+};
 
 export async function generateReconciliationActPDF(data, settings, variant = "modern") {
   const doc = new jsPDF("p", "mm", "a4");
@@ -38,10 +56,9 @@ export async function generateReconciliationActPDF(data, settings, variant = "mo
 
   const periodStart = safe(data?.periodStart);
   const periodEnd = safe(data?.periodEnd);
-  const closingBalance = money(data?.closingBalance);
-  const debitTurnover = money(data?.debitTurnover);
-  const creditTurnover = money(data?.creditTurnover);
-  const openingBalance = money(data?.openingBalance);
+  const closingBalance = amount(data?.closingBalance);
+  const balanceWords = underline(data?.closingBalanceWords || data?.amountWords, 12);
+  const dateParts = getDateParts(data?.periodEnd || data?.periodStart);
   const generatedDate = new Date().toLocaleDateString("ka-GE");
 
   applyDocumentFrame(doc, theme, {
@@ -54,7 +71,7 @@ export async function generateReconciliationActPDF(data, settings, variant = "mo
     companyName: settings?.companyName || data?.partyAName,
   });
 
-  let y = 56;
+  let y = 58;
 
   const setText = (size = 10, style = "normal") => {
     doc.setFont("NotoGeo", style);
@@ -81,81 +98,53 @@ export async function generateReconciliationActPDF(data, settings, variant = "mo
     }
   };
 
-  setText(20, "bold");
-  doc.text("შედარების აქტი", pageWidth / 2, y, { align: "center" });
-  y += 7;
-
-  setText(9, "normal");
-  doc.setTextColor(...theme.muted);
-  doc.text(`No. SH ${actNo}   |   ${generatedDate}`, pageWidth / 2, y, { align: "center" });
-  y += 16;
-
   paragraph(
-    `წინამდებარე შედარების აქტი გაფორმებულია ${generatedDate} შემდეგ მხარეებს შორის:`,
-    { size: 10.2, gap: 8 }
+    `ერთი მხრივ, შპს „${partyA.name}“, ს.კ. ${partyA.code} (შემდგომში - „გამყიდველი“), წარმოდგენილი მისი დირექტორის ${partyA.director} სახით და მეორე მხრივ, შპს „${partyB.name}“ (შემდგომში - „მყიდველი“), წარმოდგენილი მისი დირექტორის ${partyB.director} სახით, ვდებთ წინამდებარე შედარების აქტს შემდეგზე:`,
+    { size: 10.2, gap: 18 }
   );
 
   paragraph(
-    `1. შპს "${partyA.name}", კომპანია რეგისტრირებულია საქართველოს კანონმდებლობის შესაბამისად, საიდენტიფიკაციო კოდი ${partyA.code}, იურიდიული მისამართი: ${partyA.address}, წარმოდგენილი მისი დირექტორის ${partyA.director} სახით, შემდგომში წოდებული როგორც "${partyA.role}".`,
-    { size: 9.8, gap: 7 }
+    `1. ${dateParts.year} წლის ${dateParts.day}/${dateParts.month} მდგომარეობით „მყიდველს“ „გამყიდველის“ მიმართ ერიცხება დავალიანება ${closingBalance} (${balanceWords}) ლარის ოდენობით.`,
+    { size: 10.2, gap: 24 }
   );
 
-  paragraph(
-    `2. შპს "${partyB.name}", კომპანია რეგისტრირებულია საქართველოს კანონმდებლობის შესაბამისად, საიდენტიფიკაციო კოდი ${partyB.code}, იურიდიული მისამართი: ${partyB.address}, წარმოდგენილი მისი დირექტორის ${partyB.director} სახით, შემდგომში წოდებული როგორც "${partyB.role}".`,
-    { size: 9.8, gap: 9 }
-  );
+  if (data?.notes) {
+    paragraph(data.notes, { size: 9.8, gap: 14 });
+  }
 
-  paragraph(
-    `მხარეები წინამდებარე შედარების აქტზე ხელის მოწერით ადასტურებენ შემდეგს:`,
-    { size: 10.2, gap: 7 }
-  );
-
-  paragraph(
-    `მხარეთა ბუღალტრული ჩანაწერების შედარების შედეგად დადგინდა, რომ ${periodStart}-დან ${periodEnd}-მდე პერიოდში "${partyA.role}"-სა და "${partyB.role}"-ს შორის არსებული ანგარიშსწორების საწყისი ნაშთი შეადგენს ${openingBalance}, დარიცხული/დებეტური ბრუნვა შეადგენს ${debitTurnover}, ხოლო გადახდილი/კრედიტული ბრუნვა შეადგენს ${creditTurnover}.`,
-    { size: 9.8, gap: 8 }
-  );
-
-  paragraph(
-    `აღნიშნული მონაცემების გათვალისწინებით, "${partyB.role}"-ის დავალიანება "${partyA.role}"-ის მიმართ შეადგენს ${closingBalance}.`,
-    { size: 10.2, style: "bold", gap: 8 }
-  );
-
-  paragraph(
-    safe(
-      data?.notes,
-      `"მყიდველი" ადასტურებს დავალიანებას და მხარეები თანხმდებიან, რომ შედარების აქტში მითითებული მონაცემები შეესაბამება მათ შორის არსებულ ანგარიშსწორების მდგომარეობას.`
-    ),
-    { size: 9.8, gap: 10 }
-  );
-
-  paragraph(
-    `"გამყიდველი" უფლებამოსილია მოითხოვოს აღნიშნული საბოლოო დავალიანების დაფარვა მხარეთა შორის შეთანხმებული წესით.`,
-    { size: 9.8, gap: 12 }
-  );
-
-  ensureSpace(58);
+  ensureSpace(82);
 
   const signatureY = y;
-  const columnWidth = (contentWidth - 18) / 2;
-  const leftX = margin;
-  const rightX = margin + columnWidth + 18;
+  const tableWidth = contentWidth - 18;
+  const tableX = margin + 9;
+  const columnWidth = tableWidth / 2;
+  const rowHeights = [54, 38];
+  const tableHeight = rowHeights.reduce((sum, rowHeight) => sum + rowHeight, 0);
 
-  const signatureBlock = (x, party) => {
-    setText(10, "bold");
-    doc.text(`"${party.role}"`, x + columnWidth / 2, signatureY, { align: "center" });
-    setText(9, "normal");
-    doc.text(`შპს "${party.name}"`, x, signatureY + 12);
-    doc.text(`ს/კ ${party.code}`, x, signatureY + 21);
-    doc.text(`დირექტორი: ${party.director}`, x, signatureY + 30);
-    doc.setDrawColor(80, 80, 80);
-    doc.setLineWidth(0.3);
-    doc.line(x, signatureY + 44, x + columnWidth, signatureY + 44);
-    setText(8.5, "normal");
-    doc.text("ხელმოწერა", x, signatureY + 53);
+  doc.setDrawColor(20, 20, 20);
+  doc.setLineWidth(0.35);
+  doc.rect(tableX, signatureY, tableWidth, tableHeight);
+  doc.line(tableX + columnWidth, signatureY, tableX + columnWidth, signatureY + tableHeight);
+  doc.line(tableX, signatureY + rowHeights[0], tableX + tableWidth, signatureY + rowHeights[0]);
+
+  const signatureBlock = (x, party, title) => {
+    const textX = x + 3;
+    setText(9.2, "bold");
+    doc.text(title, textX, signatureY + 8);
+    doc.text(`შპს „${party.name}“`, textX, signatureY + 15);
+    setText(8.8, "bold");
+    doc.text(`მის: ${party.address}`, textX, signatureY + 29, { maxWidth: columnWidth - 8 });
+    doc.text(`ს/კ: ${party.code}`, textX, signatureY + 43);
+
+    const bottomY = signatureY + rowHeights[0];
+    setText(9.2, "bold");
+    doc.text("დირექტორი", textX, bottomY + 11);
+    doc.setDrawColor(20, 20, 20);
+    doc.line(textX, bottomY + 28, x + columnWidth - 8, bottomY + 28);
   };
 
-  signatureBlock(leftX, partyA);
-  signatureBlock(rightX, partyB);
+  signatureBlock(tableX, partyA, "გამყიდველი");
+  signatureBlock(tableX + columnWidth, partyB, "მყიდველი");
 
   doc.save(`reconciliation_act_${actNo}.pdf`);
 }
