@@ -334,6 +334,20 @@ export default function TemplateManager() {
     );
   }
 
+  if (!isAdmin) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center">
+        <div className="bg-card border border-border rounded-2xl p-8 max-w-lg text-center">
+          <FileText className="mx-auto text-primary mb-4" size={34} />
+          <h1 className="text-xl font-bold text-foreground">შაბლონების მართვა</h1>
+          <p className="text-sm text-muted-foreground mt-2">
+            ვიზუალური დოკუმენტის შაბლონებს მართავს ადმინისტრატორი. ხელშეკრულების მუხლები შეგიძლიათ მართოთ Documents გვერდიდან.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6 pb-10 text-foreground">
       <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">

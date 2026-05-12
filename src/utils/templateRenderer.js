@@ -87,13 +87,64 @@ export const renderItemsTable = (items = [], options = {}) => {
   `;
 };
 
-export const renderTemplate = (html = "", data = {}) =>
-  String(html || "").replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (match, path) => {
-    if (path === "items") return renderItemsTable(data.items, data.itemsOptions || {});
+export const renderClausesHtml = (clauses = []) => {
+  const articles = Array.isArray(clauses) ? clauses : [];
+  if (!articles.length) return "";
 
-    const value = getValueByPath(data, path);
-    return escapeHtml(value ?? "");
-  });
+  return `
+    <section class="contract-clauses">
+      ${articles
+        .map((article, articleIndex) => {
+          const articleNo = articleIndex + 1;
+          const subClauses = article.clauses || article.subClauses || [];
+
+          return `
+            <article class="contract-clause">
+              <h3>მუხლი ${articleNo}. ${escapeHtml(article.title || "დამატებითი პირობა")}</h3>
+              <div class="contract-subclauses">
+                ${subClauses
+                  .map((clause, clauseIndex) => {
+                    const text = clause.text || clause.content || "";
+                    return `
+                      <p class="contract-subclause">
+                        <strong>${articleNo}.${clauseIndex + 1}</strong>
+                        <span>${escapeHtml(text)}</span>
+                      </p>
+                    `;
+                  })
+                  .join("")}
+              </div>
+            </article>
+          `;
+        })
+        .join("")}
+    </section>
+  `;
+};
+
+const appendClausesToRenderedHtml = (renderedHtml, clausesHtml) => {
+  if (!clausesHtml) return renderedHtml;
+  if (/<\/main\s*>/i.test(renderedHtml)) {
+    return renderedHtml.replace(/<\/main\s*>/i, `${clausesHtml}</main>`);
+  }
+  return `${renderedHtml}${clausesHtml}`;
+};
+
+export const renderTemplate = (html = "", data = {}) =>
+  {
+    const source = String(html || "");
+    const clausesHtml = renderClausesHtml(data.clauses || data.contractClauses || []);
+    const hasClausesPlaceholder = /\{\{\s*clauses\s*\}\}/.test(source);
+    const rendered = source.replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (match, path) => {
+      if (path === "items") return renderItemsTable(data.items, data.itemsOptions || {});
+      if (path === "clauses") return clausesHtml;
+
+      const value = getValueByPath(data, path);
+      return escapeHtml(value ?? "");
+    });
+
+    return hasClausesPlaceholder ? rendered : appendClausesToRenderedHtml(rendered, clausesHtml);
+  };
 
 export const buildDocumentHtml = ({ html = "", css = "", data = {} } = {}) => `<!doctype html>
 <html>

@@ -12,6 +12,7 @@ export default function ContractClauseLibraryModal({
   loading,
   error,
   onInsert,
+  onEdit,
   onDelete,
   onClose,
 }) {
@@ -91,6 +92,13 @@ export default function ContractClauseLibraryModal({
                       className="px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition"
                     >
                       დამატება
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onEdit(item)}
+                      className="px-3 py-2 rounded-lg border border-border text-xs font-bold text-foreground hover:bg-card transition"
+                    >
+                      რედაქტირება
                     </button>
                     <button
                       type="button"

@@ -107,6 +107,7 @@ const buildContractTemplateData = ({ data = {}, settings = {}, clauses = [], typ
       },
     ],
     notes: formatClauseNotes(clauses),
+    clauses,
   };
 };
 
@@ -289,7 +290,7 @@ function TemplateCard({ template, onClick }) {
 /* ───── MAIN ────────────────────────────────────────────── */
 export default function Documents() {
   const { settings } = useSettings();
-  const { templates } = useDocumentTemplates();
+  const { templates, getActiveTemplate } = useDocumentTemplates();
 
   const [docType, setDocType] = useState("");
   const [documents, setDocuments] = useState([]);
@@ -307,13 +308,18 @@ export default function Documents() {
   );
 
   const selectedContractTemplate = useMemo(() => {
-    if (!String(pdfVariant).startsWith("template:document:")) return null;
+    const activeTemplate = getActiveTemplate?.(DOCUMENT_TYPE_TO_TEMPLATE_TYPE[docType]);
+    if (!String(pdfVariant).startsWith("template:document:")) {
+      return ["rental", "rentalCar", "lease"].includes(docType) && activeTemplate?.html && !activeTemplate.isFallback
+        ? activeTemplate
+        : null;
+    }
 
     const templateId = String(pdfVariant).replace("template:document:", "");
     return (
       contractTemplates.find((template) => String(template.id) === String(templateId)) || null
     );
-  }, [contractTemplates, pdfVariant]);
+  }, [contractTemplates, docType, getActiveTemplate, pdfVariant]);
 
   const builtInPdfVariant = PDF_DESIGNS.some((design) => design.id === pdfVariant)
     ? pdfVariant

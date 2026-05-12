@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { useContractClauseLibrary } from "../../hooks/useContractClauseLibrary";
 import {
@@ -15,7 +15,9 @@ export default function ContractBuilder({ title, documentType, articles, setArti
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [showAllTypes, setShowAllTypes] = useState(false);
   const [search, setSearch] = useState("");
-  const { items, loading, error, saveClause, deleteClause } =
+  const userTouchedRef = useRef(false);
+  const autoLoadedTypeRef = useRef("");
+  const { items, currentTypeItems, loading, saving, error, saveClause, deleteClause } =
     useContractClauseLibrary(documentType);
 
   const numberedArticles = useMemo(
@@ -24,8 +26,26 @@ export default function ContractBuilder({ title, documentType, articles, setArti
   );
 
   const commit = (nextArticles) => {
+    userTouchedRef.current = true;
     setArticles(renumberContractArticles(nextArticles));
   };
+
+  useEffect(() => {
+    if (loading || autoLoadedTypeRef.current === documentType || currentTypeItems.length === 0) {
+      return;
+    }
+    if (userTouchedRef.current) return;
+
+    autoLoadedTypeRef.current = documentType;
+    setArticles(
+      renumberContractArticles(
+        currentTypeItems.map((item) => ({
+          ...cloneContractArticle(item),
+          sourceLibraryId: item.id,
+        })),
+      ),
+    );
+  }, [currentTypeItems, documentType, loading, setArticles]);
 
   const addArticle = () => {
     commit([...numberedArticles, createEmptyContractArticle()]);
@@ -54,20 +74,43 @@ export default function ContractBuilder({ title, documentType, articles, setArti
 
   const saveArticleToLibrary = async (article) => {
     const libraryArticle = articlesForLibrary(article);
-    await saveClause({
+    const saved = await saveClause({
+      id: article.sourceLibraryId || null,
       title: libraryArticle.title,
       category: title || "ზოგადი",
       clauses: libraryArticle.clauses,
     });
+    if (saved?.id && article.sourceLibraryId !== saved.id) {
+      const nextArticles = numberedArticles.map((current) =>
+        current.id === article.id ? { ...current, sourceLibraryId: saved.id } : current,
+      );
+      setArticles(nextArticles);
+    }
   };
 
   const insertSavedArticle = (item) => {
     commit([
       ...numberedArticles,
-      cloneContractArticle({
-        title: item.title,
-        clauses: item.clauses,
-      }),
+      {
+        ...cloneContractArticle({
+          title: item.title,
+          clauses: item.clauses,
+        }),
+        sourceLibraryId: item.id,
+      },
+    ]);
+    setLibraryOpen(false);
+  };
+
+  const editSavedArticle = (item) => {
+    commit([
+      {
+        ...cloneContractArticle({
+          title: item.title,
+          clauses: item.clauses,
+        }),
+        sourceLibraryId: item.id,
+      },
     ]);
     setLibraryOpen(false);
   };
@@ -75,12 +118,17 @@ export default function ContractBuilder({ title, documentType, articles, setArti
   return (
     <div className="space-y-3 border-t border-border pt-4">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <h4 className="text-sm font-bold">{title}</h4>
+        <div>
+          <h4 className="text-sm font-bold">{title}</h4>
+          {loading && <p className="text-xs text-muted-foreground mt-1">მუხლების ბიბლიოთეკა იტვირთება...</p>}
+          {error && <p className="text-xs text-amber-300 mt-1">{error}</p>}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <SavedClausePicker onOpen={() => setLibraryOpen(true)} />
           <button
             type="button"
             onClick={addArticle}
+            disabled={saving}
             className="text-xs text-primary hover:text-purple-300 flex items-center gap-1 px-2 py-1"
           >
             <Plus size={12} /> მუხლის დამატება
@@ -115,6 +163,7 @@ export default function ContractBuilder({ title, documentType, articles, setArti
         loading={loading}
         error={error}
         onInsert={insertSavedArticle}
+        onEdit={editSavedArticle}
         onDelete={deleteClause}
         onClose={() => setLibraryOpen(false)}
       />

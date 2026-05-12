@@ -103,6 +103,30 @@ const baseCss = `
     white-space: pre-wrap;
   }
 
+  .contract-clauses {
+    margin: 24px 0;
+  }
+
+  .contract-clause {
+    margin-bottom: 18px;
+  }
+
+  .contract-clause h3 {
+    margin: 0 0 10px;
+    font-size: 15px;
+    color: #111827;
+  }
+
+  .contract-subclause {
+    display: flex;
+    gap: 10px;
+    margin: 6px 0;
+  }
+
+  .contract-subclause strong {
+    min-width: 34px;
+  }
+
   .signatures {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -275,9 +299,7 @@ export const defaultContractTemplate = {
         <div class="total">ღირებულება: {{document.total}}</div>
       </section>
 
-      <section class="notes">
-        <strong>დამატებითი პირობები:</strong> {{document.notes}}
-      </section>
+      {{clauses}}
 
       <section class="signatures">
         <div class="signature-line">მომწოდებელი</div>

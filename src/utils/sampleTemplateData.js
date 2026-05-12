@@ -125,10 +125,41 @@ export const sampleContractData = {
     },
   ],
   notes: "მხარეები შეთანხმდნენ მომსახურების პირობებზე წინამდებარე ხელშეკრულებით.",
+  clauses: [
+    {
+      title: "ხელშეკრულების საგანი",
+      clauses: [
+        {
+          text: "მხარეები თანხმდებიან წინამდებარე ხელშეკრულებით განსაზღვრულ ძირითად პირობებზე.",
+          order: 1,
+        },
+      ],
+      order: 1,
+    },
+    {
+      title: "მხარეთა უფლება-მოვალეობები",
+      clauses: [
+        {
+          text: "მხარეები ვალდებულნი არიან შეასრულონ ხელშეკრულებით ნაკისრი ვალდებულებები.",
+          order: 1,
+        },
+      ],
+      order: 2,
+    },
+  ],
 };
 
 export const getSampleData = (documentType) => {
-  if (documentType === "act") return sampleActData;
-  if (documentType === "contract") return sampleContractData;
+  if (documentType === "act" || documentType === "acceptance_act" || documentType === "reconciliation_act") {
+    return sampleActData;
+  }
+  if (
+    documentType === "contract" ||
+    documentType === "lease_contract" ||
+    documentType === "rental_contract" ||
+    documentType === "rental_car_contract"
+  ) {
+    return sampleContractData;
+  }
   return sampleInvoiceData;
 };

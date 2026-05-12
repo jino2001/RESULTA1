@@ -2,23 +2,23 @@ const makeId = () =>
   `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
 export const CONTRACT_LIBRARY_TYPES = [
-  "apartment_rental",
-  "car_rental",
-  "lease",
+  "rental_contract",
+  "rental_car_contract",
+  "lease_contract",
   "generic",
 ];
 
 export const CONTRACT_TYPE_LABELS = {
-  apartment_rental: "ბინის ქირავნობა",
-  car_rental: "მანქანის ქირავნობა",
-  lease: "იჯარა",
+  rental_contract: "ბინის ქირავნობა",
+  rental_car_contract: "მანქანის ქირავნობა",
+  lease_contract: "იჯარა",
   generic: "ზოგადი",
 };
 
 export const DOC_TYPE_TO_CONTRACT_LIBRARY_TYPE = {
-  rental: "apartment_rental",
-  rentalCar: "car_rental",
-  lease: "lease",
+  rental: "rental_contract",
+  rentalCar: "rental_car_contract",
+  lease: "lease_contract",
 };
 
 export const createEmptyContractArticle = () => ({
@@ -36,6 +36,7 @@ export const cloneContractArticle = (article) => ({
     text: clause?.text || clause?.content || "",
     order: index + 1,
   })),
+  sourceLibraryId: article?.sourceLibraryId || null,
   order: 1,
 });
 
@@ -48,6 +49,7 @@ export const renumberContractArticles = (articles = []) =>
       text: clause?.text || clause?.content || "",
       order: clauseIndex + 1,
     })),
+    sourceLibraryId: article?.sourceLibraryId || null,
     order: articleIndex + 1,
   }));
 
