@@ -15,6 +15,11 @@ const rowOrder = (row, fallback = 0) =>
 
 const rowIsActive = (row) => row?.is_active ?? row?.isActive ?? true;
 
+const isSchemaError = (error) =>
+  /column|schema cache|parent_clause_id|clause_order|template_type|content|is_active/i.test(
+    `${error?.message || ""} ${error?.details || ""} ${error?.hint || ""}`,
+  );
+
 const normalizeLibraryItem = (item, user) => {
   const clauses = normalizeContractArticles([
     {
@@ -101,7 +106,7 @@ export function useContractClauseLibrary(templateType = "generic") {
         return [];
       }
 
-      const { data, error: queryError } = await supabase
+      let response = await supabase
         .from("contract_clause_library")
         .select("*")
         .eq("user_id", user.id)
@@ -109,8 +114,17 @@ export function useContractClauseLibrary(templateType = "generic") {
         .order("clause_order", { ascending: true, nullsFirst: false })
         .order("created_at", { ascending: true });
 
-      if (queryError) throw queryError;
-      const normalized = rowsToLibraryItems(data || [], user);
+      if (response.error && isSchemaError(response.error)) {
+        response = await supabase
+          .from("contract_clause_library")
+          .select("*")
+          .eq("user_id", user.id)
+          .order("document_type", { ascending: true })
+          .order("created_at", { ascending: true });
+      }
+
+      if (response.error) throw response.error;
+      const normalized = rowsToLibraryItems(response.data || [], user);
       setItems(normalized);
       return normalized;
     } catch (libraryError) {
@@ -157,30 +171,53 @@ export function useContractClauseLibrary(templateType = "generic") {
           clause_order: normalizedArticle.order || currentTypeItems.length + 1,
           is_active: true,
         };
+        const minimalParentPayload = {
+          user_id: user.id,
+          document_type: templateType,
+          title: parentPayload.title,
+          category,
+          clauses: normalizedArticle.clauses,
+        };
 
         let parentId = id;
         if (parentId) {
-          const { error: updateError } = await supabase
+          let updateResponse = await supabase
             .from("contract_clause_library")
             .update(parentPayload)
             .eq("id", parentId)
             .eq("user_id", user.id);
-          if (updateError) throw updateError;
+          if (updateResponse.error && isSchemaError(updateResponse.error)) {
+            updateResponse = await supabase
+              .from("contract_clause_library")
+              .update(minimalParentPayload)
+              .eq("id", parentId)
+              .eq("user_id", user.id);
+          }
+          if (updateResponse.error) throw updateResponse.error;
 
-          const { error: deleteChildrenError } = await supabase
+          const deleteChildrenResponse = await supabase
             .from("contract_clause_library")
             .delete()
             .eq("parent_clause_id", parentId)
             .eq("user_id", user.id);
-          if (deleteChildrenError) throw deleteChildrenError;
+          if (deleteChildrenResponse.error && !isSchemaError(deleteChildrenResponse.error)) {
+            throw deleteChildrenResponse.error;
+          }
         } else {
-          const { data: inserted, error: insertError } = await supabase
+          let insertResponse = await supabase
             .from("contract_clause_library")
             .insert(parentPayload)
             .select("*")
             .single();
-          if (insertError) throw insertError;
-          parentId = inserted.id;
+          if (insertResponse.error && isSchemaError(insertResponse.error)) {
+            insertResponse = await supabase
+              .from("contract_clause_library")
+              .insert(minimalParentPayload)
+              .select("*")
+              .single();
+          }
+          if (insertResponse.error) throw insertResponse.error;
+          parentId = insertResponse.data.id;
         }
 
         const childRows = normalizedArticle.clauses.map((clause, index) => ({
@@ -200,7 +237,7 @@ export function useContractClauseLibrary(templateType = "generic") {
           const { error: childInsertError } = await supabase
             .from("contract_clause_library")
             .insert(childRows);
-          if (childInsertError) throw childInsertError;
+          if (childInsertError && !isSchemaError(childInsertError)) throw childInsertError;
         }
 
         const refreshed = await refresh();
@@ -224,13 +261,21 @@ export function useContractClauseLibrary(templateType = "generic") {
       setError("");
 
       try {
-        const { error: deactivateError } = await supabase
+        let response = await supabase
           .from("contract_clause_library")
           .update({ is_active: false })
           .or(`id.eq.${id},parent_clause_id.eq.${id}`)
           .eq("user_id", user.id);
 
-        if (deactivateError) throw deactivateError;
+        if (response.error && isSchemaError(response.error)) {
+          response = await supabase
+            .from("contract_clause_library")
+            .delete()
+            .eq("id", id)
+            .eq("user_id", user.id);
+        }
+
+        if (response.error) throw response.error;
         await refresh();
         return true;
       } catch (deleteError) {
