@@ -96,7 +96,7 @@ export const renderClausesHtml = (clauses = []) => {
       ${articles
         .map((article, articleIndex) => {
           const articleNo = articleIndex + 1;
-          const subClauses = article.clauses || article.subClauses || [];
+          const subClauses = article.clauses || article.subclauses || article.subClauses || [];
 
           return `
             <article class="contract-clause">

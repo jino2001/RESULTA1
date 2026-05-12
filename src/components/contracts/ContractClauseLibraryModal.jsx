@@ -113,7 +113,7 @@ export default function ContractClauseLibraryModal({
                 <div className="space-y-1">
                   {(item.clauses || []).slice(0, 3).map((clause, index) => (
                     <p key={clause.id || index} className="text-xs text-muted-foreground line-clamp-2">
-                      {index + 1}. {clause.text}
+                      {index + 1}. {clause.title || clause.content}
                     </p>
                   ))}
                 </div>

@@ -24,18 +24,24 @@ export const DOC_TYPE_TO_CONTRACT_LIBRARY_TYPE = {
 export const createEmptyContractArticle = () => ({
   id: makeId(),
   title: "",
-  clauses: [{ id: makeId(), text: "", order: 1 }],
+  content: "",
+  clauses: [{ id: makeId(), title: "1.1", text: "", content: "", order: 1 }],
   order: 1,
 });
 
 export const cloneContractArticle = (article) => ({
   id: makeId(),
   title: article?.title || "",
-  clauses: (article?.clauses || []).map((clause, index) => ({
-    id: makeId(),
-    text: clause?.text || clause?.content || "",
-    order: index + 1,
-  })),
+  content: article?.content || "",
+  clauses: (article?.clauses || article?.subclauses || article?.subClauses || []).map(
+    (clause, index) => ({
+      id: makeId(),
+      title: clause?.title || `${index + 1}`,
+      text: clause?.text || clause?.content || "",
+      content: clause?.content || clause?.text || "",
+      order: index + 1,
+    }),
+  ),
   sourceLibraryId: article?.sourceLibraryId || null,
   order: 1,
 });
@@ -44,11 +50,16 @@ export const renumberContractArticles = (articles = []) =>
   (articles || []).map((article, articleIndex) => ({
     id: article?.id || makeId(),
     title: article?.title || "",
-    clauses: (article?.clauses || article?.subClauses || []).map((clause, clauseIndex) => ({
-      id: clause?.id || makeId(),
-      text: clause?.text || clause?.content || "",
-      order: clauseIndex + 1,
-    })),
+    content: article?.content || "",
+    clauses: (article?.clauses || article?.subclauses || article?.subClauses || []).map(
+      (clause, clauseIndex) => ({
+        id: clause?.id || makeId(),
+        title: clause?.title || `${articleIndex + 1}.${clauseIndex + 1}`,
+        text: clause?.text || clause?.content || "",
+        content: clause?.content || clause?.text || "",
+        order: clauseIndex + 1,
+      }),
+    ),
     sourceLibraryId: article?.sourceLibraryId || null,
     order: articleIndex + 1,
   }));
@@ -58,35 +69,50 @@ export const normalizeContractArticles = (articles = []) =>
     (articles || [])
       .map((article) => {
         const content = String(article?.content ?? "").trim();
-        const clauses = (article?.clauses || article?.subClauses || [])
-          .map((clause) => ({
-            id: clause?.id || makeId(),
-            text: String(clause?.text ?? clause?.content ?? "").trim(),
-          }))
+        const clauses = (article?.clauses || article?.subclauses || article?.subClauses || [])
+          .map((clause) => {
+            const text = String(clause?.text ?? clause?.content ?? "").trim();
+            return {
+              id: clause?.id || makeId(),
+              title: String(clause?.title ?? "").trim(),
+              text,
+              content: text,
+            };
+          })
           .filter((clause) => clause.text.length > 0);
 
         return {
           id: article?.id || makeId(),
           title: String(article?.title ?? "").trim(),
+          content,
           clauses:
             clauses.length > 0 || !content
               ? clauses
-              : [{ id: makeId(), text: content }],
+              : [{ id: makeId(), title: "1.1", text: content, content }],
         };
       })
-      .filter((article) => article.title.length > 0 || article.clauses.length > 0),
+      .filter((article) => article.title.length > 0 || article.content.length > 0 || article.clauses.length > 0),
   );
+
+export const toLibraryClauses = (articles = []) =>
+  normalizeContractArticles(articles).map((article, articleIndex) => ({
+    id: article.id,
+    title: article.title,
+    content: article.content || "",
+    order: articleIndex + 1,
+    subclauses: article.clauses.map((clause, clauseIndex) => ({
+      id: clause.id,
+      title: clause.title || `${articleIndex + 1}.${clauseIndex + 1}`,
+      content: clause.text || clause.content || "",
+      order: clauseIndex + 1,
+    })),
+  }));
 
 export const toPdfContractArticles = (articles = []) =>
   normalizeContractArticles(articles).map((article) => ({
     ...article,
     subClauses: article.clauses.map((clause) => ({
       ...clause,
-      content: clause.text,
+      content: clause.text || clause.content,
     })),
   }));
-
-export const articlesForLibrary = (article) => ({
-  title: String(article?.title || "").trim() || "უსათაურო მუხლი",
-  clauses: normalizeContractArticles([article])[0]?.clauses || [],
-});

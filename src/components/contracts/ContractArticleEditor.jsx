@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 
 export default function ContractArticleEditor({
   article,
@@ -8,7 +8,6 @@ export default function ContractArticleEditor({
   onUpdate,
   onRemove,
   onMove,
-  onSave,
 }) {
   const updateClause = (clauseIndex, patch) => {
     const nextClauses = [...(article.clauses || [])];
@@ -51,14 +50,6 @@ export default function ContractArticleEditor({
             title="ქვემოთ"
           >
             <ArrowDown size={14} />
-          </button>
-          <button
-            type="button"
-            onClick={onSave}
-            className="p-2 rounded-lg text-muted-foreground hover:text-primary hover:bg-card transition"
-            title="მუხლის ბიბლიოთეკაში შენახვა"
-          >
-            <Save size={14} />
           </button>
           <button
             type="button"

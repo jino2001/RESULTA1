@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { useContractClauseLibrary } from "../../hooks/useContractClauseLibrary";
 import {
-  articlesForLibrary,
   cloneContractArticle,
   createEmptyContractArticle,
   renumberContractArticles,
@@ -15,9 +14,10 @@ export default function ContractBuilder({ title, documentType, articles, setArti
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [showAllTypes, setShowAllTypes] = useState(false);
   const [search, setSearch] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
   const userTouchedRef = useRef(false);
   const autoLoadedTypeRef = useRef("");
-  const { items, currentTypeItems, loading, saving, error, saveClause, deleteClause } =
+  const { items, currentTypeItems, loading, saving, error, saveLibrary, deleteLibrary } =
     useContractClauseLibrary(documentType);
 
   const numberedArticles = useMemo(
@@ -31,6 +31,9 @@ export default function ContractBuilder({ title, documentType, articles, setArti
   };
 
   useEffect(() => {
+    if (autoLoadedTypeRef.current !== documentType) {
+      userTouchedRef.current = false;
+    }
     if (loading || autoLoadedTypeRef.current === documentType || currentTypeItems.length === 0) {
       return;
     }
@@ -72,46 +75,28 @@ export default function ContractBuilder({ title, documentType, articles, setArti
     commit(nextArticles);
   };
 
-  const saveArticleToLibrary = async (article) => {
-    const libraryArticle = articlesForLibrary(article);
-    const saved = await saveClause({
-      id: article.sourceLibraryId || null,
-      title: libraryArticle.title,
-      category: title || "ზოგადი",
-      clauses: libraryArticle.clauses,
+  const saveAllArticles = async () => {
+    setStatusMessage("");
+    const saved = await saveLibrary({
+      title,
+      category: "contracts",
+      clauses: numberedArticles,
     });
-    if (saved?.id && article.sourceLibraryId !== saved.id) {
-      const nextArticles = numberedArticles.map((current) =>
-        current.id === article.id ? { ...current, sourceLibraryId: saved.id } : current,
-      );
-      setArticles(nextArticles);
-    }
+    setStatusMessage(
+      saved ? "მუხლები წარმატებით შეინახა" : "მუხლების შენახვა ვერ მოხერხდა",
+    );
   };
 
   const insertSavedArticle = (item) => {
     commit([
       ...numberedArticles,
-      {
-        ...cloneContractArticle({
-          title: item.title,
-          clauses: item.clauses,
-        }),
-        sourceLibraryId: item.id,
-      },
+      ...renumberContractArticles(item.clauses || []).map((article) => cloneContractArticle(article)),
     ]);
     setLibraryOpen(false);
   };
 
   const editSavedArticle = (item) => {
-    commit([
-      {
-        ...cloneContractArticle({
-          title: item.title,
-          clauses: item.clauses,
-        }),
-        sourceLibraryId: item.id,
-      },
-    ]);
+    commit(renumberContractArticles(item.clauses || []).map((article) => cloneContractArticle(article)));
     setLibraryOpen(false);
   };
 
@@ -122,9 +107,22 @@ export default function ContractBuilder({ title, documentType, articles, setArti
           <h4 className="text-sm font-bold">{title}</h4>
           {loading && <p className="text-xs text-muted-foreground mt-1">მუხლების ბიბლიოთეკა იტვირთება...</p>}
           {error && <p className="text-xs text-amber-300 mt-1">{error}</p>}
+          {statusMessage && (
+            <p className={`text-xs mt-1 ${statusMessage.includes("წარმატებით") ? "text-green-400" : "text-red-400"}`}>
+              {statusMessage}
+            </p>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <SavedClausePicker onOpen={() => setLibraryOpen(true)} />
+          <button
+            type="button"
+            onClick={saveAllArticles}
+            disabled={saving || loading}
+            className="text-xs bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-60 rounded-lg flex items-center gap-1 px-3 py-2 font-bold transition"
+          >
+            {saving ? "ინახება..." : "მუხლების შენახვა"}
+          </button>
           <button
             type="button"
             onClick={addArticle}
@@ -147,7 +145,6 @@ export default function ContractBuilder({ title, documentType, articles, setArti
             onUpdate={(patch) => updateArticle(index, patch)}
             onRemove={() => removeArticle(index)}
             onMove={(direction) => moveArticle(index, direction)}
-            onSave={() => saveArticleToLibrary(article)}
           />
         ))}
       </div>
@@ -164,7 +161,7 @@ export default function ContractBuilder({ title, documentType, articles, setArti
         error={error}
         onInsert={insertSavedArticle}
         onEdit={editSavedArticle}
-        onDelete={deleteClause}
+        onDelete={deleteLibrary}
         onClose={() => setLibraryOpen(false)}
       />
     </div>
