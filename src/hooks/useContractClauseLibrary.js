@@ -16,7 +16,6 @@ const normalizeLibraryRow = (row = {}, user) => ({
   id: row.id,
   user_id: row.user_id || user?.id || "",
   document_type: row.document_type || "generic",
-  template_type: row.document_type || "generic",
   title: row.title || "ხელშეკრულების მუხლები",
   category: row.category || "contracts",
   clauses: normalizeContractArticles(row.clauses || []),
@@ -53,10 +52,10 @@ export function useContractClauseLibrary(documentType = "generic") {
 
       const { data, error: queryError } = await supabase
         .from("contract_clause_library")
-        .select("id,user_id,document_type,title,category,clauses,created_at,updated_at")
+        .select("*")
         .eq("user_id", user.id)
         .order("document_type", { ascending: true })
-        .order("updated_at", { ascending: false });
+        .order("created_at", { ascending: true });
 
       if (queryError) throw queryError;
 
@@ -89,39 +88,61 @@ export function useContractClauseLibrary(documentType = "generic") {
 
       try {
         const normalizedClauses = toLibraryClauses(clauses);
-        const existing = currentLibrary;
+        const payload = {
+          user_id: user.id,
+          document_type: documentType,
+          title,
+          category,
+          clauses: normalizedClauses,
+        };
+
         let savedRow = null;
+        const upsertResponse = await supabase
+          .from("contract_clause_library")
+          .upsert(payload, { onConflict: "user_id,document_type" })
+          .select("*")
+          .single();
 
-        if (existing?.id) {
-          const { data, error: updateError } = await supabase
+        if (upsertResponse.error) {
+          logSupabaseError("Contract clause library upsert failed; trying scoped fallback", upsertResponse.error);
+
+          const { data: existingRows, error: selectError } = await supabase
             .from("contract_clause_library")
-            .update({
-              title,
-              category,
-              clauses: normalizedClauses,
-            })
-            .eq("id", existing.id)
+            .select("*")
             .eq("user_id", user.id)
-            .select("id,user_id,document_type,title,category,clauses,created_at,updated_at")
-            .single();
+            .eq("document_type", documentType)
+            .limit(1);
 
-          if (updateError) throw updateError;
-          savedRow = data;
+          if (selectError) throw selectError;
+
+          const existing = existingRows?.[0] || null;
+          if (existing?.id) {
+            const { data, error: updateError } = await supabase
+              .from("contract_clause_library")
+              .update({
+                title,
+                category,
+                clauses: normalizedClauses,
+              })
+              .eq("id", existing.id)
+              .eq("user_id", user.id)
+              .select("*")
+              .single();
+
+            if (updateError) throw updateError;
+            savedRow = data;
+          } else {
+            const { data, error: insertError } = await supabase
+              .from("contract_clause_library")
+              .insert(payload)
+              .select("*")
+              .single();
+
+            if (insertError) throw insertError;
+            savedRow = data;
+          }
         } else {
-          const { data, error: insertError } = await supabase
-            .from("contract_clause_library")
-            .insert({
-              user_id: user.id,
-              document_type: documentType,
-              title,
-              category,
-              clauses: normalizedClauses,
-            })
-            .select("id,user_id,document_type,title,category,clauses,created_at,updated_at")
-            .single();
-
-          if (insertError) throw insertError;
-          savedRow = data;
+          savedRow = upsertResponse.data;
         }
 
         const normalized = normalizeLibraryRow(savedRow, user);
@@ -140,7 +161,7 @@ export function useContractClauseLibrary(documentType = "generic") {
         setSaving(false);
       }
     },
-    [currentLibrary, documentType, user],
+    [documentType, user],
   );
 
   const deleteLibrary = useCallback(
