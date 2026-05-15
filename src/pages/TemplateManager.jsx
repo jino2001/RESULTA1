@@ -19,6 +19,7 @@ import { supabase } from "../lib/supabaseClient";
 import { buildDocumentHtml, renderTemplate } from "../utils/templateRenderer";
 import { getSampleData } from "../utils/sampleTemplateData";
 import { getDefaultTemplate } from "../templates/defaultDocumentTemplates";
+import { canUseFeature } from "../utils/planFeatures";
 
 const DOCUMENT_TYPES = [
   { value: "invoice", label: "ინვოისი" },
@@ -91,7 +92,7 @@ function ErrorText({ children }) {
 }
 
 export default function TemplateManager() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const {
     templates,
     loading,
@@ -123,6 +124,7 @@ export default function TemplateManager() {
   const [selectedPreviewId, setSelectedPreviewId] = useState(null);
   const [templatesVersion, setTemplatesVersion] = useState(0);
   const isAdmin = Boolean(user?.isAdmin);
+  const canManageTemplates = isAdmin || canUseFeature(profile || user, "templateManagement");
   const targetUserEmail = "";
 
   useEffect(() => {
@@ -266,8 +268,8 @@ export default function TemplateManager() {
       html: form.html,
       css: form.css,
       isActive: true,
-      isAdminTemplate: true,
-      assignedProfileId: form.assignedProfileId || "",
+      isAdminTemplate: isAdmin,
+      assignedProfileId: isAdmin ? form.assignedProfileId || "" : user?.id || "",
     };
 
     if (editingId) {
@@ -334,7 +336,7 @@ export default function TemplateManager() {
     );
   }
 
-  if (!isAdmin) {
+  if (!canManageTemplates) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <div className="bg-card border border-border rounded-2xl p-8 max-w-lg text-center">

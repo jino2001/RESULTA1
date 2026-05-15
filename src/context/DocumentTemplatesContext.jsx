@@ -3,7 +3,7 @@ import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
 import { useLocation } from "react-router-dom";
 import { getDefaultTemplate } from "../templates/defaultDocumentTemplates";
-import { limitTemplatesForPlan } from "../utils/planFeatures";
+import { canUseFeature, limitTemplatesForPlan } from "../utils/planFeatures";
 
 const DocumentTemplatesContext = createContext(null);
 
@@ -185,6 +185,7 @@ export function DocumentTemplatesProvider({ children }) {
   const { user, profile } = useAuth();
   const location = useLocation();
   const isAdmin = Boolean(user?.isAdmin);
+  const canManageTemplates = isAdmin || canUseFeature(profile || user, "templateManagement");
 
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -269,7 +270,7 @@ export function DocumentTemplatesProvider({ children }) {
 
   const addTemplate = useCallback(
     async (data = {}) => {
-      if (!user?.id || !isAdmin) return null;
+      if (!user?.id || !canManageTemplates) return null;
 
       setSaving(true);
       setError(null);
@@ -278,7 +279,8 @@ export function DocumentTemplatesProvider({ children }) {
         const payload = toSupabasePayload(
           {
             ...data,
-            isAdminTemplate: true,
+            isAdminTemplate: isAdmin,
+            assignedProfileId: isAdmin ? data.assignedProfileId : user.id,
             createdBy: user.id,
           },
           user.id,
@@ -310,19 +312,27 @@ export function DocumentTemplatesProvider({ children }) {
         setSaving(false);
       }
     },
-    [isAdmin, loadTemplates, user?.id],
+    [canManageTemplates, isAdmin, loadTemplates, user?.id],
   );
 
   const updateTemplate = useCallback(
     async (id, updates = {}) => {
-      if (!user?.id || !isAdmin || !id || String(id).startsWith("fallback_")) return false;
+      if (!user?.id || !canManageTemplates || !id || String(id).startsWith("fallback_")) return false;
 
       setSaving(true);
       setError(null);
 
       try {
         const current = templates.find((template) => String(template.id) === String(id));
-        const payload = toSupabasePayload({ ...current, ...updates }, user.id);
+        const assignedProfileId = Object.prototype.hasOwnProperty.call(updates, "assignedProfileId")
+          ? updates.assignedProfileId
+          : current?.assignedProfileId;
+        const payload = toSupabasePayload({
+          ...current,
+          ...updates,
+          assignedProfileId: isAdmin ? assignedProfileId : user.id,
+          isAdminTemplate: isAdmin,
+        }, user.id);
         delete payload.created_by;
 
         if (payload.is_default) {
@@ -350,12 +360,12 @@ export function DocumentTemplatesProvider({ children }) {
         setSaving(false);
       }
     },
-    [isAdmin, loadTemplates, templates, user?.id],
+    [canManageTemplates, isAdmin, loadTemplates, templates, user?.id],
   );
 
   const deleteTemplate = useCallback(
     async (id) => {
-      if (!user?.id || !isAdmin || !id || String(id).startsWith("fallback_")) return false;
+      if (!user?.id || !canManageTemplates || !id || String(id).startsWith("fallback_")) return false;
 
       setSaving(true);
       setError(null);
@@ -374,7 +384,7 @@ export function DocumentTemplatesProvider({ children }) {
         setSaving(false);
       }
     },
-    [isAdmin, loadTemplates, user?.id],
+    [canManageTemplates, loadTemplates, user?.id],
   );
 
   const setActiveTemplate = useCallback(
@@ -385,7 +395,7 @@ export function DocumentTemplatesProvider({ children }) {
   const setDefaultTemplate = useCallback(
     async (id, templateType) => {
       if (!user?.id || !id || String(id).startsWith("fallback_")) return false;
-      if (!isAdmin) return false;
+      if (!canManageTemplates) return false;
 
       const type = normalizeTemplateType(templateType || templates.find((template) => String(template.id) === String(id))?.templateType);
       setSaving(true);
@@ -414,7 +424,7 @@ export function DocumentTemplatesProvider({ children }) {
         setSaving(false);
       }
     },
-    [isAdmin, loadTemplates, templates, user?.id],
+    [canManageTemplates, loadTemplates, templates, user?.id],
   );
 
   const getTemplatesByType = useCallback(

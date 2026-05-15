@@ -13,6 +13,7 @@ export const PRODUCT_LIMIT_MESSAGE =
   "Start პაკეტში შეგიძლიათ 100 პროდუქტის/სერვისის დამატება.";
 
 export const STARTER_999_PLAN = "starter_999";
+export const BUSINESS_1999_PLAN = "business_1999";
 
 const PLAN_ALIASES = {
   basic: STARTER_999_PLAN,
@@ -46,27 +47,62 @@ export const PLAN_FEATURES = {
     templateManagement: false,
     customTemplates: false,
   },
+  [BUSINESS_1999_PLAN]: {
+    fullAccess: true,
+    invoices: true,
+    acceptanceActs: true,
+    clients: true,
+    products: true,
+    settings: true,
+    companyDataEdit: true,
+    bankDetailsEdit: true,
+    logoUpload: true,
+    signatureUpload: true,
+    pdfExport: true,
+    basicDocuments: true,
+    contracts: true,
+    expenses: true,
+    sales: true,
+    purchases: true,
+    inventory: true,
+    fullAnalytics: true,
+    excelExport: true,
+    templateManagement: true,
+    customTemplates: true,
+  },
 };
 
 export const normalizePlan = (plan) => PLAN_ALIASES[String(plan || "").trim()] || String(plan || "").trim();
 
 export const getUserPlan = (userOrProfile) =>
   normalizePlan(
-    userOrProfile?.subscription?.plan ||
+    userOrProfile?.plan_code ||
+      userOrProfile?.planCode ||
+      userOrProfile?.profile?.plan_code ||
+      userOrProfile?.profile?.planCode ||
+      userOrProfile?.subscription?.plan ||
       userOrProfile?.subscription_plan ||
       userOrProfile?.profile?.subscription_plan ||
       "free",
   );
 
 export const isStarter999Plan = (plan) => normalizePlan(plan) === STARTER_999_PLAN;
+export const isBusiness1999Plan = (plan) => normalizePlan(plan) === BUSINESS_1999_PLAN;
 
 export const getPlanFeatures = (userOrProfile) => {
   const plan = getUserPlan(userOrProfile);
   return PLAN_FEATURES[plan] || null;
 };
 
+export const hasFullAccess = (userOrProfile) => {
+  const plan = getUserPlan(userOrProfile);
+  const features = PLAN_FEATURES[plan];
+  return plan === BUSINESS_1999_PLAN || features?.fullAccess === true;
+};
+
 export const canUseFeature = (userOrProfile, feature) => {
   if (userOrProfile?.role === "admin" || userOrProfile?.isAdmin) return true;
+  if (hasFullAccess(userOrProfile)) return true;
 
   const features = getPlanFeatures(userOrProfile);
   if (!features) return true;
@@ -88,6 +124,7 @@ export const isInCurrentMonth = (value) => {
 export const limitTemplatesForPlan = (templates = [], userOrProfile, templateType) => {
   const features = getPlanFeatures(userOrProfile);
   if (!features) return templates;
+  if (features.fullAccess === true || hasFullAccess(userOrProfile)) return templates;
 
   const type = String(templateType || "");
   const limit =

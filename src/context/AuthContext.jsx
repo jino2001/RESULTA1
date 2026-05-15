@@ -11,7 +11,7 @@ import { supabase } from "../lib/supabaseClient";
 
 const AuthContext = createContext();
 const profileSelect =
-  "id, full_name, company_name, phone, role, subscription_status, subscription_plan, subscription_expires_at";
+  "id, full_name, company_name, phone, role, plan_code, subscription_status, subscription_plan, subscription_expires_at";
 
 const firstFilled = (...values) =>
   values.find((value) => typeof value === "string" && value.trim())?.trim();
@@ -48,7 +48,8 @@ const normalizeUser = (supabaseUser, profile = null) => {
     subscription: profile
       ? {
           status: profile.subscription_status,
-          plan: profile.subscription_plan,
+          plan: profile.plan_code || profile.subscription_plan,
+          planCode: profile.plan_code || "",
           expiresAt: profile.subscription_expires_at,
         }
       : null,
