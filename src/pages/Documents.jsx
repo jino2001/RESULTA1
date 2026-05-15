@@ -10,6 +10,7 @@ import { generateLeaseContractPDF } from "../pdf/leaseContractPdf";
 import { generateReconciliationActPDF } from "../pdf/reconciliationActPdf";
 import { PDF_DESIGNS } from "../pdf/pdfDesigns";
 import { useDocumentTemplates } from "../context/DocumentTemplatesContext";
+import { useAuth } from "../context/AuthContext";
 import { exportHtmlAsPdf } from "../utils/exportHtmlAsPdf";
 
 import {
@@ -245,6 +246,44 @@ const DOCUMENT_TYPE_TO_TEMPLATE_TYPE = {
   reconciliation: "reconciliation_act",
 };
 
+const TEMPLATE_TYPE_TO_DOCUMENT_TYPE = Object.entries(DOCUMENT_TYPE_TO_TEMPLATE_TYPE).reduce(
+  (acc, [documentType, templateType]) => ({
+    ...acc,
+    [templateType]: documentType,
+  }),
+  {},
+);
+
+const documentsStorageKey = (userId) => `documents:${userId}`;
+
+const safeParseDocuments = (value) => {
+  try {
+    const parsed = JSON.parse(value || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const getStoredDocuments = (userId) => {
+  if (!userId) return [];
+  return safeParseDocuments(localStorage.getItem(documentsStorageKey(userId)));
+};
+
+const getDocHistoryType = (doc = {}) => {
+  const rawType =
+    doc.type ||
+    doc.document_type ||
+    doc.documentType ||
+    doc.document_key ||
+    doc.documentKey ||
+    doc.template_type ||
+    doc.templateType ||
+    "";
+
+  return TEMPLATE_TYPE_TO_DOCUMENT_TYPE[rawType] || rawType;
+};
+
 const COLOR_MAP = {
   purple: { bg: "bg-primary/10", border: "border-primary/30", text: "text-primary", gradient: "from-primary/20 to-purple-500/5" },
   blue:   { bg: "bg-blue-500/10",   border: "border-blue-500/30",   text: "text-blue-400",   gradient: "from-blue-500/20 to-blue-500/5" },
@@ -298,6 +337,7 @@ function TemplateCard({ template, onClick }) {
 /* ───── MAIN ────────────────────────────────────────────── */
 export default function Documents() {
   const { settings } = useSettings();
+  const { user } = useAuth();
   const { templates, getActiveTemplate } = useDocumentTemplates();
 
   const [docType, setDocType] = useState("");
@@ -494,11 +534,21 @@ export default function Documents() {
   ]));
 
   useEffect(() => {
-    setDocuments(JSON.parse(localStorage.getItem("documents") || "[]"));
-  }, []);
+    if (!user?.id) {
+      setDocuments([]);
+      return;
+    }
+
+    setDocuments(getStoredDocuments(user.id));
+  }, [user?.id]);
 
   const saveDocuments = (list) => {
-    localStorage.setItem("documents", JSON.stringify(list));
+    if (!user?.id) {
+      setDocuments([]);
+      return;
+    }
+
+    localStorage.setItem(documentsStorageKey(user.id), JSON.stringify(list));
     setDocuments(list);
   };
 
@@ -537,7 +587,18 @@ export default function Documents() {
   };
 
   const createSalaryDoc = async () => {
-    const newDoc = { id: Date.now(), type: "salary", data: salaryForm, createdAt: new Date().toISOString() };
+    const newDoc = {
+      id: Date.now(),
+      userId: user?.id || null,
+      user_id: user?.id || null,
+      type: "salary",
+      document_type: "salary",
+      document_key: "salary",
+      template_type: DOCUMENT_TYPE_TO_TEMPLATE_TYPE.salary,
+      template_id: selectedContractTemplate?.id || null,
+      data: salaryForm,
+      createdAt: new Date().toISOString(),
+    };
     saveDocuments([...documents, newDoc]);
     if (selectedContractTemplate?.html) {
       const exported = await exportSelectedTemplate({
@@ -565,9 +626,15 @@ export default function Documents() {
     const pdfClauses = toPdfContractArticles(cleanedClauses);
     const newDoc = {
       id: Date.now(),
+      userId: user?.id || null,
+      user_id: user?.id || null,
       type: "rental",
+      document_type: "rental",
+      document_key: "rental",
+      template_type: DOCUMENT_TYPE_TO_TEMPLATE_TYPE.rental,
       data: rentalForm,
       clauses: cleanedClauses,
+      template_id: selectedContractTemplate?.id || null,
       documentTemplateId: selectedContractTemplate?.id || null,
       documentTemplateName: selectedContractTemplate?.name || null,
       createdAt: new Date().toISOString(),
@@ -594,9 +661,15 @@ export default function Documents() {
     const pdfClauses = toPdfContractArticles(cleanedClauses);
     const newDoc = {
       id: Date.now(),
+      userId: user?.id || null,
+      user_id: user?.id || null,
       type: "rentalCar",
+      document_type: "rentalCar",
+      document_key: "rentalCar",
+      template_type: DOCUMENT_TYPE_TO_TEMPLATE_TYPE.rentalCar,
       data: rentalCarForm,
       clauses: cleanedClauses,
+      template_id: selectedContractTemplate?.id || null,
       documentTemplateId: selectedContractTemplate?.id || null,
       documentTemplateName: selectedContractTemplate?.name || null,
       createdAt: new Date().toISOString(),
@@ -623,9 +696,15 @@ export default function Documents() {
     const pdfClauses = toPdfContractArticles(cleanedClauses);
     const newDoc = {
       id: Date.now(),
+      userId: user?.id || null,
+      user_id: user?.id || null,
       type: "lease",
+      document_type: "lease",
+      document_key: "lease",
+      template_type: DOCUMENT_TYPE_TO_TEMPLATE_TYPE.lease,
       data: leaseForm,
       clauses: cleanedClauses,
+      template_id: selectedContractTemplate?.id || null,
       documentTemplateId: selectedContractTemplate?.id || null,
       documentTemplateName: selectedContractTemplate?.name || null,
       createdAt: new Date().toISOString(),
@@ -651,7 +730,13 @@ export default function Documents() {
   const createReconciliationDoc = async () => {
     const newDoc = {
       id: Date.now(),
+      userId: user?.id || null,
+      user_id: user?.id || null,
       type: "reconciliation",
+      document_type: "reconciliation",
+      document_key: "reconciliation",
+      template_type: DOCUMENT_TYPE_TO_TEMPLATE_TYPE.reconciliation,
+      template_id: selectedContractTemplate?.id || null,
       data: reconciliationForm,
       createdAt: new Date().toISOString(),
     };
@@ -687,6 +772,19 @@ export default function Documents() {
   }, [documents]);
 
   const currentTemplate = DOC_TEMPLATES.find((t) => t.type === docType);
+  const historyDocuments = useMemo(() => {
+    const userDocuments = documents.filter(
+      (doc) =>
+        !user?.id ||
+        doc.user_id === user.id ||
+        doc.userId === user.id ||
+        (!doc.user_id && !doc.userId),
+    );
+
+    if (!docType) return userDocuments;
+
+    return userDocuments.filter((doc) => getDocHistoryType(doc) === docType);
+  }, [docType, documents, user?.id]);
 
   return (
     <div className="space-y-6 pb-10 text-foreground">
@@ -982,10 +1080,10 @@ export default function Documents() {
             <FileText className="text-primary" size={16} />
             <h3 className="text-sm font-bold">ბოლო დოკუმენტები</h3>
           </div>
-          <span className="text-xs text-muted-foreground">{documents.length} სულ</span>
+          <span className="text-xs text-muted-foreground">{historyDocuments.length} სულ</span>
         </div>
 
-        {documents.length === 0 ? (
+        {historyDocuments.length === 0 ? (
           <div className="p-12 text-center">
             <FileText className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
             <p className="text-sm text-muted-foreground">დოკუმენტები ჯერ არ არსებობს</p>
@@ -1013,8 +1111,9 @@ export default function Documents() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
-                {documents.slice().reverse().map((doc) => {
-                  const tpl = DOC_TEMPLATES.find((t) => t.type === doc.type);
+                {historyDocuments.slice().reverse().map((doc) => {
+                  const historyType = getDocHistoryType(doc);
+                  const tpl = DOC_TEMPLATES.find((t) => t.type === historyType);
                   const c = tpl ? COLOR_MAP[tpl.color] : COLOR_MAP.purple;
                   const Icon = tpl?.icon || FileText;
                   return (
@@ -1026,7 +1125,7 @@ export default function Documents() {
                           </div>
                           <div>
                             <p className="text-sm font-medium text-foreground">
-                              {DOC_LABELS[doc.type] || "დოკუმენტი"}
+                              {DOC_LABELS[historyType] || "დოკუმენტი"}
                             </p>
                             <p className="text-[10px] text-muted-foreground font-mono">
                               DOC-{String(doc.id).slice(-6)}
@@ -1035,7 +1134,7 @@ export default function Documents() {
                         </div>
                       </td>
                       <td className="px-6 py-4 text-sm text-muted-foreground">
-                        {DOC_LABELS[doc.type] || doc.type}
+                        {DOC_LABELS[historyType] || historyType}
                       </td>
                       <td className="px-6 py-4 text-xs font-mono text-muted-foreground">
                         {formatDate(doc.createdAt)}
