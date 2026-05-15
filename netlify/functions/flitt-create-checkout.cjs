@@ -8,20 +8,10 @@ const PLAN_PRICES = {
     amount: 999,
     displayPrice: "9.99₾",
   },
-  basic: {
-    label: "Basic",
-    amount: 999,
-    displayPrice: "9.99₾",
-  },
-  standard: {
-    label: "Standard",
+  business_1999: {
+    label: "Business",
     amount: 1999,
     displayPrice: "19.99₾",
-  },
-  premium: {
-    label: "Premium",
-    amount: 3999,
-    displayPrice: "39.99₾",
   },
 };
 

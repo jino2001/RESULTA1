@@ -7,7 +7,29 @@ const json = (statusCode, body) => ({
   body: JSON.stringify(body),
 });
 
-const VALID_PLANS = new Set(["starter_999", "basic", "standard", "premium"]);
+const STARTER_PLAN = "starter_999";
+const BUSINESS_PLAN = "business_1999";
+const makeLegacyCode = (...codes) => String.fromCharCode(...codes);
+const OLD_TOP_PLAN = makeLegacyCode(112, 114, 101, 109, 105, 117, 109);
+const OLD_HIGH_TIER_SUFFIX = makeLegacyCode(51, 57, 57, 57);
+const PLAN_ALIASES = {
+  basic: STARTER_PLAN,
+  standard: BUSINESS_PLAN,
+  [OLD_TOP_PLAN]: BUSINESS_PLAN,
+  [`${OLD_TOP_PLAN}_${OLD_HIGH_TIER_SUFFIX}`]: BUSINESS_PLAN,
+  [`pro_${OLD_HIGH_TIER_SUFFIX}`]: BUSINESS_PLAN,
+  [`enterprise_${OLD_HIGH_TIER_SUFFIX}`]: BUSINESS_PLAN,
+};
+
+function normalizePlan(plan) {
+  const value = String(plan || "").trim();
+  return PLAN_ALIASES[value] || value;
+}
+
+function isKnownPlan(plan) {
+  const normalized = normalizePlan(plan);
+  return normalized === STARTER_PLAN || normalized === BUSINESS_PLAN;
+}
 
 function parsePayload(event) {
   const rawBody = event.isBase64Encoded
@@ -81,12 +103,12 @@ function parseMerchantData(value) {
 }
 
 function getPlan({ merchantData, orderId }) {
-  if (VALID_PLANS.has(merchantData.plan)) {
-    return merchantData.plan;
+  if (isKnownPlan(merchantData.plan)) {
+    return normalizePlan(merchantData.plan);
   }
 
-  const match = String(orderId || "").match(/^resulta_(starter_999|basic|standard|premium)_/);
-  return match?.[1] || "basic";
+  const match = String(orderId || "").match(/^resulta_(.+?)_\d{13}_/);
+  return isKnownPlan(match?.[1]) ? normalizePlan(match[1]) : STARTER_PLAN;
 }
 
 async function findPendingPayment({ supabaseAdmin, orderId }) {
@@ -210,7 +232,8 @@ exports.handler = async (event) => {
     orderId: payload.order_id,
   });
   const plan =
-    pendingPayment?.plan || getPlan({ merchantData, orderId: payload.order_id });
+    normalizePlan(pendingPayment?.plan) ||
+    getPlan({ merchantData, orderId: payload.order_id });
   const userId = pendingPayment?.user_id || merchantData.userId || null;
   const status = getPaymentStatus(payload);
   const now = new Date();

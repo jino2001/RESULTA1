@@ -18,27 +18,19 @@ import { hasProfileAccess } from "../utils/subscriptionAccess";
 const plans = [
   {
     id: "starter_999",
-    name: "Basic",
+    name: "Start",
     price: "9.99₾",
     description: "საწყისი გეგმა მცირე ბიზნესისთვის",
     features: ["ინვოისები", "კლიენტები", "ძირითადი რეპორტები"],
   },
   {
-    id: "standard",
-    name: "Standard",
+    id: "business_1999",
+    name: "Business",
     price: "19.99₾",
     description: "ყოველდღიური ოპერაციების სრული მართვა",
-    features: ["გაყიდვები და შესყიდვები", "მარაგები", "დოკუმენტები"],
-  },
-  {
-    id: "premium",
-    name: "Premium",
-    price: "39.99₾",
-    description: "გაფართოებული შესაძლებლობები მზარდი გუნდისთვის",
-    features: ["ყველა მოდული", "თანამშრომლები", "პრიორიტეტული მხარდაჭერა"],
+    features: ["ყველა მოდული", "დოკუმენტები და შაბლონები", "ანალიტიკა და ექსპორტები"],
   },
 ];
-
 const checkoutEndpoint = "/.netlify/functions/flitt-create-checkout";
 
 const readCheckoutResponse = async (response) => {
@@ -235,7 +227,7 @@ export default function Paywall() {
           </div>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid gap-4 lg:grid-cols-2">
           {plans.map((plan) => {
             const loading = paymentLoadingPlan === plan.id;
 

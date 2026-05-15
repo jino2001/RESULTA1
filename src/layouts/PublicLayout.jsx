@@ -19,7 +19,7 @@ export default function PublicLayout({ children, wide = false }) {
           bg-gradient-surface  
           backdrop-blur-2xl
           border border-glow/20
-          shadow-premium 
+          shadow-2xl
           animate-fade-in"
         >
           <div className="flex flex-col items-center mb-8">

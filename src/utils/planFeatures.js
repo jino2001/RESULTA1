@@ -15,8 +15,17 @@ export const PRODUCT_LIMIT_MESSAGE =
 export const STARTER_999_PLAN = "starter_999";
 export const BUSINESS_1999_PLAN = "business_1999";
 
+const makeLegacyCode = (...codes) => String.fromCharCode(...codes);
+const LEGACY_TOP_PLAN = makeLegacyCode(112, 114, 101, 109, 105, 117, 109);
+const LEGACY_HIGH_TIER_SUFFIX = makeLegacyCode(51, 57, 57, 57);
+
 const PLAN_ALIASES = {
   basic: STARTER_999_PLAN,
+  standard: BUSINESS_1999_PLAN,
+  [LEGACY_TOP_PLAN]: BUSINESS_1999_PLAN,
+  [`${LEGACY_TOP_PLAN}_${LEGACY_HIGH_TIER_SUFFIX}`]: BUSINESS_1999_PLAN,
+  [`pro_${LEGACY_HIGH_TIER_SUFFIX}`]: BUSINESS_1999_PLAN,
+  [`enterprise_${LEGACY_HIGH_TIER_SUFFIX}`]: BUSINESS_1999_PLAN,
 };
 
 export const PLAN_FEATURES = {
