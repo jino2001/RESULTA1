@@ -24,10 +24,12 @@ import { useInvoices } from "../context/InvoicesContext";
 import { useSettings } from "../context/SettingsContext";
 import { useDocumentTemplates } from "../context/DocumentTemplatesContext";
 import { useFinancial } from "../context/FinancialContext";
+import { useAuth } from "../context/AuthContext";
 import Button from "../components/Button";
 import { generateInvoicePDF } from "../pdf/invoicePdf";
 import { generateAcceptanceActPDF } from "../pdf/acceptanceActPdf";
 import { PDF_DESIGNS } from "../pdf/pdfDesigns";
+import { isStarter999Plan, getUserPlan } from "../utils/planFeatures";
 
 /* ───── UTILS ───────────────────────────────────────────── */
 const formatCurrency = (v = 0) =>
@@ -344,10 +346,12 @@ export default function InvoiceDetails() {
   const navigate = useNavigate();
   const { invoices, updateInvoice, getInvoiceById, loading, error } = useInvoices();
   const { refresh: refreshFinancial } = useFinancial();
+  const { user, profile } = useAuth();
   const { settings } = useSettings();
   const { templates } = useDocumentTemplates();
   const [variant, setVariant] = useState("modern");
   const [detailLoading, setDetailLoading] = useState(false);
+  const isStarterPlan = isStarter999Plan(getUserPlan(profile || user));
 
   const invoice = useMemo(
     () => invoices.find((i) => String(i.id) === String(id)),
@@ -374,19 +378,23 @@ export default function InvoiceDetails() {
   }, [getInvoiceById, id, invoice]);
 
   const invoiceTemplates = useMemo(
-    () =>
-      templates.filter(
+    () => {
+      if (isStarterPlan) return [];
+      return templates.filter(
         (template) => template.documentType === "invoice" && template.html && template.isActive !== false
-      ),
-    [templates]
+      );
+    },
+    [isStarterPlan, templates]
   );
 
   const actTemplates = useMemo(
-    () =>
-      templates.filter(
+    () => {
+      if (isStarterPlan) return [];
+      return templates.filter(
         (template) => template.documentType === "act" && template.html && template.isActive !== false
-      ),
-    [templates]
+      );
+    },
+    [isStarterPlan, templates]
   );
 
   const selectedCustomInvoiceTemplate = useMemo(() => {
@@ -404,6 +412,7 @@ export default function InvoiceDetails() {
   }, [actTemplates, variant]);
 
   useEffect(() => {
+    if (isStarterPlan) return;
     if (!invoice?.documentTemplateId) return;
     if (String(variant).startsWith("template:")) return;
 
@@ -411,7 +420,13 @@ export default function InvoiceDetails() {
       (template) => String(template.id) === String(invoice.documentTemplateId)
     );
     if (exists) setVariant(`template:invoice:${invoice.documentTemplateId}`);
-  }, [invoice?.documentTemplateId, invoiceTemplates, variant]);
+  }, [invoice?.documentTemplateId, invoiceTemplates, isStarterPlan, variant]);
+
+  useEffect(() => {
+    if (isStarterPlan && variant !== "minimal_indigo") {
+      setVariant("minimal_indigo");
+    }
+  }, [isStarterPlan, variant]);
 
   if (loading || detailLoading) {
     return (
@@ -468,8 +483,14 @@ export default function InvoiceDetails() {
     await refreshFinancial?.();
   };
 
-  const variants = PDF_DESIGNS;
-  const builtInVariant = variants.some((item) => item.id === variant) ? variant : "modern";
+  const variants = isStarterPlan
+    ? PDF_DESIGNS.filter((item) => item.id === "minimal_indigo")
+    : PDF_DESIGNS;
+  const builtInVariant = variants.some((item) => item.id === variant)
+    ? variant
+    : isStarterPlan
+      ? "minimal_indigo"
+      : "modern";
 
   const handleInvoiceExport = async () => {
     const exportTemplate = selectedCustomInvoiceTemplate;
