@@ -67,7 +67,7 @@ export default function App() {
         <Route
           path="dashboard"
           element={
-            <SubscriptionGuard>
+            <SubscriptionGuard feature="fullAnalytics">
               <UserDashboard />
             </SubscriptionGuard>
           }
@@ -75,7 +75,7 @@ export default function App() {
         <Route
           path="sales"
           element={
-            <SubscriptionGuard>
+            <SubscriptionGuard feature="sales">
               <Sales />
             </SubscriptionGuard>
           }
@@ -83,7 +83,7 @@ export default function App() {
         <Route
           path="purchases"
           element={
-            <SubscriptionGuard>
+            <SubscriptionGuard feature="purchases">
               <Purchases />
             </SubscriptionGuard>
           }
@@ -91,7 +91,7 @@ export default function App() {
         <Route
           path="vendors"
           element={
-            <SubscriptionGuard>
+            <SubscriptionGuard feature="purchases">
               <Vendors />
             </SubscriptionGuard>
           }
@@ -99,7 +99,7 @@ export default function App() {
         <Route
           path="clients"
           element={
-            <SubscriptionGuard>
+            <SubscriptionGuard feature="clients">
               <Clients />
             </SubscriptionGuard>
           }
@@ -131,7 +131,7 @@ export default function App() {
         <Route
           path="expenses"
           element={
-            <SubscriptionGuard>
+            <SubscriptionGuard feature="expenses">
               <Expenses />
             </SubscriptionGuard>
           }
@@ -143,7 +143,7 @@ export default function App() {
         <Route
           path="inventory"
           element={
-            <SubscriptionGuard>
+            <SubscriptionGuard feature="inventory">
               <Inventory />
             </SubscriptionGuard>
           }
@@ -151,7 +151,7 @@ export default function App() {
         <Route
           path="inventory/:id"
           element={
-            <SubscriptionGuard>
+            <SubscriptionGuard feature="inventory">
               <ProductDetail />
             </SubscriptionGuard>
           }
@@ -160,7 +160,7 @@ export default function App() {
         <Route
           path="documents"
           element={
-            <SubscriptionGuard>
+            <SubscriptionGuard feature="basicDocuments">
               <Documents />
             </SubscriptionGuard>
           }
@@ -168,7 +168,7 @@ export default function App() {
         <Route
           path="invoices"
           element={
-            <SubscriptionGuard>
+            <SubscriptionGuard feature="invoices">
               <Invoices />
             </SubscriptionGuard>
           }
@@ -176,7 +176,7 @@ export default function App() {
         <Route
           path="invoices/new"
           element={
-            <SubscriptionGuard>
+            <SubscriptionGuard feature="invoices">
               <NewInvoice />
             </SubscriptionGuard>
           }
@@ -184,13 +184,20 @@ export default function App() {
         <Route
           path="invoices/:id"
           element={
-            <SubscriptionGuard>
+            <SubscriptionGuard feature="invoices">
               <InvoiceDetails />
             </SubscriptionGuard>
           }
         />
 
-        <Route path="settings" element={<Settings />} />
+        <Route
+          path="settings"
+          element={
+            <SubscriptionGuard feature="settings">
+              <Settings />
+            </SubscriptionGuard>
+          }
+        />
 
         <Route
           path="templates"

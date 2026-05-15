@@ -16,6 +16,7 @@ import { useInvoices } from "../../context/InvoicesContext";
 import { useInventory } from "../../context/InventoryContext";
 import { useClients } from "../../context/ClientsContext";
 import { useTheme } from "../../context/ThemeContext";
+import { canUseFeature } from "../../utils/planFeatures";
 
 import {
   FileSpreadsheet,
@@ -189,6 +190,7 @@ export default function UserDashboard() {
     new Date().toISOString().slice(0, 7),
   );
   const [isExporting, setIsExporting] = useState(false);
+  const canExportExcel = canUseFeature(user, "excelExport");
 
   if (!user) return null;
 
@@ -516,6 +518,7 @@ export default function UserDashboard() {
   };
 
   const handleProfessionalExportExcel = async () => {
+    if (!canExportExcel) return;
     if (isExporting) return;
 
     setIsExporting(true);
@@ -569,7 +572,7 @@ export default function UserDashboard() {
           </div>
           <Button
             onClick={handleProfessionalExportExcel}
-            disabled={isExporting}
+            disabled={isExporting || !canExportExcel}
             className="w-full sm:w-auto justify-center bg-primary hover:bg-primary-hover text-primary-foreground flex items-center gap-2 whitespace-nowrap"
           >
             <FileSpreadsheet size={16} />

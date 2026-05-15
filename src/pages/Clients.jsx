@@ -239,7 +239,7 @@ export default function Clients() {
       closeModal();
     } catch (err) {
       console.error("Failed to save client:", err);
-      setFormErrors({ submit: "შეცდომა შენახვისას" });
+      setFormErrors({ submit: err?.message || "შეცდომა შენახვისას" });
     } finally {
       setSubmitting(false);
     }

@@ -6,6 +6,12 @@ import { useInventory } from "./InventoryContext";
 import { useLocation } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import { updateLinkedPaymentStatus } from "../utils/paymentStatusSync";
+import {
+  DOCUMENT_LIMIT_MESSAGE,
+  enforceLimit,
+  getPlanFeatures,
+  isInCurrentMonth,
+} from "../utils/planFeatures";
 
 const InvoicesContext = createContext();
 
@@ -186,7 +192,7 @@ const syncProductSalePrices = async (items = [], userId) => {
 };
 
 export function InvoicesProvider({ children }) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { addSale, refresh: refreshFinancial } = useFinancial();
   const { clients: contextClients = [] } = useClients();
   const { products: contextProducts = [] } = useInventory();
@@ -399,6 +405,15 @@ export function InvoicesProvider({ children }) {
 
       setError(null);
 
+      const features = getPlanFeatures(profile || user);
+      enforceLimit(
+        invoicesRef.current.filter((item) =>
+          isInCurrentMonth(item.createdAt || item.created_at || item.issueDate || item.issue_date || item.date),
+        ).length,
+        features?.documentLimitPerMonth,
+        DOCUMENT_LIMIT_MESSAGE,
+      );
+
       const { data: insertedInvoice, error: insertError } = await supabase
         .from("invoices")
         .insert(toInvoiceRow(invoiceData, user.id))
@@ -482,7 +497,7 @@ export function InvoicesProvider({ children }) {
       setInvoices((current) => [newInvoice, ...current]);
       return newInvoice;
     },
-    [addSale, refreshFinancial, user?.id],
+    [addSale, profile, refreshFinancial, user, user?.id],
   );
 
   const updateInvoice = useCallback(

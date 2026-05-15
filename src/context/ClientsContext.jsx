@@ -9,6 +9,7 @@ import {
 } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
+import { CLIENT_LIMIT_MESSAGE, enforceLimit, getPlanFeatures } from "../utils/planFeatures";
 
 const ClientsContext = createContext(null);
 
@@ -54,7 +55,7 @@ const toClientRow = (data, userId) => ({
 const getErrorMessage = (error, fallback) => error?.message || fallback;
 
 export function ClientsProvider({ children }) {
-  const { user, authLoading } = useAuth();
+  const { user, profile, authLoading } = useAuth();
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -121,6 +122,9 @@ export function ClientsProvider({ children }) {
 
       setError(null);
 
+      const features = getPlanFeatures(profile || user);
+      enforceLimit(clients.length, features?.clientLimit, CLIENT_LIMIT_MESSAGE);
+
       const { data: insertedClient, error: insertError } = await supabase
         .from("clients")
         .insert(toClientRow(data, user.id))
@@ -136,7 +140,7 @@ export function ClientsProvider({ children }) {
       await loadClients();
       return insertedClient ? toClientView(insertedClient) : null;
     },
-    [loadClients, user?.id],
+    [clients.length, loadClients, profile, user, user?.id],
   );
 
   const updateClient = useCallback(

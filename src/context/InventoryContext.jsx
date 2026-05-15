@@ -9,6 +9,7 @@ import {
 } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
+import { PRODUCT_LIMIT_MESSAGE, enforceLimit, getPlanFeatures } from "../utils/planFeatures";
 
 const InventoryContext = createContext(null);
 
@@ -101,7 +102,7 @@ const toProductRow = (data, userId) => {
 const getErrorMessage = (error, fallback) => error?.message || fallback;
 
 export function InventoryProvider({ children }) {
-  const { user, authLoading } = useAuth();
+  const { user, profile, authLoading } = useAuth();
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -174,6 +175,9 @@ export function InventoryProvider({ children }) {
         throw authError;
       }
 
+      const features = getPlanFeatures(profile || user);
+      enforceLimit(products.length, features?.productLimit, PRODUCT_LIMIT_MESSAGE);
+
       const { data, error: insertError } = await supabase
         .from("products")
         .insert(toProductRow(productData, user.id))
@@ -190,7 +194,7 @@ export function InventoryProvider({ children }) {
       await refresh();
       return data ? toProductView(data) : null;
     },
-    [refresh, user?.id],
+    [products.length, profile, refresh, user, user?.id],
   );
 
   const updateProduct = useCallback(

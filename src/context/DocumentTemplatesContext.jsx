@@ -3,6 +3,7 @@ import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
 import { useLocation } from "react-router-dom";
 import { getDefaultTemplate } from "../templates/defaultDocumentTemplates";
+import { limitTemplatesForPlan } from "../utils/planFeatures";
 
 const DocumentTemplatesContext = createContext(null);
 
@@ -181,7 +182,7 @@ const matchesTypeRequest = (template, requestedType) => {
 };
 
 export function DocumentTemplatesProvider({ children }) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const location = useLocation();
   const isAdmin = Boolean(user?.isAdmin);
 
@@ -418,27 +419,27 @@ export function DocumentTemplatesProvider({ children }) {
 
   const getTemplatesByType = useCallback(
     (documentType) =>
-      templates
+      limitTemplatesForPlan(templates
         .filter((template) => matchesTypeRequest(template, documentType))
         .filter((template) => {
           if (isAdmin) return true;
           if (!template.isActive) return false;
           return !template.assignedProfileId || String(template.assignedProfileId) === String(user?.id);
-        }),
-    [isAdmin, templates, user?.id],
+        }), profile || user, normalizeTemplateType(documentType)),
+    [isAdmin, profile, templates, user, user?.id],
   );
 
   const getActiveTemplate = useCallback(
     (documentType) => {
       const type = normalizeTemplateType(documentType);
-      const candidates = templates.filter((template) => {
+      const candidates = limitTemplatesForPlan(templates.filter((template) => {
         if (!sameType(template, type) || !template.isActive) return false;
         if (isAdmin) return true;
         return !template.assignedProfileId || String(template.assignedProfileId) === String(user?.id);
-      });
+      }), profile || user, type);
       return candidates.find((template) => template.isDefault) || candidates[0] || null;
     },
-    [isAdmin, templates, user?.id],
+    [isAdmin, profile, templates, user, user?.id],
   );
 
   const getTemplatesForUser = useCallback(() => templates, [templates]);

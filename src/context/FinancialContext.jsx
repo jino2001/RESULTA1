@@ -6,6 +6,7 @@ import { useLocation } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import { normalizePaymentStatus } from "../utils/paymentStatus";
 import { updateLinkedPaymentStatus } from "../utils/paymentStatusSync";
+import { PRODUCT_LIMIT_MESSAGE, enforceLimit, getPlanFeatures } from "../utils/planFeatures";
 
 const FinancialContext = createContext(null);
 
@@ -604,7 +605,7 @@ const recalculateInventory = (vendorsList, purchasesList, salesList, baseInvento
 // ─── Provider ────────────────────────────────────────────────────────────────
 
 export function FinancialProvider({ children }) {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const location = useLocation();
   const { products: contextProducts = [] } = useInventory();
   const { clients: contextClients = [] } = useClients();
@@ -2775,6 +2776,9 @@ export function FinancialProvider({ children }) {
     );
     if (exists) return exists;
 
+    const features = getPlanFeatures(profile || user);
+    enforceLimit(inventory.length, features?.productLimit, PRODUCT_LIMIT_MESSAGE);
+
     setError(null);
 
     const { data: insertedProduct, error: insertError } = await supabase
@@ -2792,7 +2796,7 @@ export function FinancialProvider({ children }) {
 
     await loadProducts();
     return insertedProduct ? toInventoryProduct(insertedProduct) : null;
-  }, [inventory, loadProducts, user?.id]);
+  }, [inventory, loadProducts, profile, user, user?.id]);
 
   /**
    * setFullInventory — მხოლოდ metadata-სთვის (სახელი, კატეგორია, lowStockThreshold...)

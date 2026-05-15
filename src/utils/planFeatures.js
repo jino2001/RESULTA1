@@ -1,0 +1,95 @@
+export const LOCKED_FEATURE_MESSAGE = "ეს ფუნქცია ხელმისაწვდომია Business პაკეტში.";
+
+export const TEMPLATE_RESTRICTION_MESSAGE =
+  "Start პაკეტში ხელმისაწვდომია 1 ინვოისის და 1 მიღება-ჩაბარების აქტის შაბლონი. მეტი შაბლონისთვის გადადით Business პაკეტზე.";
+
+export const DOCUMENT_LIMIT_MESSAGE =
+  "Start პაკეტში შეგიძლიათ თვეში 50 დოკუმენტამდე შექმნა.";
+
+export const CLIENT_LIMIT_MESSAGE =
+  "Start პაკეტში შეგიძლიათ 50 კლიენტამდე დამატება.";
+
+export const PRODUCT_LIMIT_MESSAGE =
+  "Start პაკეტში შეგიძლიათ 100 პროდუქტის/სერვისის დამატება.";
+
+export const STARTER_999_PLAN = "starter_999";
+
+export const PLAN_FEATURES = {
+  [STARTER_999_PLAN]: {
+    invoices: true,
+    invoiceTemplatesLimit: 1,
+    acceptanceActs: true,
+    actTemplatesLimit: 1,
+    documentLimitPerMonth: 50,
+    clients: true,
+    clientLimit: 50,
+    products: true,
+    productLimit: 100,
+    settings: true,
+    companyDataEdit: true,
+    bankDetailsEdit: true,
+    logoUpload: true,
+    signatureUpload: true,
+    pdfExport: true,
+    basicDocuments: false,
+    contracts: false,
+    expenses: false,
+    sales: false,
+    purchases: false,
+    inventory: false,
+    fullAnalytics: false,
+    excelExport: false,
+    templateManagement: false,
+    customTemplates: false,
+  },
+};
+
+export const isStarter999Plan = (plan) => String(plan || "").trim() === STARTER_999_PLAN;
+
+export const getUserPlan = (userOrProfile) =>
+  userOrProfile?.subscription?.plan ||
+  userOrProfile?.subscription_plan ||
+  userOrProfile?.profile?.subscription_plan ||
+  "free";
+
+export const getPlanFeatures = (userOrProfile) => {
+  const plan = getUserPlan(userOrProfile);
+  return PLAN_FEATURES[plan] || null;
+};
+
+export const canUseFeature = (userOrProfile, feature) => {
+  if (userOrProfile?.role === "admin" || userOrProfile?.isAdmin) return true;
+
+  const features = getPlanFeatures(userOrProfile);
+  if (!features) return true;
+
+  return features[feature] !== false;
+};
+
+export const enforceLimit = (count, limit, message) => {
+  if (!Number.isFinite(limit)) return;
+  if (count >= limit) throw new Error(message);
+};
+
+export const isInCurrentMonth = (value) => {
+  if (!value) return false;
+  const date = String(value).slice(0, 10);
+  return date.startsWith(new Date().toISOString().slice(0, 7));
+};
+
+export const limitTemplatesForPlan = (templates = [], userOrProfile, templateType) => {
+  const features = getPlanFeatures(userOrProfile);
+  if (!features) return templates;
+
+  const type = String(templateType || "");
+  const limit =
+    type === "invoice"
+      ? features.invoiceTemplatesLimit
+      : type === "acceptance_act" || type === "act"
+        ? features.actTemplatesLimit
+        : null;
+
+  if (!Number.isFinite(limit)) return templates;
+
+  return templates.slice(0, limit);
+};

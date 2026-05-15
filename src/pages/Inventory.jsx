@@ -626,7 +626,7 @@ export default function Inventory() {
       setIsFormOpen(false);
     } catch (err) {
       console.error("Failed to add product:", err);
-      setFormErrors({ submit: "შეცდომა დამატებისას. სცადეთ ხელახლა." });
+      setFormErrors({ submit: err?.message || "შეცდომა დამატებისას. სცადეთ ხელახლა." });
     } finally {
       setSubmitting(false);
     }

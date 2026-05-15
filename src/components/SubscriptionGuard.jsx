@@ -3,6 +3,7 @@ import { Navigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabaseClient";
 import { hasProfileAccess, hasSubscriptionAccess } from "../utils/subscriptionAccess";
+import { LOCKED_FEATURE_MESSAGE, canUseFeature } from "../utils/planFeatures";
 
 function RetryState({ message, onRetry }) {
   return (
@@ -19,7 +20,17 @@ function RetryState({ message, onRetry }) {
   );
 }
 
-export default function SubscriptionGuard({ children }) {
+function LockedFeature() {
+  return (
+    <div className="min-h-[60vh] flex items-center justify-center px-4">
+      <div className="max-w-md rounded-2xl border border-border bg-card p-6 text-center">
+        <p className="text-sm font-medium text-foreground">{LOCKED_FEATURE_MESSAGE}</p>
+      </div>
+    </div>
+  );
+}
+
+export default function SubscriptionGuard({ children, feature }) {
   const {
     user,
     profile,
@@ -124,6 +135,10 @@ export default function SubscriptionGuard({ children }) {
 
   if (!allowed) {
     return <Navigate to="/paywall" replace />;
+  }
+
+  if (feature && !canUseFeature(profile, feature)) {
+    return <LockedFeature />;
   }
 
   return children;
