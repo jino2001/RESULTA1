@@ -143,7 +143,7 @@ export default function App() {
         <Route
           path="inventory"
           element={
-            <SubscriptionGuard feature="inventory">
+            <SubscriptionGuard feature="products">
               <Inventory />
             </SubscriptionGuard>
           }
@@ -151,7 +151,7 @@ export default function App() {
         <Route
           path="inventory/:id"
           element={
-            <SubscriptionGuard feature="inventory">
+            <SubscriptionGuard feature="products">
               <ProductDetail />
             </SubscriptionGuard>
           }
