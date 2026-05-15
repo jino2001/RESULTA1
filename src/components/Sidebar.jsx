@@ -170,8 +170,10 @@ export default function Sidebar({ open, setOpen }) {
         <div className="flex items-center justify-between px-5 py-4 border-b border-border">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/image/ResultaLogo2.png"
+              src="/image/resulta-logo-192.png"
               alt="RESULTA"
+              width="40"
+              height="40"
               className="h-10 w-10 rounded-lg object-contain shrink-0"
             />
             <div className="min-w-0">

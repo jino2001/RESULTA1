@@ -30,6 +30,10 @@ export default function LogoUploader({ value, onChange }) {
               <img
                 src={value}
                 alt="logo"
+                width="96"
+                height="96"
+                loading="lazy"
+                decoding="async"
                 className="
                   w-24 h-24 object-contain rounded-xl border border-subtle 
                   bg-white shadow-md

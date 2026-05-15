@@ -5,15 +5,17 @@
 }
 import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
-import Layout from "./components/Layout";
 import ProtectedRoute from "./components/ProtectedRoute";
 import SubscriptionGuard from "./components/SubscriptionGuard";
 import AdminGuard from "./components/AdminGuard";
 import Login from "./pages/Login";
-import Register from "./pages/Register";
-import Paywall from "./pages/Paywall";
-import Payment from "./pages/Payment";
-import PaymentResult from "./pages/PaymentResult";
+
+const ProtectedAppShell = lazy(() => import("./components/ProtectedAppShell"));
+const DocumentTemplatesScope = lazy(() => import("./components/DocumentTemplatesScope"));
+const Register = lazy(() => import("./pages/Register"));
+const Paywall = lazy(() => import("./pages/Paywall"));
+const Payment = lazy(() => import("./pages/Payment"));
+const PaymentResult = lazy(() => import("./pages/PaymentResult"));
 
 /* USER PAGES */
 const UserDashboard = lazy(() => import("./pages/dashboard/UserDashboard"));
@@ -38,8 +40,8 @@ const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
 function PageLoader() {
   return (
-    <div className="min-h-screen flex items-center justify-center text-muted-foreground">
-      Loading...
+    <div className="min-h-screen flex items-center justify-center bg-background text-muted-foreground">
+      <div className="h-8 w-8 rounded-full border-2 border-border border-t-primary animate-spin" />
     </div>
   );
 }
@@ -58,7 +60,7 @@ export default function App() {
         path="/"
         element={
           <ProtectedRoute>
-            <Layout />
+            <ProtectedAppShell />
           </ProtectedRoute>
         }
       >
@@ -161,7 +163,9 @@ export default function App() {
           path="documents"
           element={
             <SubscriptionGuard feature="basicDocuments">
-              <Documents />
+              <DocumentTemplatesScope>
+                <Documents />
+              </DocumentTemplatesScope>
             </SubscriptionGuard>
           }
         />
@@ -177,7 +181,9 @@ export default function App() {
           path="invoices/new"
           element={
             <SubscriptionGuard feature="invoices">
-              <NewInvoice />
+              <DocumentTemplatesScope>
+                <NewInvoice />
+              </DocumentTemplatesScope>
             </SubscriptionGuard>
           }
         />
@@ -185,7 +191,9 @@ export default function App() {
           path="invoices/:id"
           element={
             <SubscriptionGuard feature="invoices">
-              <InvoiceDetails />
+              <DocumentTemplatesScope>
+                <InvoiceDetails />
+              </DocumentTemplatesScope>
             </SubscriptionGuard>
           }
         />
@@ -203,7 +211,9 @@ export default function App() {
           path="templates"
           element={
             <SubscriptionGuard feature="templateManagement">
-              <TemplateManager />
+              <DocumentTemplatesScope>
+                <TemplateManager />
+              </DocumentTemplatesScope>
             </SubscriptionGuard>
           }
         />

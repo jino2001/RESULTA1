@@ -24,8 +24,11 @@ export default function PublicLayout({ children, wide = false }) {
         >
           <div className="flex flex-col items-center mb-8">
             <img
-              src="/image/ResultaLogo2.png"
+              src="/image/resulta-logo-192.png"
               alt="RESULTA"
+              width="192"
+              height="192"
+              fetchPriority="high"
               className="h-16 w-auto max-w-[180px] object-contain"
             />
 
