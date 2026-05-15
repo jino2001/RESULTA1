@@ -650,7 +650,7 @@ export default function InvoiceDetails() {
             onClick={handleActExport}
             className="bg-card border border-border hover:bg-border text-foreground flex items-center gap-2"
           >
-            <FileText size={14} /> შედარების აქტი
+            <FileText size={14} /> მიღება-ჩაბარების აქტი
           </Button>
           <Button
             onClick={handleInvoiceExport}
