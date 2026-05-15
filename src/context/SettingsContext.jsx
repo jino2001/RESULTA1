@@ -10,7 +10,6 @@ import {
 } from "react";
 import { useAuth } from "./AuthContext";
 import { supabase } from "../lib/supabaseClient";
-import { useLocation } from "react-router-dom";
 
 const SettingsContext = createContext(null);
 
@@ -369,43 +368,34 @@ const rowFromSettings = (settings, userId, previousRawData = {}) => {
 };
 
 export function SettingsProvider({ children }) {
-  const { user, refreshProfile } = useAuth();
-  const location = useLocation();
+  const { user, refreshProfile, authLoading } = useAuth();
   const [settings, setSettings] = useState(() => mergeSettings(DEFAULT_SETTINGS));
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const hasFetchedRef = useRef(false);
   const lastUserIdRef = useRef(null);
+  const [settingsLoaded, setSettingsLoaded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
 
-    const loadSettings = async () => {
+    const loadSettings = async ({ force = false } = {}) => {
+      if (authLoading) {
+        setLoading(true);
+        return;
+      }
+
       setLoading(true);
       setError("");
 
       try {
-        const pathname = location.pathname || "";
-        const shouldLoad =
-          pathname.startsWith("/settings") ||
-          pathname.startsWith("/documents") ||
-          pathname.startsWith("/invoices/new") ||
-          pathname.startsWith("/invoices/") ||
-          pathname.startsWith("/employees/");
-
-        if (!shouldLoad) {
-          if (!cancelled) setLoading(false);
-          return;
-        }
-
         if (!user?.id) {
           if (!cancelled) setSettings(mergeSettings(DEFAULT_SETTINGS));
-          hasFetchedRef.current = false;
           lastUserIdRef.current = null;
+          setSettingsLoaded(false);
           return;
         }
 
-        if (hasFetchedRef.current && lastUserIdRef.current === user.id) {
+        if (!force && settingsLoaded && lastUserIdRef.current === user.id) {
           return;
         }
 
@@ -427,8 +417,8 @@ export function SettingsProvider({ children }) {
 
         if (!cancelled) {
           setSettings(nextSettings);
-          hasFetchedRef.current = true;
           lastUserIdRef.current = user.id;
+          setSettingsLoaded(true);
         }
       } catch (loadError) {
         console.error("Failed to load settings:", loadError);
@@ -446,7 +436,7 @@ export function SettingsProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [location.pathname, user?.id]);
+  }, [authLoading, settingsLoaded, user?.companyName, user?.email, user?.id]);
 
   const updateSettings = useCallback(
     async (newData) => {
@@ -481,6 +471,8 @@ export function SettingsProvider({ children }) {
 
         const syncedSettings = settingsFromRow(data || row);
         setSettings(syncedSettings);
+        setSettingsLoaded(true);
+        lastUserIdRef.current = user.id;
 
         if (refreshProfile) {
           const { error: profileError } = await supabase
@@ -509,6 +501,11 @@ export function SettingsProvider({ children }) {
     [refreshProfile, settings, user?.id],
   );
 
+  const refresh = useCallback(() => {
+    lastUserIdRef.current = null;
+    setSettingsLoaded(false);
+  }, []);
+
   const value = useMemo(
     () => ({
       settings,
@@ -516,9 +513,11 @@ export function SettingsProvider({ children }) {
       saveSettings: updateSettings,
       loading,
       error,
+      settingsLoaded,
+      refresh,
       reloadSettingsError: error,
     }),
-    [error, loading, settings, updateSettings],
+    [error, loading, refresh, settings, settingsLoaded, updateSettings],
   );
 
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>;

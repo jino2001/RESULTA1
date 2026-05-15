@@ -1,7 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
-import { useLocation } from "react-router-dom";
 import { getDefaultTemplate } from "../templates/defaultDocumentTemplates";
 import { canUseFeature, limitTemplatesForPlan } from "../utils/planFeatures";
 
@@ -183,7 +182,6 @@ const matchesTypeRequest = (template, requestedType) => {
 
 export function DocumentTemplatesProvider({ children }) {
   const { user, profile } = useAuth();
-  const location = useLocation();
   const isAdmin = Boolean(user?.isAdmin);
   const canManageTemplates = isAdmin || canUseFeature(profile || user, "templateManagement");
 
@@ -191,38 +189,26 @@ export function DocumentTemplatesProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
-  const hasFetchedRef = useRef(false);
   const lastFetchKeyRef = useRef(null);
+  const [templatesLoaded, setTemplatesLoaded] = useState(false);
   const templatesRef = useRef([]);
 
   useEffect(() => {
     templatesRef.current = templates;
   }, [templates]);
 
-  const loadTemplates = useCallback(async (force = true) => {
+  const loadTemplates = useCallback(async ({ force = false } = {}) => {
     if (!user?.id) {
       setTemplates([]);
       setError(null);
       setLoading(false);
-      hasFetchedRef.current = false;
       lastFetchKeyRef.current = null;
+      setTemplatesLoaded(false);
       return [];
     }
 
-    const pathname = location.pathname || "";
-    const shouldLoad =
-      pathname.startsWith("/templates") ||
-      pathname.startsWith("/documents") ||
-      pathname.startsWith("/invoices/new") ||
-      pathname.startsWith("/invoices/");
-
-    if (!force && !shouldLoad) {
-      setLoading(false);
-      return templatesRef.current;
-    }
-
     const fetchKey = `${user.id}:${isAdmin ? "admin" : "user"}`;
-    if (!force && hasFetchedRef.current && lastFetchKeyRef.current === fetchKey) {
+    if (!force && templatesLoaded && lastFetchKeyRef.current === fetchKey) {
       setLoading(false);
       return templatesRef.current;
     }
@@ -248,8 +234,8 @@ export function DocumentTemplatesProvider({ children }) {
         : buildFallbackTemplates();
 
       setTemplates(normalized);
-      hasFetchedRef.current = true;
       lastFetchKeyRef.current = fetchKey;
+      setTemplatesLoaded(true);
       return normalized;
     } catch (err) {
       console.error("Error loading document templates from Supabase:", err);
@@ -260,13 +246,18 @@ export function DocumentTemplatesProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [isAdmin, location.pathname, user?.id]);
+  }, [isAdmin, templatesLoaded, user?.id]);
 
   useEffect(() => {
-    loadTemplates(false);
-  }, [loadTemplates]);
+    if (!user?.id) {
+      loadTemplates();
+      return;
+    }
+    if (templatesLoaded) return;
+    loadTemplates();
+  }, [loadTemplates, templatesLoaded, user?.id]);
 
-  const refresh = useCallback(() => loadTemplates(), [loadTemplates]);
+  const refresh = useCallback(() => loadTemplates({ force: true }), [loadTemplates]);
 
   const addTemplate = useCallback(
     async (data = {}) => {
@@ -302,7 +293,18 @@ export function DocumentTemplatesProvider({ children }) {
         if (error) throw error;
 
         const normalized = normalizeTemplate(inserted);
-        await loadTemplates();
+        setTemplates((current) => {
+          const next = payload.is_default
+            ? current.map((template) =>
+                template.templateType === normalized.templateType
+                  ? { ...template, isDefault: false }
+                  : template,
+              )
+            : current;
+          return [normalized, ...next.filter((template) => String(template.id) !== String(normalized.id))];
+        });
+        setTemplatesLoaded(true);
+        lastFetchKeyRef.current = `${user.id}:${isAdmin ? "admin" : "user"}`;
         return normalized;
       } catch (err) {
         console.error("Error creating document template:", err);
@@ -312,7 +314,7 @@ export function DocumentTemplatesProvider({ children }) {
         setSaving(false);
       }
     },
-    [canManageTemplates, isAdmin, loadTemplates, user?.id],
+    [canManageTemplates, isAdmin, user?.id],
   );
 
   const updateTemplate = useCallback(
@@ -343,14 +345,24 @@ export function DocumentTemplatesProvider({ children }) {
             .neq("id", id);
         }
 
-        const { error } = await supabase
+        const { data: updated, error } = await supabase
           .from("document_templates")
           .update(payload)
-          .eq("id", id);
+          .eq("id", id)
+          .select("*")
+          .single();
 
         if (error) throw error;
 
-        await loadTemplates();
+        const normalized = normalizeTemplate(updated);
+        setTemplates((current) =>
+          current.map((template) => {
+            if (payload.is_default && template.templateType === normalized.templateType) {
+              return String(template.id) === String(id) ? normalized : { ...template, isDefault: false };
+            }
+            return String(template.id) === String(id) ? normalized : template;
+          }),
+        );
         return true;
       } catch (err) {
         console.error("Error updating document template:", err);
@@ -360,7 +372,7 @@ export function DocumentTemplatesProvider({ children }) {
         setSaving(false);
       }
     },
-    [canManageTemplates, isAdmin, loadTemplates, templates, user?.id],
+    [canManageTemplates, isAdmin, templates, user?.id],
   );
 
   const deleteTemplate = useCallback(
@@ -374,7 +386,7 @@ export function DocumentTemplatesProvider({ children }) {
         const { error } = await supabase.from("document_templates").delete().eq("id", id);
         if (error) throw error;
 
-        await loadTemplates();
+        setTemplates((current) => current.filter((template) => String(template.id) !== String(id)));
         return true;
       } catch (err) {
         console.error("Error deleting document template:", err);
@@ -384,7 +396,7 @@ export function DocumentTemplatesProvider({ children }) {
         setSaving(false);
       }
     },
-    [canManageTemplates, loadTemplates, user?.id],
+    [canManageTemplates, user?.id],
   );
 
   const setActiveTemplate = useCallback(
@@ -414,7 +426,13 @@ export function DocumentTemplatesProvider({ children }) {
           .eq("id", id);
         if (setErrorResult) throw setErrorResult;
 
-        await loadTemplates();
+        setTemplates((current) =>
+          current.map((template) =>
+            template.templateType === type
+              ? { ...template, isDefault: String(template.id) === String(id), isActive: String(template.id) === String(id) ? true : template.isActive }
+              : template,
+          ),
+        );
         return true;
       } catch (err) {
         console.error("Error setting default document template:", err);
@@ -424,7 +442,7 @@ export function DocumentTemplatesProvider({ children }) {
         setSaving(false);
       }
     },
-    [canManageTemplates, loadTemplates, templates, user?.id],
+    [canManageTemplates, templates, user?.id],
   );
 
   const getTemplatesByType = useCallback(
@@ -473,6 +491,7 @@ export function DocumentTemplatesProvider({ children }) {
     () => ({
       templates,
       loading,
+      templatesLoaded,
       saving,
       error,
       addTemplate,
@@ -494,6 +513,7 @@ export function DocumentTemplatesProvider({ children }) {
     [
       templates,
       loading,
+      templatesLoaded,
       saving,
       error,
       addTemplate,

@@ -3,7 +3,6 @@ import { useAuth } from "./AuthContext";
 import { useFinancial } from "./FinancialContext";
 import { useClients } from "./ClientsContext";
 import { useInventory } from "./InventoryContext";
-import { useLocation } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import { updateLinkedPaymentStatus } from "../utils/paymentStatusSync";
 import {
@@ -193,17 +192,16 @@ const syncProductSalePrices = async (items = [], userId) => {
 
 export function InvoicesProvider({ children }) {
   const { user, profile } = useAuth();
-  const { addSale, refresh: refreshFinancial } = useFinancial();
+  const { addSale } = useFinancial();
   const { clients: contextClients = [] } = useClients();
   const { products: contextProducts = [] } = useInventory();
-  const location = useLocation();
 
   const [invoices, setInvoices] = useState([]);
   const [supplier, setSupplier] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const hasFetchedRef = useRef(false);
   const lastUserIdRef = useRef(null);
+  const [invoicesLoaded, setInvoicesLoaded] = useState(false);
   const invoicesRef = useRef([]);
   const clientsRef = useRef([]);
   const productsRef = useRef([]);
@@ -220,29 +218,18 @@ export function InvoicesProvider({ children }) {
     productsRef.current = contextProducts;
   }, [contextProducts]);
 
-  const loadInvoices = useCallback(async (force = true) => {
+  const loadInvoices = useCallback(async ({ force = false } = {}) => {
     if (!user?.id) {
       setInvoices([]);
       setSupplier(null);
       setError(null);
       setLoading(false);
-      hasFetchedRef.current = false;
       lastUserIdRef.current = null;
+      setInvoicesLoaded(false);
       return [];
     }
 
-    if (!force && hasFetchedRef.current && lastUserIdRef.current === user.id) {
-      setLoading(false);
-      return invoicesRef.current;
-    }
-
-    const pathname = location.pathname || "";
-    const shouldLoad =
-      pathname.startsWith("/dashboard") ||
-      pathname.startsWith("/invoices") ||
-      pathname.startsWith("/sales");
-
-    if (!force && !shouldLoad) {
+    if (!force && invoicesLoaded && lastUserIdRef.current === user.id) {
       setLoading(false);
       return invoicesRef.current;
     }
@@ -359,8 +346,8 @@ export function InvoicesProvider({ children }) {
         code: "",
         logo: "",
       });
-      hasFetchedRef.current = true;
       lastUserIdRef.current = user.id;
+      setInvoicesLoaded(true);
       return mapped;
     } catch (err) {
       console.error("Error loading invoices from Supabase:", err);
@@ -370,11 +357,16 @@ export function InvoicesProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [location.pathname, user?.email, user?.id]);
+  }, [invoicesLoaded, user?.email, user?.id]);
 
   useEffect(() => {
-    loadInvoices(false);
-  }, [loadInvoices]);
+    if (!user?.id) {
+      loadInvoices();
+      return;
+    }
+    if (invoicesLoaded) return;
+    loadInvoices();
+  }, [invoicesLoaded, loadInvoices, user?.id]);
 
   const addInvoice = useCallback(
     async (invoice) => {
@@ -476,7 +468,6 @@ export function InvoicesProvider({ children }) {
           comment: invoiceSaleNote(insertedInvoice.invoice_number, insertedInvoice.notes),
           items: insertedItems.map(toInvoiceItemView),
         });
-        await refreshFinancial?.();
       } catch (saleError) {
         console.error("Failed to create linked sale for invoice:", saleError);
         throw saleError;
@@ -495,9 +486,11 @@ export function InvoicesProvider({ children }) {
         invoice.client,
       );
       setInvoices((current) => [newInvoice, ...current]);
+      setInvoicesLoaded(true);
+      lastUserIdRef.current = user.id;
       return newInvoice;
     },
-    [addSale, profile, refreshFinancial, user, user?.id],
+    [addSale, profile, user, user?.id],
   );
 
   const updateInvoice = useCallback(
@@ -641,17 +634,19 @@ export function InvoicesProvider({ children }) {
       supplier,
       loading,
       error,
+      invoicesLoaded,
       addInvoice,
       updateInvoice,
       deleteInvoice,
       getInvoiceById,
-      refresh: loadInvoices,
+      refresh: () => loadInvoices({ force: true }),
     }),
     [
       invoices,
       supplier,
       loading,
       error,
+      invoicesLoaded,
       addInvoice,
       updateInvoice,
       deleteInvoice,

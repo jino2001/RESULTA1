@@ -106,10 +106,10 @@ export function InventoryProvider({ children }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const hasFetchedRef = useRef(false);
   const lastUserIdRef = useRef(null);
+  const [productsLoaded, setProductsLoaded] = useState(false);
 
-  const loadProducts = useCallback(async (force = false) => {
+  const loadProducts = useCallback(async ({ force = false } = {}) => {
     if (authLoading) {
       setLoading(true);
       return;
@@ -119,12 +119,12 @@ export function InventoryProvider({ children }) {
       setProducts([]);
       setLoading(false);
       setError(null);
-      hasFetchedRef.current = false;
       lastUserIdRef.current = null;
+      setProductsLoaded(false);
       return;
     }
 
-    if (!force && hasFetchedRef.current && lastUserIdRef.current === user.id) {
+    if (!force && productsLoaded && lastUserIdRef.current === user.id) {
       setLoading(false);
       return;
     }
@@ -141,8 +141,8 @@ export function InventoryProvider({ children }) {
 
       if (fetchError) throw fetchError;
       setProducts((data || []).map(toProductView));
-      hasFetchedRef.current = true;
       lastUserIdRef.current = user.id;
+      setProductsLoaded(true);
     } catch (err) {
       logSupabaseError("Error loading products from Supabase", err);
       setError(getErrorMessage(err, "პროდუქტების ჩატვირთვა ვერ მოხერხდა"));
@@ -150,12 +150,17 @@ export function InventoryProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [authLoading, user?.id]);
+  }, [authLoading, productsLoaded, user?.id]);
 
-  const refresh = useCallback(() => loadProducts(true), [loadProducts]);
+  const refresh = useCallback(() => loadProducts({ force: true }), [loadProducts]);
 
   useEffect(() => {
-    loadProducts(false);
+    if (authLoading) return undefined;
+    if (!user?.id) {
+      loadProducts();
+      return undefined;
+    }
+    if (!productsLoaded) loadProducts();
 
     if (typeof window === "undefined") return undefined;
 
@@ -165,7 +170,7 @@ export function InventoryProvider({ children }) {
 
     window.addEventListener("inventory:refresh", handleRefresh);
     return () => window.removeEventListener("inventory:refresh", handleRefresh);
-  }, [loadProducts, refresh]);
+  }, [authLoading, loadProducts, productsLoaded, refresh, user?.id]);
 
   const addProduct = useCallback(
     async (productData) => {
@@ -191,10 +196,15 @@ export function InventoryProvider({ children }) {
         throw safeError;
       }
 
-      await refresh();
-      return data ? toProductView(data) : null;
+      const mapped = data ? toProductView(data) : null;
+      if (mapped) {
+        setProducts((current) => [mapped, ...current.filter((product) => product.id !== mapped.id)]);
+        setProductsLoaded(true);
+        lastUserIdRef.current = user.id;
+      }
+      return mapped;
     },
-    [products.length, profile, refresh, user, user?.id],
+    [products.length, profile, user, user?.id],
   );
 
   const updateProduct = useCallback(
@@ -206,11 +216,13 @@ export function InventoryProvider({ children }) {
       }
 
       const current = products.find((product) => product.id === id);
-      const { error: updateError } = await supabase
+      const { data: updatedProduct, error: updateError } = await supabase
         .from("products")
         .update(toProductRow({ ...(current || {}), ...updates }))
         .eq("id", id)
-        .eq("user_id", user.id);
+        .eq("user_id", user.id)
+        .select("*")
+        .single();
 
       if (updateError) {
         logSupabaseError("Failed to update product in Supabase", updateError);
@@ -219,10 +231,15 @@ export function InventoryProvider({ children }) {
         throw safeError;
       }
 
-      await refresh();
+      if (updatedProduct) {
+        const mapped = toProductView(updatedProduct);
+        setProducts((currentProducts) =>
+          currentProducts.map((product) => (String(product.id) === String(id) ? mapped : product)),
+        );
+      }
       return true;
     },
-    [products, refresh, user?.id],
+    [products, user?.id],
   );
 
   const deleteProduct = useCallback(
@@ -246,10 +263,10 @@ export function InventoryProvider({ children }) {
         throw safeError;
       }
 
-      await refresh();
+      setProducts((current) => current.filter((product) => String(product.id) !== String(id)));
       return true;
     },
-    [refresh, user?.id],
+    [user?.id],
   );
 
   const getProductById = useCallback(
@@ -278,6 +295,7 @@ export function InventoryProvider({ children }) {
       products,
       loading,
       error,
+      productsLoaded,
       addProduct,
       updateProduct,
       deleteProduct,
@@ -289,6 +307,7 @@ export function InventoryProvider({ children }) {
       products,
       loading,
       error,
+      productsLoaded,
       addProduct,
       updateProduct,
       deleteProduct,

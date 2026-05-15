@@ -1,7 +1,6 @@
 import { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
-import { useLocation } from "react-router-dom";
 
 const EmployeesContext = createContext(null);
 
@@ -227,35 +226,24 @@ const getMonthlyEquivalent = (employee) => {
 
 export function EmployeesProvider({ children }) {
   const { user } = useAuth();
-  const location = useLocation();
 
   const [employees, setEmployees] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const hasFetchedRef = useRef(false);
   const lastUserIdRef = useRef(null);
+  const [employeesLoaded, setEmployeesLoaded] = useState(false);
 
-  const loadEmployees = useCallback(async (force = true) => {
+  const loadEmployees = useCallback(async ({ force = false } = {}) => {
     if (!user?.id) {
       setEmployees([]);
       setError(null);
       setLoading(false);
-      hasFetchedRef.current = false;
       lastUserIdRef.current = null;
+      setEmployeesLoaded(false);
       return;
     }
 
-    const pathname = location.pathname || "";
-    const shouldLoad =
-      pathname.startsWith("/dashboard") ||
-      pathname.startsWith("/employees");
-
-    if (!force && !shouldLoad) {
-      setLoading(false);
-      return;
-    }
-
-    if (!force && hasFetchedRef.current && lastUserIdRef.current === user.id) {
+    if (!force && employeesLoaded && lastUserIdRef.current === user.id) {
       setLoading(false);
       return;
     }
@@ -276,8 +264,8 @@ export function EmployeesProvider({ children }) {
       }
 
       setEmployees((data || []).map(mapEmployeeFromSupabase));
-      hasFetchedRef.current = true;
       lastUserIdRef.current = user.id;
+      setEmployeesLoaded(true);
       setError(null);
     } catch (err) {
       console.error("Unexpected error loading employees:", err);
@@ -286,11 +274,16 @@ export function EmployeesProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [location.pathname, user?.id]);
+  }, [employeesLoaded, user?.id]);
 
   useEffect(() => {
-    loadEmployees(false);
-  }, [loadEmployees]);
+    if (!user?.id) {
+      loadEmployees();
+      return;
+    }
+    if (employeesLoaded) return;
+    loadEmployees();
+  }, [employeesLoaded, loadEmployees, user?.id]);
 
   const addEmployee = useCallback(
     async (data = {}) => {
@@ -325,6 +318,8 @@ export function EmployeesProvider({ children }) {
 
         const mapped = mapEmployeeFromSupabase(inserted);
         setEmployees((current) => [mapped, ...current.filter((emp) => emp.id !== mapped.id)]);
+        setEmployeesLoaded(true);
+        lastUserIdRef.current = user.id;
         setError(null);
         return mapped;
       } catch (err) {
@@ -504,14 +499,14 @@ export function EmployeesProvider({ children }) {
   }, [employees]);
 
   const refresh = useCallback(() => {
-    loadEmployees(true);
+    loadEmployees({ force: true });
   }, [loadEmployees]);
 
   const persist = useCallback(
     async (updated) => {
       if (!Array.isArray(updated) || !user?.id) return false;
       setEmployees(updated.map(normalizeEmployee));
-      await loadEmployees();
+      await loadEmployees({ force: true });
       return true;
     },
     [loadEmployees, user?.id],
@@ -522,6 +517,7 @@ export function EmployeesProvider({ children }) {
       employees,
       loading,
       error,
+      employeesLoaded,
 
       addEmployee,
       updateEmployee,
@@ -544,6 +540,7 @@ export function EmployeesProvider({ children }) {
       employees,
       loading,
       error,
+      employeesLoaded,
       addEmployee,
       updateEmployee,
       deleteEmployee,

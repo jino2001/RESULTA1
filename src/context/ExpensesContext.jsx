@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
-import { useLocation } from "react-router-dom";
 import { normalizePaymentStatus } from "../utils/paymentStatus";
 
 const ExpensesContext = createContext(null);
@@ -363,38 +362,25 @@ const shouldGenerateExpense = (
 
 export function ExpensesProvider({ children }) {
   const { user } = useAuth();
-  const location = useLocation();
   const [expenses, setExpenses] = useState([]);
   const [recurring, setRecurring] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const hasFetchedRef = useRef(false);
   const lastUserIdRef = useRef(null);
+  const [expensesLoaded, setExpensesLoaded] = useState(false);
 
-  const loadExpenses = useCallback(async (force = true) => {
+  const loadExpenses = useCallback(async ({ force = false } = {}) => {
     if (!user?.id) {
       setExpenses([]);
       setRecurring([]);
       setError(null);
       setLoading(false);
-      hasFetchedRef.current = false;
       lastUserIdRef.current = null;
+      setExpensesLoaded(false);
       return;
     }
 
-    const pathname = location.pathname || "";
-    const shouldLoad =
-      pathname.startsWith("/dashboard") ||
-      pathname.startsWith("/expenses") ||
-      pathname.startsWith("/employees") ||
-      pathname.startsWith("/vendors");
-
-    if (!force && !shouldLoad) {
-      setLoading(false);
-      return;
-    }
-
-    if (!force && hasFetchedRef.current && lastUserIdRef.current === user.id) {
+    if (!force && expensesLoaded && lastUserIdRef.current === user.id) {
       setLoading(false);
       return;
     }
@@ -433,8 +419,8 @@ export function ExpensesProvider({ children }) {
 
       if (!expensesResult.error && !recurringResult.error) setError(null);
       if (!expensesResult.error && !recurringResult.error) {
-        hasFetchedRef.current = true;
         lastUserIdRef.current = user.id;
+        setExpensesLoaded(true);
       }
     } catch (err) {
       console.error("Unexpected error loading expenses:", err);
@@ -444,20 +430,24 @@ export function ExpensesProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [location.pathname, user?.id]);
+  }, [expensesLoaded, user?.id]);
 
   useEffect(() => {
-    loadExpenses(false);
+    if (!user?.id) {
+      loadExpenses();
+      return undefined;
+    }
+    if (!expensesLoaded) loadExpenses();
 
     if (typeof window === "undefined") return undefined;
 
     const handleRefresh = () => {
-      loadExpenses(true);
+      loadExpenses({ force: true });
     };
 
     window.addEventListener("expenses:refresh", handleRefresh);
     return () => window.removeEventListener("expenses:refresh", handleRefresh);
-  }, [loadExpenses]);
+  }, [expensesLoaded, loadExpenses, user?.id]);
 
   const addExpense = useCallback(
     async (data = {}) => {
@@ -493,6 +483,8 @@ export function ExpensesProvider({ children }) {
         setExpenses((current) =>
           dedupePurchaseExpenses([mapped, ...current.filter((expense) => expense.id !== mapped.id)]),
         );
+        setExpensesLoaded(true);
+        lastUserIdRef.current = user.id;
         setError(null);
         return mapped;
       } catch (err) {
@@ -803,7 +795,7 @@ export function ExpensesProvider({ children }) {
       if (updateError) {
         logSupabaseError("Failed to update recurring schedules in Supabase", updateError);
         setError("რეგულარული ხარჯების განრიგის განახლება ვერ მოხერხდა");
-        await loadExpenses();
+        await loadExpenses({ force: true });
         return { generated: insertedExpenses?.length || 0, updated: insertedExpenses || [] };
       }
 
@@ -944,7 +936,7 @@ export function ExpensesProvider({ children }) {
   );
 
   const refresh = useCallback(() => {
-    loadExpenses();
+    loadExpenses({ force: true });
   }, [loadExpenses]);
 
   const value = useMemo(
@@ -953,6 +945,7 @@ export function ExpensesProvider({ children }) {
       recurring,
       loading,
       error,
+      expensesLoaded,
 
       addExpense,
       updateExpense,
@@ -977,6 +970,7 @@ export function ExpensesProvider({ children }) {
       recurring,
       loading,
       error,
+      expensesLoaded,
       addExpense,
       updateExpense,
       deleteExpense,

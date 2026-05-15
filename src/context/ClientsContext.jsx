@@ -59,10 +59,10 @@ export function ClientsProvider({ children }) {
   const [clients, setClients] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const hasFetchedRef = useRef(false);
   const lastUserIdRef = useRef(null);
+  const [clientsLoaded, setClientsLoaded] = useState(false);
 
-  const loadClients = useCallback(async (force = true) => {
+  const loadClients = useCallback(async ({ force = false } = {}) => {
     if (authLoading) {
       setLoading(true);
       return;
@@ -72,12 +72,12 @@ export function ClientsProvider({ children }) {
       setClients([]);
       setLoading(false);
       setError(null);
-      hasFetchedRef.current = false;
       lastUserIdRef.current = null;
+      setClientsLoaded(false);
       return;
     }
 
-    if (!force && hasFetchedRef.current && lastUserIdRef.current === user.id) {
+    if (!force && clientsLoaded && lastUserIdRef.current === user.id) {
       setLoading(false);
       return;
     }
@@ -97,8 +97,8 @@ export function ClientsProvider({ children }) {
       }
 
       setClients((data || []).map(toClientView));
-      hasFetchedRef.current = true;
       lastUserIdRef.current = user.id;
+      setClientsLoaded(true);
     } catch (err) {
       console.error("Error loading clients from Supabase:", err);
       setError(getErrorMessage(err, "კლიენტების ჩატვირთვა ვერ მოხერხდა"));
@@ -106,11 +106,17 @@ export function ClientsProvider({ children }) {
     } finally {
       setLoading(false);
     }
-  }, [authLoading, user?.id]);
+  }, [authLoading, clientsLoaded, user?.id]);
 
   useEffect(() => {
-    loadClients(false);
-  }, [loadClients]);
+    if (authLoading) return;
+    if (!user?.id) {
+      loadClients();
+      return;
+    }
+    if (clientsLoaded) return;
+    loadClients();
+  }, [authLoading, clientsLoaded, loadClients, user?.id]);
 
   const addClient = useCallback(
     async (data) => {
@@ -137,10 +143,15 @@ export function ClientsProvider({ children }) {
         throw insertError;
       }
 
-      await loadClients();
-      return insertedClient ? toClientView(insertedClient) : null;
+      const mapped = insertedClient ? toClientView(insertedClient) : null;
+      if (mapped) {
+        setClients((current) => [mapped, ...current.filter((client) => client.id !== mapped.id)]);
+        setClientsLoaded(true);
+        lastUserIdRef.current = user.id;
+      }
+      return mapped;
     },
-    [clients.length, loadClients, profile, user, user?.id],
+    [clients.length, profile, user, user?.id],
   );
 
   const updateClient = useCallback(
@@ -153,11 +164,13 @@ export function ClientsProvider({ children }) {
 
       setError(null);
 
-      const { error: updateError } = await supabase
+      const { data: updatedClient, error: updateError } = await supabase
         .from("clients")
         .update(toClientRow(updates))
         .eq("id", id)
-        .eq("user_id", user.id);
+        .eq("user_id", user.id)
+        .select(clientSelect)
+        .single();
 
       if (updateError) {
         console.error("Failed to update client in Supabase:", updateError);
@@ -165,10 +178,15 @@ export function ClientsProvider({ children }) {
         throw updateError;
       }
 
-      await loadClients();
+      if (updatedClient) {
+        const mapped = toClientView(updatedClient);
+        setClients((current) =>
+          current.map((client) => (String(client.id) === String(id) ? mapped : client)),
+        );
+      }
       return true;
     },
-    [loadClients, user?.id],
+    [user?.id],
   );
 
   const deleteClient = useCallback(
@@ -193,10 +211,10 @@ export function ClientsProvider({ children }) {
         throw deleteError;
       }
 
-      await loadClients();
+      setClients((current) => current.filter((client) => String(client.id) !== String(id)));
       return true;
     },
-    [loadClients, user?.id],
+    [user?.id],
   );
 
   const getClientById = useCallback(
@@ -209,16 +227,18 @@ export function ClientsProvider({ children }) {
       clients,
       loading,
       error,
+      clientsLoaded,
       addClient,
       updateClient,
       deleteClient,
       getClientById,
-      refresh: loadClients,
+      refresh: () => loadClients({ force: true }),
     }),
     [
       clients,
       loading,
       error,
+      clientsLoaded,
       addClient,
       updateClient,
       deleteClient,

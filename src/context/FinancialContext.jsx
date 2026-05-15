@@ -2,7 +2,6 @@ import { createContext, useContext, useState, useEffect, useCallback, useMemo, u
 import { useAuth } from "./AuthContext";
 import { useInventory } from "./InventoryContext";
 import { useClients } from "./ClientsContext";
-import { useLocation } from "react-router-dom";
 import { supabase } from "../lib/supabaseClient";
 import { normalizePaymentStatus } from "../utils/paymentStatus";
 import { updateLinkedPaymentStatus } from "../utils/paymentStatusSync";
@@ -606,7 +605,6 @@ const recalculateInventory = (vendorsList, purchasesList, salesList, baseInvento
 
 export function FinancialProvider({ children }) {
   const { user, profile } = useAuth();
-  const location = useLocation();
   const { products: contextProducts = [] } = useInventory();
   const { clients: contextClients = [] } = useClients();
 
@@ -619,8 +617,8 @@ export function FinancialProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [lastSync, setLastSync] = useState(null);
-  const hasFetchedRef = useRef(false);
   const lastUserIdRef = useRef(null);
+  const [financialLoaded, setFinancialLoaded] = useState(false);
   const productsRef = useRef([]);
   const clientsRef = useRef([]);
 
@@ -1007,17 +1005,17 @@ export function FinancialProvider({ children }) {
     }
   }, [user?.id]);
 
-  const loadFinancialData = useCallback(async (force = true) => {
+  const loadFinancialData = useCallback(async ({ force = false } = {}) => {
     if (!user?.id) {
       setSales([]); setPurchases([]); setVendors([]);
       setInventory([]); setStockMovements([]);
       setLoading(false);
-      hasFetchedRef.current = false;
       lastUserIdRef.current = null;
+      setFinancialLoaded(false);
       return;
     }
 
-    if (!force && hasFetchedRef.current && lastUserIdRef.current === user.id) {
+    if (!force && financialLoaded && lastUserIdRef.current === user.id) {
       setLoading(false);
       return;
     }
@@ -1026,38 +1024,12 @@ export function FinancialProvider({ children }) {
     try {
       const loadedProducts = (productsRef.current || []).map((product) => toInventoryProduct(product.raw || product));
       setInventory(loadedProducts);
-      const pathname = location.pathname || "";
-      const needsAll = pathname === "/dashboard";
-      const needsSales =
-        needsAll ||
-        pathname.startsWith("/sales") ||
-        pathname.startsWith("/clients") ||
-        pathname.startsWith("/inventory");
-      const needsPurchases =
-        needsAll ||
-        pathname.startsWith("/purchases") ||
-        pathname.startsWith("/expenses") ||
-        pathname.startsWith("/vendors") ||
-        pathname.startsWith("/inventory");
-      const needsVendors =
-        needsAll ||
-        pathname.startsWith("/purchases") ||
-        pathname.startsWith("/expenses") ||
-        pathname.startsWith("/vendors");
-      const needsStockMovements =
-        needsAll ||
-        pathname.startsWith("/purchases") ||
-        pathname.startsWith("/inventory");
-
-      const tasks = [];
-      if (needsSales) tasks.push(loadSales(loadedProducts, clientsRef.current));
-      if (needsVendors) tasks.push(loadVendors());
-      if (needsPurchases) tasks.push(loadPurchases(loadedProducts));
-      if (needsStockMovements) tasks.push(loadStockMovements(loadedProducts));
-
-      if (tasks.length) {
-        await Promise.all(tasks);
-      }
+      await Promise.all([
+        loadSales(loadedProducts, clientsRef.current),
+        loadVendors(),
+        loadPurchases(loadedProducts),
+        loadStockMovements(loadedProducts),
+      ]);
       /*
       if (data) {
         setPurchases((data.purchases || []).map((purchase) => ({
@@ -1073,8 +1045,8 @@ export function FinancialProvider({ children }) {
       }
       */
       setError(null);
-      hasFetchedRef.current = true;
       lastUserIdRef.current = user.id;
+      setFinancialLoaded(true);
     } catch (e) {
       console.error("Error loading data:", {
         message: e?.message,
@@ -1088,11 +1060,16 @@ export function FinancialProvider({ children }) {
       setLoading(false);
       setLastSync(new Date().toISOString());
     }
-  }, [loadPurchases, loadSales, loadStockMovements, loadVendors, location.pathname, user?.id]);
+  }, [financialLoaded, loadPurchases, loadSales, loadStockMovements, loadVendors, user?.id]);
 
   useEffect(() => {
-    loadFinancialData(false);
-  }, [loadFinancialData]);
+    if (!user?.id) {
+      loadFinancialData();
+      return;
+    }
+    if (financialLoaded) return;
+    loadFinancialData();
+  }, [financialLoaded, loadFinancialData, user?.id]);
 
   useEffect(() => {
     if (typeof window === "undefined") return undefined;
@@ -1740,10 +1717,11 @@ export function FinancialProvider({ children }) {
     await syncProductLastPrices(insertedItems, "sale_price");
 
     const mappedSale = toSaleView(insertedSale, insertedItems);
-    const [refreshedSales] = await Promise.all([loadSales(), loadStockMovements(), loadProducts()]);
+    setSales((current) => [mappedSale, ...current.filter((sale) => String(sale.id) !== String(mappedSale.id))]);
+    await Promise.all([loadStockMovements(), loadProducts()]);
     emitInventoryRefreshForSales();
-    return refreshedSales.find((sale) => String(sale.id) === String(insertedSale.id)) || mappedSale;
-  }, [applyStockDeltasForSales, buildSaleMovementRowsForSales, emitInventoryRefreshForSales, findProductByName, loadProducts, loadSales, loadStockMovements, sales, syncProductLastPrices, user?.id]);
+    return mappedSale;
+  }, [applyStockDeltasForSales, buildSaleMovementRowsForSales, emitInventoryRefreshForSales, findProductByName, loadProducts, loadStockMovements, sales, syncProductLastPrices, user?.id]);
 
   const updateSupabaseSale = useCallback(async (id, updatedData) => {
     if (!user?.id) {
@@ -2702,9 +2680,10 @@ export function FinancialProvider({ children }) {
       throw safeError;
     }
 
-    await loadVendors();
-    return insertedSupplier ? toVendorView(insertedSupplier) : null;
-  }, [loadVendors, user?.id]);
+    const mapped = insertedSupplier ? toVendorView(insertedSupplier) : null;
+    if (mapped) setVendors((current) => [mapped, ...current.filter((vendor) => vendor.id !== mapped.id)]);
+    return mapped;
+  }, [user?.id]);
 
   const updateVendor = useCallback(async (id, updates) => {
     if (!user?.id) {
@@ -2713,11 +2692,13 @@ export function FinancialProvider({ children }) {
       throw authError;
     }
 
-    const { error: updateError } = await supabase
+    const { data: updatedSupplier, error: updateError } = await supabase
       .from("suppliers")
       .update(toSupplierRow(updates))
       .eq("id", id)
-      .eq("user_id", user.id);
+      .eq("user_id", user.id)
+      .select("*")
+      .single();
 
     if (updateError) {
       logSupabaseError("Failed to update supplier in Supabase", updateError);
@@ -2726,9 +2707,14 @@ export function FinancialProvider({ children }) {
       throw safeError;
     }
 
-    await loadVendors();
+    if (updatedSupplier) {
+      const mapped = toVendorView(updatedSupplier);
+      setVendors((current) =>
+        current.map((vendor) => (String(vendor.id) === String(id) ? mapped : vendor)),
+      );
+    }
     return true;
-  }, [loadVendors, user?.id]);
+  }, [user?.id]);
 
   const deleteVendor = useCallback(async (id) => {
     if (!user?.id) {
@@ -2750,9 +2736,9 @@ export function FinancialProvider({ children }) {
       throw safeError;
     }
 
-    await loadVendors();
+    setVendors((current) => current.filter((vendor) => String(vendor.id) !== String(id)));
     return true;
-  }, [loadVendors, user?.id]);
+  }, [user?.id]);
 
   // ─── Inventory direct management ──────────────────────────────────────────
 
@@ -2794,9 +2780,10 @@ export function FinancialProvider({ children }) {
       throw safeError;
     }
 
-    await loadProducts();
-    return insertedProduct ? toInventoryProduct(insertedProduct) : null;
-  }, [inventory, loadProducts, profile, user, user?.id]);
+    const mapped = insertedProduct ? toInventoryProduct(insertedProduct) : null;
+    if (mapped) setInventory((current) => [mapped, ...current.filter((product) => product.id !== mapped.id)]);
+    return mapped;
+  }, [inventory, profile, user, user?.id]);
 
   /**
    * setFullInventory — მხოლოდ metadata-სთვის (სახელი, კატეგორია, lowStockThreshold...)
@@ -2851,9 +2838,9 @@ export function FinancialProvider({ children }) {
       );
     }
 
-    await loadProducts();
+    setInventory(newInv.map((product) => toInventoryProduct(product.raw || product)));
     return true;
-  }, [inventory, loadProducts, user?.id]);
+  }, [inventory, user?.id]);
 
   const updateInventoryItem = useCallback(async (id, updates) => {
     if (!user?.id) {
@@ -2866,11 +2853,13 @@ export function FinancialProvider({ children }) {
 
     const current = inventory.find((item) => item.id === id);
     const nextProduct = { ...(current || {}), ...updates };
-    const { error: updateError } = await supabase
+    const { data: updatedProduct, error: updateError } = await supabase
       .from("products")
       .update(toProductRow(nextProduct))
       .eq("id", id)
-      .eq("user_id", user.id);
+      .eq("user_id", user.id)
+      .select("*")
+      .single();
 
     if (updateError) {
       logSupabaseError("Failed to update product in Supabase", updateError);
@@ -2879,9 +2868,14 @@ export function FinancialProvider({ children }) {
       throw safeError;
     }
 
-    await loadProducts();
+    if (updatedProduct) {
+      const mapped = toInventoryProduct(updatedProduct);
+      setInventory((current) =>
+        current.map((product) => (String(product.id) === String(id) ? mapped : product)),
+      );
+    }
     return true;
-  }, [inventory, loadProducts, user?.id]);
+  }, [inventory, user?.id]);
 
   // ─── Stats ─────────────────────────────────────────────────────────────────
 
@@ -2920,7 +2914,7 @@ export function FinancialProvider({ children }) {
 
   const refresh = useCallback(() => {
     setLoading(true);
-    return loadFinancialData();
+    return loadFinancialData({ force: true });
   }, [loadFinancialData]);
 
   /**
@@ -2948,7 +2942,7 @@ export function FinancialProvider({ children }) {
   const value = useMemo(() => ({
     sales, purchases, vendors, inventory,
     stockMovements,  // ← ახალი
-    loading, error, lastSync,
+    loading, error, lastSync, financialLoaded,
 
     addSale: addSupabaseSale,
     updateSale: updateSupabaseSale,
@@ -2970,7 +2964,7 @@ export function FinancialProvider({ children }) {
     recalculateAllInventory,  // ← ხელით გადათვლა (debug)
   }), [
     sales, purchases, vendors, inventory, stockMovements,
-    loading, error, lastSync,
+    loading, error, lastSync, financialLoaded,
     addSupabaseSale, updateSupabaseSale, deleteSupabaseSale, getSaleById,
     addPurchase, updatePurchase, deletePurchase, getPurchaseById,
     addVendor, updateVendor, deleteVendor, getVendorById,
