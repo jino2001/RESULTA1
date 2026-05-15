@@ -14,6 +14,10 @@ export const PRODUCT_LIMIT_MESSAGE =
 
 export const STARTER_999_PLAN = "starter_999";
 
+const PLAN_ALIASES = {
+  basic: STARTER_999_PLAN,
+};
+
 export const PLAN_FEATURES = {
   [STARTER_999_PLAN]: {
     invoices: true,
@@ -44,13 +48,17 @@ export const PLAN_FEATURES = {
   },
 };
 
-export const isStarter999Plan = (plan) => String(plan || "").trim() === STARTER_999_PLAN;
+export const normalizePlan = (plan) => PLAN_ALIASES[String(plan || "").trim()] || String(plan || "").trim();
 
 export const getUserPlan = (userOrProfile) =>
-  userOrProfile?.subscription?.plan ||
-  userOrProfile?.subscription_plan ||
-  userOrProfile?.profile?.subscription_plan ||
-  "free";
+  normalizePlan(
+    userOrProfile?.subscription?.plan ||
+      userOrProfile?.subscription_plan ||
+      userOrProfile?.profile?.subscription_plan ||
+      "free",
+  );
+
+export const isStarter999Plan = (plan) => normalizePlan(plan) === STARTER_999_PLAN;
 
 export const getPlanFeatures = (userOrProfile) => {
   const plan = getUserPlan(userOrProfile);

@@ -2,7 +2,7 @@ const FlittPay = require("@flittpayments/flitt-node-js-sdk");
 const { createClient } = require("@supabase/supabase-js");
 
 const DEFAULT_SANDBOX_MERCHANT_ID = "1549901";
-const VALID_PLANS = new Set(["basic", "standard", "premium"]);
+const VALID_PLANS = new Set(["starter_999", "basic", "standard", "premium"]);
 
 const json = (statusCode, body) => ({
   statusCode,
@@ -46,7 +46,7 @@ function getPlan({ merchantData, orderId }) {
     return merchantData.plan;
   }
 
-  const match = String(orderId || "").match(/^resulta_(basic|standard|premium)_/);
+  const match = String(orderId || "").match(/^resulta_(starter_999|basic|standard|premium)_/);
   return match?.[1] || "basic";
 }
 

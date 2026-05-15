@@ -67,7 +67,7 @@ export default function App() {
         <Route
           path="dashboard"
           element={
-            <SubscriptionGuard feature="fullAnalytics">
+            <SubscriptionGuard>
               <UserDashboard />
             </SubscriptionGuard>
           }

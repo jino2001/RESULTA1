@@ -62,6 +62,7 @@ export default function PaymentResult() {
             result.status === "approved" &&
             result.database?.subscriptions?.ok === true
           ) {
+            await refreshProfile?.();
             setSubscriptionActive(true);
             return;
           }

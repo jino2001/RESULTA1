@@ -7,7 +7,7 @@ const json = (statusCode, body) => ({
   body: JSON.stringify(body),
 });
 
-const VALID_PLANS = new Set(["basic", "standard", "premium"]);
+const VALID_PLANS = new Set(["starter_999", "basic", "standard", "premium"]);
 
 function parsePayload(event) {
   const rawBody = event.isBase64Encoded
@@ -85,7 +85,7 @@ function getPlan({ merchantData, orderId }) {
     return merchantData.plan;
   }
 
-  const match = String(orderId || "").match(/^resulta_(basic|standard|premium)_/);
+  const match = String(orderId || "").match(/^resulta_(starter_999|basic|standard|premium)_/);
   return match?.[1] || "basic";
 }
 

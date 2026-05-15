@@ -17,7 +17,7 @@ import { hasProfileAccess } from "../utils/subscriptionAccess";
 
 const plans = [
   {
-    id: "basic",
+    id: "starter_999",
     name: "Basic",
     price: "9.99₾",
     description: "საწყისი გეგმა მცირე ბიზნესისთვის",

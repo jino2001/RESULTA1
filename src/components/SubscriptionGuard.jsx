@@ -42,6 +42,7 @@ export default function SubscriptionGuard({ children, feature }) {
   const [timedOut, setTimedOut] = useState(false);
   const [subscriptionAllowed, setSubscriptionAllowed] = useState(false);
   const [subscriptionChecked, setSubscriptionChecked] = useState(false);
+  const [subscriptionPlan, setSubscriptionPlan] = useState("");
   const warnedSubscriptionFallbackRef = useRef(false);
 
   const profileAllowed = useMemo(() => hasProfileAccess(profile), [profile]);
@@ -62,17 +63,19 @@ export default function SubscriptionGuard({ children, feature }) {
 
     if (!user?.id || !profile || profileAllowed) {
       setSubscriptionAllowed(false);
+      setSubscriptionPlan("");
       setSubscriptionChecked(true);
       return undefined;
     }
 
     setSubscriptionAllowed(false);
+    setSubscriptionPlan("");
     setSubscriptionChecked(false);
 
     const loadSubscriptionFallback = async () => {
       const { data, error } = await supabase
         .from("subscriptions")
-        .select("status, current_period_end")
+        .select("status, plan, current_period_end")
         .eq("user_id", user.id)
         .maybeSingle();
 
@@ -87,6 +90,7 @@ export default function SubscriptionGuard({ children, feature }) {
         setSubscriptionAllowed(false);
       } else {
         setSubscriptionAllowed(hasSubscriptionAccess(data));
+        setSubscriptionPlan(data?.plan || "");
       }
 
       setSubscriptionChecked(true);
@@ -137,7 +141,12 @@ export default function SubscriptionGuard({ children, feature }) {
     return <Navigate to="/paywall" replace />;
   }
 
-  if (feature && !canUseFeature(profile, feature)) {
+  const featureProfile =
+    subscriptionAllowed && subscriptionPlan
+      ? { ...profile, subscription_plan: subscriptionPlan }
+      : profile;
+
+  if (feature && !canUseFeature(featureProfile, feature)) {
     return <LockedFeature />;
   }
 

@@ -3,6 +3,11 @@ const FlittPay = require("@flittpayments/flitt-node-js-sdk");
 const { createClient } = require("@supabase/supabase-js");
 
 const PLAN_PRICES = {
+  starter_999: {
+    label: "Start",
+    amount: 999,
+    displayPrice: "9.99₾",
+  },
   basic: {
     label: "Basic",
     amount: 999,
