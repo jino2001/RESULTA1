@@ -12,6 +12,7 @@ import {
   FileText,
   Shield,
   Gift,
+  Landmark,
 } from "lucide-react";
 import Button from "../../components/Button";
 import { supabase } from "../../lib/supabaseClient";
@@ -245,6 +246,22 @@ export default function AdminDashboard() {
               <div>
                 <p className="text-sm font-medium text-foreground">შაბლონების მართვა</p>
                 <p className="text-[11px] text-muted-foreground">document_templates</p>
+              </div>
+            </div>
+            <ChevronRight size={14} className="text-muted-foreground group-hover:text-primary transition" />
+          </Link>
+
+          <Link
+            to="/admin/payment-settings"
+            className="group bg-surface border border-border hover:border-primary/40 hover:bg-primary/5 rounded-xl p-4 transition-all flex items-center justify-between"
+          >
+            <div className="flex items-center gap-3">
+              <div className="p-2 rounded-lg bg-green-500/10 text-green-400">
+                <Landmark size={16} />
+              </div>
+              <div>
+                <p className="text-sm font-medium text-foreground">საბანკო რეკვიზიტები</p>
+                <p className="text-[11px] text-muted-foreground">platform_payment_settings</p>
               </div>
             </div>
             <ChevronRight size={14} className="text-muted-foreground group-hover:text-primary transition" />

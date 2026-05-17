@@ -15,6 +15,7 @@ import {
   Files,
   UserCog,
   Wallet,
+  Landmark,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { useInvoices } from "../context/InvoicesContext";
@@ -94,6 +95,7 @@ export default function Sidebar({ open, setOpen }) {
     { title: "Admin Dashboard", icon: Shield, path: "/admin" },
     { title: "შაბლონები", icon: FileText, path: "/templates" },
     { title: "მომხმარებლები", icon: Users, path: "/admin/users" },
+    { title: "საბანკო რეკვიზიტები", icon: Landmark, path: "/admin/payment-settings" },
   ];
 
   /* ───── NAV ITEM ──────────────────────────────────────── */

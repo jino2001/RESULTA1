@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import {
   ArrowLeft,
   CreditCard,
-  Landmark,
   Loader2,
   LogOut,
   Mail,
@@ -13,6 +12,7 @@ import {
 import PublicLayout from "../layouts/PublicLayout";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabaseClient";
+import BankTransferDetails from "../components/BankTransferDetails";
 import {
   FREE_REQUEST_DUPLICATE_MESSAGE,
   FREE_REQUEST_DUPLICATE_OR_USED_MESSAGE,
@@ -195,8 +195,6 @@ export default function Payment() {
   const status = profile?.subscription_status || "inactive";
   const plan = profile?.subscription_plan || "free";
   const expiresAt = profile?.subscription_expires_at;
-  const paymentPurpose = `Subscription - ${user.email}`;
-
   return (
     <PublicLayout>
       <div className="space-y-5">
@@ -273,29 +271,7 @@ export default function Payment() {
           )}
         </div>
 
-        <div className="bg-primary/5 border border-primary/20 rounded-2xl p-5 space-y-4">
-          <div className="flex items-center gap-2 text-sm font-bold text-foreground">
-            <Landmark size={16} className="text-primary" />
-            საბანკო გადარიცხვა
-          </div>
-          <div className="space-y-2 text-xs text-muted-foreground">
-            <div className="flex justify-between gap-3">
-              <span>თანხა</span>
-              <span className="font-mono text-foreground">30.00 ₾ / თვე</span>
-            </div>
-            <div className="flex justify-between gap-3">
-              <span>დანიშნულება</span>
-              <span className="font-mono text-foreground text-right break-all">{paymentPurpose}</span>
-            </div>
-            <div className="flex justify-between gap-3">
-              <span>მიმღები</span>
-              <span className="text-foreground text-right">Invoice Studio</span>
-            </div>
-          </div>
-          <p className="text-[11px] text-muted-foreground leading-relaxed">
-            რეკვიზიტების ან გადახდის დადასტურებისთვის დაუკავშირდით მხარდაჭერას. გადახდის დანიშნულებაში აუცილებლად მიუთითეთ თქვენი ელ. ფოსტა.
-          </p>
-        </div>
+        <BankTransferDetails compact />
 
         {(freeRequestMessage || freeRequestError) && (
           <div

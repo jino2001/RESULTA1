@@ -38,6 +38,7 @@ const TemplateManager = lazy(() => import("./pages/TemplateManager"));
 /* ADMIN & AUTH */
 const AdminDashboard = lazy(() => import("./pages/admin/AdminDashboard"));
 const AdminUsers = lazy(() => import("./pages/admin/AdminUsers"));
+const AdminPaymentSettings = lazy(() => import("./pages/admin/AdminPaymentSettings"));
 function PageLoader() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background text-muted-foreground">
@@ -232,6 +233,14 @@ export default function App() {
           element={
             <AdminGuard>
               <AdminUsers />
+            </AdminGuard>
+          }
+        />
+        <Route
+          path="admin/payment-settings"
+          element={
+            <AdminGuard>
+              <AdminPaymentSettings />
             </AdminGuard>
           }
         />
