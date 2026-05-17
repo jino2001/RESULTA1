@@ -2,7 +2,11 @@ export const FREE_REQUEST_SUCCESS_MESSAGE =
   "მოთხოვნა წარმატებით გაიგზავნა. ადმინისტრატორი მალე განიხილავს.";
 export const FREE_REQUEST_DUPLICATE_MESSAGE =
   "ამ პაკეტზე მოთხოვნა უკვე გაგზავნილია";
+export const FREE_REQUEST_USED_MESSAGE = "უფასო პაკეტი უკვე გამოყენებული გაქვთ";
+export const FREE_REQUEST_DUPLICATE_OR_USED_MESSAGE =
+  "ამ პაკეტზე მოთხოვნა უკვე გაგზავნილია ან უკვე გამოყენებული გაქვთ";
 export const FREE_REQUEST_ERROR_MESSAGE = "მოთხოვნის გაგზავნა ვერ მოხერხდა";
+export const FREE_REQUEST_PLAN_ID = "business_1999";
 
 export const logSupabaseError = (message, error) => {
   console.error(message, {
@@ -21,12 +25,81 @@ const missingColumnFromError = (error, allowedColumns) => {
   return allowedColumns.find((column) => haystack.includes(column)) || "";
 };
 
+export const isDuplicateRequestError = (error) =>
+  error?.code === "23505" || /duplicate key/i.test(error?.message || "");
+
+export const getFreeRequestProfileState = (profile) => {
+  if (!profile) return null;
+
+  if (
+    profile.subscription_source === "admin_free_request" ||
+    Boolean(profile.trial_started_at)
+  ) {
+    return "used";
+  }
+
+  return null;
+};
+
+export const getFreeRequestAvailability = async ({
+  supabase,
+  userId,
+  profile,
+  requestedPlan = FREE_REQUEST_PLAN_ID,
+}) => {
+  if (!userId) {
+    throw new Error("Authenticated user id is required");
+  }
+
+  if (requestedPlan !== FREE_REQUEST_PLAN_ID) {
+    return { available: false, state: "unavailable", message: "" };
+  }
+
+  const profileState = getFreeRequestProfileState(profile);
+
+  const { data, error } = await supabase
+    .from("subscription_requests")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("requested_plan", requestedPlan)
+    .eq("request_type", "free_trial")
+    .in("status", ["pending", "approved"])
+    .order("created_at", { ascending: false });
+
+  if (error) throw error;
+
+  const requests = data || [];
+
+  if (requests.some((request) => request.status === "approved") || profileState === "used") {
+    return {
+      available: false,
+      state: "used",
+      message: FREE_REQUEST_USED_MESSAGE,
+      request: requests.find((request) => request.status === "approved") || null,
+    };
+  }
+
+  const pendingRequest = requests.find((request) => request.status === "pending");
+
+  if (pendingRequest) {
+    return {
+      available: false,
+      state: "pending",
+      message: FREE_REQUEST_DUPLICATE_MESSAGE,
+      request: pendingRequest,
+    };
+  }
+
+  return { available: true, state: "available", message: "" };
+};
+
 export const createFreeSubscriptionRequest = async ({
   supabase,
   userId,
   requestedPlan,
   requestedDays = 30,
   userNote = "",
+  profile = null,
 }) => {
   if (!userId) {
     throw new Error("Authenticated user id is required");
@@ -34,18 +107,24 @@ export const createFreeSubscriptionRequest = async ({
 
   const plan = requestedPlan || "paid";
 
-  const { data: existingRequest, error: duplicateError } = await supabase
-    .from("subscription_requests")
-    .select("id")
-    .eq("user_id", userId)
-    .eq("requested_plan", plan)
-    .eq("status", "pending")
-    .maybeSingle();
+  if (plan !== FREE_REQUEST_PLAN_ID) {
+    return { ok: false, unavailable: true };
+  }
 
-  if (duplicateError) throw duplicateError;
+  const availability = await getFreeRequestAvailability({
+    supabase,
+    userId,
+    profile,
+    requestedPlan: plan,
+  });
 
-  if (existingRequest) {
-    return { ok: false, duplicate: true };
+  if (!availability.available) {
+    return {
+      ok: false,
+      duplicate: availability.state === "pending",
+      used: availability.state === "used",
+      availability,
+    };
   }
 
   const { data, error } = await supabase
@@ -62,7 +141,13 @@ export const createFreeSubscriptionRequest = async ({
     .select("*")
     .single();
 
-  if (error) throw error;
+  if (error) {
+    if (isDuplicateRequestError(error)) {
+      return { ok: false, duplicateOrUsed: true };
+    }
+
+    throw error;
+  }
 
   return { ok: true, request: data };
 };
@@ -101,4 +186,3 @@ export const updateProfileWithOptionalColumns = async ({
     optional.splice(optional.indexOf(missingColumn), 1);
   }
 };
-

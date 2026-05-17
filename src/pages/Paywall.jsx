@@ -17,9 +17,13 @@ import { supabase } from "../lib/supabaseClient";
 import { hasProfileAccess } from "../utils/subscriptionAccess";
 import {
   FREE_REQUEST_DUPLICATE_MESSAGE,
+  FREE_REQUEST_DUPLICATE_OR_USED_MESSAGE,
   FREE_REQUEST_ERROR_MESSAGE,
+  FREE_REQUEST_PLAN_ID,
   FREE_REQUEST_SUCCESS_MESSAGE,
+  FREE_REQUEST_USED_MESSAGE,
   createFreeSubscriptionRequest,
+  getFreeRequestAvailability,
   logSupabaseError,
 } from "../utils/subscriptionRequests";
 
@@ -78,6 +82,12 @@ export default function Paywall() {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [paymentLoadingPlan, setPaymentLoadingPlan] = useState(null);
   const [freeRequestLoadingPlan, setFreeRequestLoadingPlan] = useState(null);
+  const [freeRequestChecking, setFreeRequestChecking] = useState(false);
+  const [freeRequestAvailability, setFreeRequestAvailability] = useState({
+    available: false,
+    state: "checking",
+    message: "",
+  });
   const [freeRequestMessage, setFreeRequestMessage] = useState("");
   const [freeRequestError, setFreeRequestError] = useState("");
   const allowed = hasProfileAccess(profile);
@@ -140,31 +150,75 @@ export default function Paywall() {
     }
   };
 
-  const handleFreePackageRequest = async (plan) => {
+  const handleFreePackageRequest = async () => {
     if (!user?.id) {
       alert("ავტორიზაცია აუცილებელია მოთხოვნის გასაგზავნად.");
       navigate("/login");
       return;
     }
 
-    setFreeRequestLoadingPlan(plan);
+    setFreeRequestLoadingPlan(FREE_REQUEST_PLAN_ID);
     setFreeRequestMessage("");
     setFreeRequestError("");
 
     try {
+      const availability = await getFreeRequestAvailability({
+        supabase,
+        userId: user.id,
+        profile,
+        requestedPlan: FREE_REQUEST_PLAN_ID,
+      });
+
+      if (!availability.available) {
+        setFreeRequestAvailability(availability);
+        setFreeRequestError(availability.message);
+        return;
+      }
+
       const result = await createFreeSubscriptionRequest({
         supabase,
         userId: user.id,
-        requestedPlan: plan,
+        profile,
+        requestedPlan: FREE_REQUEST_PLAN_ID,
         requestedDays: 30,
       });
 
       if (result.duplicate) {
         setFreeRequestError(FREE_REQUEST_DUPLICATE_MESSAGE);
+        setFreeRequestAvailability({
+          available: false,
+          state: "pending",
+          message: FREE_REQUEST_DUPLICATE_MESSAGE,
+        });
+        return;
+      }
+
+      if (result.used) {
+        setFreeRequestError(FREE_REQUEST_USED_MESSAGE);
+        setFreeRequestAvailability({
+          available: false,
+          state: "used",
+          message: FREE_REQUEST_USED_MESSAGE,
+        });
+        return;
+      }
+
+      if (result.duplicateOrUsed) {
+        setFreeRequestError(FREE_REQUEST_DUPLICATE_OR_USED_MESSAGE);
+        setFreeRequestAvailability({
+          available: false,
+          state: "duplicate_or_used",
+          message: FREE_REQUEST_DUPLICATE_OR_USED_MESSAGE,
+        });
         return;
       }
 
       setFreeRequestMessage(FREE_REQUEST_SUCCESS_MESSAGE);
+      setFreeRequestAvailability({
+        available: false,
+        state: "pending",
+        message: FREE_REQUEST_DUPLICATE_MESSAGE,
+      });
     } catch (error) {
       logSupabaseError("Failed to create free subscription request", error);
       setFreeRequestError(FREE_REQUEST_ERROR_MESSAGE);
@@ -172,6 +226,51 @@ export default function Paywall() {
       setFreeRequestLoadingPlan(null);
     }
   };
+
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!user?.id || !profile) {
+      setFreeRequestChecking(false);
+      return undefined;
+    }
+
+    setFreeRequestChecking(true);
+
+    const loadFreeRequestAvailability = async () => {
+      try {
+        const availability = await getFreeRequestAvailability({
+          supabase,
+          userId: user.id,
+          profile,
+          requestedPlan: FREE_REQUEST_PLAN_ID,
+        });
+
+        if (!cancelled) {
+          setFreeRequestAvailability(availability);
+        }
+      } catch (error) {
+        logSupabaseError("Failed to check free subscription request availability", error);
+        if (!cancelled) {
+          setFreeRequestAvailability({
+            available: false,
+            state: "error",
+            message: FREE_REQUEST_ERROR_MESSAGE,
+          });
+        }
+      } finally {
+        if (!cancelled) {
+          setFreeRequestChecking(false);
+        }
+      }
+    };
+
+    loadFreeRequestAvailability();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [profile, user?.id]);
 
   useEffect(() => {
     if (!authLoading && !profileLoading) {
@@ -274,6 +373,7 @@ export default function Paywall() {
         <div className="grid gap-4 lg:grid-cols-2">
           {plans.map((plan) => {
             const loading = paymentLoadingPlan === plan.id;
+            const isFreeRequestPlan = plan.id === FREE_REQUEST_PLAN_ID;
             const freeRequestLoading = freeRequestLoadingPlan === plan.id;
 
             return (
@@ -329,21 +429,34 @@ export default function Paywall() {
                   )}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => handleFreePackageRequest(plan.id)}
-                  disabled={freeRequestLoading || Boolean(freeRequestLoadingPlan)}
-                  className="w-full min-h-11 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm leading-snug bg-card border border-border hover:bg-surface text-foreground transition disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  {freeRequestLoading ? (
-                    <>
+                {isFreeRequestPlan && (
+                  freeRequestChecking ? (
+                    <div className="w-full min-h-11 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm leading-snug bg-card border border-border text-muted-foreground">
                       <Loader2 size={14} className="animate-spin" />
-                      მოთხოვნა იგზავნება...
-                    </>
-                  ) : (
-                    "მოითხოვე პაკეტი უფასოდ"
-                  )}
-                </button>
+                      მოთხოვნის სტატუსი მოწმდება...
+                    </div>
+                  ) : freeRequestAvailability.available ? (
+                    <button
+                      type="button"
+                      onClick={handleFreePackageRequest}
+                      disabled={freeRequestLoading || Boolean(freeRequestLoadingPlan)}
+                      className="w-full min-h-11 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm leading-snug bg-card border border-border hover:bg-surface text-foreground transition disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {freeRequestLoading ? (
+                        <>
+                          <Loader2 size={14} className="animate-spin" />
+                          მოთხოვნა იგზავნება...
+                        </>
+                      ) : (
+                        "მოითხოვე პაკეტი უფასოდ"
+                      )}
+                    </button>
+                  ) : freeRequestAvailability.message ? (
+                    <div className="w-full rounded-xl bg-surface border border-border px-4 py-3 text-sm text-muted-foreground">
+                      {freeRequestAvailability.message}
+                    </div>
+                  ) : null
+                )}
               </div>
             );
           })}

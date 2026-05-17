@@ -11,7 +11,7 @@ import { supabase } from "../lib/supabaseClient";
 
 const AuthContext = createContext();
 const profileSelect =
-  "id, full_name, company_name, phone, role, subscription_status, subscription_plan, subscription_expires_at";
+  "id, full_name, company_name, phone, role, subscription_status, subscription_plan, subscription_expires_at, subscription_source, trial_started_at, trial_ends_at";
 
 const firstFilled = (...values) =>
   values.find((value) => typeof value === "string" && value.trim())?.trim();
