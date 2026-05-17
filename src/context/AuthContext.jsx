@@ -24,8 +24,7 @@ const normalizeUser = (supabaseUser, profile = null) => {
   if (!supabaseUser) return null;
 
   const metadata = supabaseUser.user_metadata || {};
-  const appMetadata = supabaseUser.app_metadata || {};
-  const role = String(profile?.role || appMetadata.role || metadata.role || "user")
+  const role = String(profile?.role || "user")
     .toLowerCase()
     .trim();
 

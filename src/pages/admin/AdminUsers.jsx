@@ -120,6 +120,7 @@ export default function AdminUsers() {
   const [savingId, setSavingId] = useState(null);
   const [error, setError] = useState("");
   const [errorDetails, setErrorDetails] = useState(null);
+  const [successMessage, setSuccessMessage] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [confirmAction, setConfirmAction] = useState(null);
@@ -132,6 +133,7 @@ export default function AdminUsers() {
     setLoading(true);
     setError("");
     setErrorDetails(null);
+    setSuccessMessage("");
 
     try {
       if (!user?.isAdmin) {
@@ -177,6 +179,7 @@ export default function AdminUsers() {
     setSavingId(profileId);
     setError("");
     setErrorDetails(null);
+    setSuccessMessage("");
 
     try {
       const { error: updateError } = await supabase
@@ -250,10 +253,12 @@ export default function AdminUsers() {
   const reviewSubscriptionRequest = async (request, nextStatus) => {
     if (!user?.isAdmin || user?.role !== "admin") {
       setError("ამ მოქმედებისთვის საჭიროა admin როლი");
+      setSuccessMessage("");
       return;
     }
 
     const adminNote = requestNotes[request.id] || "";
+    const profileAdminNote = adminNote || "უფასო პაკეტის მოთხოვნა დამტკიცდა";
     const now = new Date();
     const requestedDays = Number(request.requested_days) > 0 ? Number(request.requested_days) : 30;
     const expiresAt = new Date(now.getTime() + requestedDays * 24 * 60 * 60 * 1000).toISOString();
@@ -261,6 +266,7 @@ export default function AdminUsers() {
     setRequestActionId(request.id);
     setError("");
     setErrorDetails(null);
+    setSuccessMessage("");
 
     try {
       if (nextStatus === "approved") {
@@ -275,7 +281,7 @@ export default function AdminUsers() {
             trial_started_at: now.toISOString(),
             trial_ends_at: expiresAt,
             activated_by: user.id,
-            subscription_admin_note: adminNote || null,
+            subscription_admin_note: profileAdminNote,
           },
           optionalColumns: [
             "subscription_source",
@@ -300,6 +306,11 @@ export default function AdminUsers() {
       if (requestError) throw requestError;
 
       await fetchUsers();
+      setSuccessMessage(
+        nextStatus === "approved"
+          ? "მოთხოვნა დამტკიცდა და მომხმარებელი გააქტიურდა"
+          : "მოთხოვნა უარყოფილია",
+      );
     } catch (err) {
       logSupabaseError(`Failed to ${nextStatus} subscription request`, err);
       setError(
@@ -385,6 +396,12 @@ export default function AdminUsers() {
         </div>
       )}
 
+      {successMessage && (
+        <div className="bg-green-500/10 border border-green-500/30 rounded-2xl p-4 text-sm text-green-300">
+          {successMessage}
+        </div>
+      )}
+
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <KpiCard title="სულ მომხმარებლები" value={stats.total} icon={Users} color="blue" subtitle="public.profiles" />
         <KpiCard title="აქტიური" value={stats.active} icon={UserCheck} color="green" subtitle="subscription_status = active" />
@@ -405,10 +422,10 @@ export default function AdminUsers() {
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1180px]">
+          <table className="w-full min-w-[1320px]">
             <thead className="bg-surface border-b border-border">
               <tr>
-                {["User/Profile", "მომხმარებელი", "პაკეტი", "დღე", "ტიპი", "სტატუსი", "შენიშვნა", "თარიღი", "Admin note", "მოქმედება"].map((header) => (
+                {["User/Profile", "მომხმარებელი", "მიმდინარე", "პაკეტი", "დღე", "ტიპი", "სტატუსი", "User note", "Admin note", "შეიქმნა", "განხილულია", "შენიშვნა", "მოქმედება"].map((header) => (
                   <th key={header} className="px-5 py-3 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
                     {header}
                   </th>
@@ -418,7 +435,7 @@ export default function AdminUsers() {
             <tbody className="divide-y divide-border">
               {subscriptionRequests.length === 0 ? (
                 <tr>
-                  <td colSpan="10" className="px-6 py-10 text-center text-sm text-muted-foreground">
+                  <td colSpan="13" className="px-6 py-10 text-center text-sm text-muted-foreground">
                     მოთხოვნები ჯერ არ არის
                   </td>
                 </tr>
@@ -441,6 +458,10 @@ export default function AdminUsers() {
                           <div className="text-xs text-muted-foreground">{requestUser.company_name}</div>
                         )}
                       </td>
+                      <td className="px-5 py-4">
+                        <div className="text-xs text-foreground">{requestUser?.subscription?.status || "—"}</div>
+                        <div className="text-xs text-muted-foreground">{requestUser?.subscription?.plan || "—"}</div>
+                      </td>
                       <td className="px-5 py-4 text-sm text-foreground">{request.requested_plan || "paid"}</td>
                       <td className="px-5 py-4 text-sm text-foreground">{request.requested_days || 30}</td>
                       <td className="px-5 py-4 text-xs text-muted-foreground">{request.request_type || "free_trial"}</td>
@@ -449,11 +470,17 @@ export default function AdminUsers() {
                           {request.status || "pending"}
                         </span>
                       </td>
-                      <td className="px-5 py-4 text-xs text-muted-foreground max-w-[180px] truncate">
+                      <td className="px-5 py-4 text-xs text-muted-foreground max-w-[160px] truncate">
                         {request.user_note || "—"}
+                      </td>
+                      <td className="px-5 py-4 text-xs text-muted-foreground max-w-[180px] truncate">
+                        {request.admin_note || "—"}
                       </td>
                       <td className="px-5 py-4 text-xs text-muted-foreground">
                         {formatDate(request.created_at)}
+                      </td>
+                      <td className="px-5 py-4 text-xs text-muted-foreground">
+                        {formatDate(request.reviewed_at)}
                       </td>
                       <td className="px-5 py-4">
                         <input
