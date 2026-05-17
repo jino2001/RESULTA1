@@ -13,7 +13,15 @@ import {
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import PublicLayout from "../layouts/PublicLayout";
+import { supabase } from "../lib/supabaseClient";
 import { hasProfileAccess } from "../utils/subscriptionAccess";
+import {
+  FREE_REQUEST_DUPLICATE_MESSAGE,
+  FREE_REQUEST_ERROR_MESSAGE,
+  FREE_REQUEST_SUCCESS_MESSAGE,
+  createFreeSubscriptionRequest,
+  logSupabaseError,
+} from "../utils/subscriptionRequests";
 
 const plans = [
   {
@@ -69,6 +77,9 @@ export default function Paywall() {
   const [timedOut, setTimedOut] = useState(false);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [paymentLoadingPlan, setPaymentLoadingPlan] = useState(null);
+  const [freeRequestLoadingPlan, setFreeRequestLoadingPlan] = useState(null);
+  const [freeRequestMessage, setFreeRequestMessage] = useState("");
+  const [freeRequestError, setFreeRequestError] = useState("");
   const allowed = hasProfileAccess(profile);
 
   const handleSignOut = async () => {
@@ -126,6 +137,39 @@ export default function Paywall() {
       );
     } finally {
       setPaymentLoadingPlan(null);
+    }
+  };
+
+  const handleFreePackageRequest = async (plan) => {
+    if (!user?.id) {
+      alert("ავტორიზაცია აუცილებელია მოთხოვნის გასაგზავნად.");
+      navigate("/login");
+      return;
+    }
+
+    setFreeRequestLoadingPlan(plan);
+    setFreeRequestMessage("");
+    setFreeRequestError("");
+
+    try {
+      const result = await createFreeSubscriptionRequest({
+        supabase,
+        userId: user.id,
+        requestedPlan: plan,
+        requestedDays: 30,
+      });
+
+      if (result.duplicate) {
+        setFreeRequestError(FREE_REQUEST_DUPLICATE_MESSAGE);
+        return;
+      }
+
+      setFreeRequestMessage(FREE_REQUEST_SUCCESS_MESSAGE);
+    } catch (error) {
+      logSupabaseError("Failed to create free subscription request", error);
+      setFreeRequestError(FREE_REQUEST_ERROR_MESSAGE);
+    } finally {
+      setFreeRequestLoadingPlan(null);
     }
   };
 
@@ -230,6 +274,7 @@ export default function Paywall() {
         <div className="grid gap-4 lg:grid-cols-2">
           {plans.map((plan) => {
             const loading = paymentLoadingPlan === plan.id;
+            const freeRequestLoading = freeRequestLoadingPlan === plan.id;
 
             return (
               <div
@@ -283,10 +328,38 @@ export default function Paywall() {
                     </>
                   )}
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleFreePackageRequest(plan.id)}
+                  disabled={freeRequestLoading || Boolean(freeRequestLoadingPlan)}
+                  className="w-full min-h-11 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm leading-snug bg-card border border-border hover:bg-surface text-foreground transition disabled:opacity-60 disabled:cursor-not-allowed"
+                >
+                  {freeRequestLoading ? (
+                    <>
+                      <Loader2 size={14} className="animate-spin" />
+                      მოთხოვნა იგზავნება...
+                    </>
+                  ) : (
+                    "მოითხოვე პაკეტი უფასოდ"
+                  )}
+                </button>
               </div>
             );
           })}
         </div>
+
+        {(freeRequestMessage || freeRequestError) && (
+          <div
+            className={`rounded-2xl border p-4 text-sm ${
+              freeRequestMessage
+                ? "bg-green-500/10 border-green-500/30 text-green-300"
+                : "bg-red-500/10 border-red-500/30 text-red-300"
+            }`}
+          >
+            {freeRequestMessage || freeRequestError}
+          </div>
+        )}
 
         <div className="bg-primary/5 border border-primary/20 rounded-2xl p-4 flex gap-3">
           <AlertCircle size={16} className="text-primary shrink-0 mt-0.5" />

@@ -11,6 +11,7 @@ import {
   Loader2,
   FileText,
   Shield,
+  Gift,
 } from "lucide-react";
 import Button from "../../components/Button";
 import { supabase } from "../../lib/supabaseClient";
@@ -71,6 +72,7 @@ function KpiCard({ title, value, subtitle, icon: Icon, color = "purple" }) {
 
 export default function AdminDashboard() {
   const [profiles, setProfiles] = useState([]);
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
   const [templatesCount, setTemplatesCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -100,9 +102,19 @@ export default function AdminDashboard() {
           logSupabaseError("Failed to load document templates count from Supabase", templatesResponse.error);
         }
 
+        const requestsResponse = await supabase
+          .from("subscription_requests")
+          .select("id", { count: "exact", head: true })
+          .eq("status", "pending");
+
+        if (requestsResponse.error) {
+          logSupabaseError("Failed to load subscription requests count from Supabase", requestsResponse.error);
+        }
+
         if (!cancelled) {
           setProfiles((profilesResponse.data || []).map(normalizeProfile));
           setTemplatesCount(templatesResponse.error ? 0 : templatesResponse.count || 0);
+          setPendingRequestsCount(requestsResponse.error ? 0 : requestsResponse.count || 0);
         }
       } catch (err) {
         logSupabaseError("Failed to load admin dashboard data from Supabase", err);
@@ -111,6 +123,7 @@ export default function AdminDashboard() {
           setErrorDetails(formatSupabaseError(err));
           setProfiles([]);
           setTemplatesCount(0);
+          setPendingRequestsCount(0);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -137,8 +150,9 @@ export default function AdminDashboard() {
       adminUsers: profiles.filter((profile) => profile.role === "admin").length,
       paidUsers,
       templatesCount,
+      pendingRequestsCount,
     };
-  }, [profiles, templatesCount]);
+  }, [pendingRequestsCount, profiles, templatesCount]);
 
   const recentUsers = useMemo(() => profiles.slice(0, 5), [profiles]);
 
@@ -182,13 +196,14 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-7 gap-4">
         <KpiCard title="სულ მომხმარებლები" value={stats.totalUsers} icon={Users} color="blue" subtitle="public.profiles" />
         <KpiCard title="აქტიური" value={stats.activeUsers} icon={UserCheck} color="green" subtitle="subscription_status = active" />
         <KpiCard title="არააქტიური" value={stats.inactiveUsers} icon={UserX} color="yellow" subtitle="active არ არის" />
         <KpiCard title="Admin" value={stats.adminUsers} icon={Shield} color="white" subtitle="role = admin" />
         <KpiCard title="Paid მომხმარებლები" value={stats.paidUsers} icon={CreditCard} color="purple" subtitle="paid plan" />
         <KpiCard title="შაბლონები" value={stats.templatesCount} icon={FileText} color="orange" subtitle="document_templates" />
+        <KpiCard title="უფასო მოთხოვნები" value={stats.pendingRequestsCount} icon={Gift} color="green" subtitle="pending" />
       </div>
 
       <div className="bg-card border border-border rounded-2xl overflow-hidden">

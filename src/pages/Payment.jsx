@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   CreditCard,
   Landmark,
+  Loader2,
   LogOut,
   Mail,
   ShieldCheck,
@@ -11,6 +12,14 @@ import {
 } from "lucide-react";
 import PublicLayout from "../layouts/PublicLayout";
 import { useAuth } from "../context/AuthContext";
+import { supabase } from "../lib/supabaseClient";
+import {
+  FREE_REQUEST_DUPLICATE_MESSAGE,
+  FREE_REQUEST_ERROR_MESSAGE,
+  FREE_REQUEST_SUCCESS_MESSAGE,
+  createFreeSubscriptionRequest,
+  logSupabaseError,
+} from "../utils/subscriptionRequests";
 
 const formatDate = (value) => {
   if (!value) return "არ არის მითითებული";
@@ -23,6 +32,9 @@ export default function Payment() {
   const navigate = useNavigate();
   const { user, profile, authLoading, profileLoading, logout } = useAuth();
   const [isSigningOut, setIsSigningOut] = useState(false);
+  const [freeRequestLoading, setFreeRequestLoading] = useState(false);
+  const [freeRequestMessage, setFreeRequestMessage] = useState("");
+  const [freeRequestError, setFreeRequestError] = useState("");
 
   const handleSignOut = async () => {
     if (isSigningOut) return;
@@ -33,6 +45,42 @@ export default function Payment() {
       navigate("/login", { replace: true });
     } finally {
       setIsSigningOut(false);
+    }
+  };
+
+  const handleFreePackageRequest = async () => {
+    if (!user?.id) {
+      alert("ავტორიზაცია აუცილებელია მოთხოვნის გასაგზავნად.");
+      navigate("/login");
+      return;
+    }
+
+    setFreeRequestLoading(true);
+    setFreeRequestMessage("");
+    setFreeRequestError("");
+
+    try {
+      const result = await createFreeSubscriptionRequest({
+        supabase,
+        userId: user.id,
+        requestedPlan:
+          profile?.subscription_plan && profile.subscription_plan !== "free"
+            ? profile.subscription_plan
+            : "paid",
+        requestedDays: 30,
+      });
+
+      if (result.duplicate) {
+        setFreeRequestError(FREE_REQUEST_DUPLICATE_MESSAGE);
+        return;
+      }
+
+      setFreeRequestMessage(FREE_REQUEST_SUCCESS_MESSAGE);
+    } catch (error) {
+      logSupabaseError("Failed to create free subscription request", error);
+      setFreeRequestError(FREE_REQUEST_ERROR_MESSAGE);
+    } finally {
+      setFreeRequestLoading(false);
     }
   };
 
@@ -118,7 +166,34 @@ export default function Payment() {
           <p className="text-[11px] text-muted-foreground leading-relaxed">
             რეკვიზიტების ან გადახდის დადასტურებისთვის დაუკავშირდით მხარდაჭერას. გადახდის დანიშნულებაში აუცილებლად მიუთითეთ თქვენი ელ. ფოსტა.
           </p>
+          <button
+            type="button"
+            onClick={handleFreePackageRequest}
+            disabled={freeRequestLoading}
+            className="w-full min-h-11 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm leading-snug bg-card border border-border hover:bg-surface text-foreground transition disabled:opacity-60 disabled:cursor-not-allowed"
+          >
+            {freeRequestLoading ? (
+              <>
+                <Loader2 size={14} className="animate-spin" />
+                მოთხოვნა იგზავნება...
+              </>
+            ) : (
+              "მოითხოვე პაკეტი უფასოდ"
+            )}
+          </button>
         </div>
+
+        {(freeRequestMessage || freeRequestError) && (
+          <div
+            className={`rounded-2xl border p-4 text-sm ${
+              freeRequestMessage
+                ? "bg-green-500/10 border-green-500/30 text-green-300"
+                : "bg-red-500/10 border-red-500/30 text-red-300"
+            }`}
+          >
+            {freeRequestMessage || freeRequestError}
+          </div>
+        )}
 
         <div className="text-center text-xs text-muted-foreground">
           მხარდაჭერა:

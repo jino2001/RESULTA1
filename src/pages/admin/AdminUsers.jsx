@@ -14,10 +14,15 @@ import {
   Loader2,
   Phone,
   Building2,
+  Gift,
 } from "lucide-react";
 import Button from "../../components/Button";
 import { useAuth } from "../../context/AuthContext";
 import { supabase } from "../../lib/supabaseClient";
+import {
+  logSupabaseError,
+  updateProfileWithOptionalColumns,
+} from "../../utils/subscriptionRequests";
 
 const AVATAR_COLORS = [
   { bg: "bg-purple-500/20", text: "text-purple-400" },
@@ -27,15 +32,6 @@ const AVATAR_COLORS = [
   { bg: "bg-pink-500/20", text: "text-pink-400" },
   { bg: "bg-cyan-500/20", text: "text-cyan-400" },
 ];
-
-const logSupabaseError = (message, error) => {
-  console.error(message, {
-    message: error?.message,
-    details: error?.details,
-    hint: error?.hint,
-    code: error?.code,
-  });
-};
 
 const formatSupabaseError = (error) => ({
   message: error?.message || "",
@@ -65,6 +61,12 @@ const formatDate = (dateStr) => {
 const isPaidPlan = (plan) => {
   const normalized = String(plan || "").toLowerCase().trim();
   return normalized && !["free", "trial", "none", "basic"].includes(normalized);
+};
+
+const requestStatusClass = (status) => {
+  if (status === "approved") return "bg-green-500/10 text-green-400 border-green-500/20";
+  if (status === "rejected") return "bg-red-500/10 text-red-400 border-red-500/20";
+  return "bg-yellow-500/10 text-yellow-400 border-yellow-500/20";
 };
 
 const normalizeProfile = (profile) => {
@@ -122,6 +124,9 @@ export default function AdminUsers() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [confirmAction, setConfirmAction] = useState(null);
   const [drafts, setDrafts] = useState({});
+  const [subscriptionRequests, setSubscriptionRequests] = useState([]);
+  const [requestNotes, setRequestNotes] = useState({});
+  const [requestActionId, setRequestActionId] = useState(null);
 
   const fetchUsers = useCallback(async () => {
     setLoading(true);
@@ -131,6 +136,7 @@ export default function AdminUsers() {
     try {
       if (!user?.isAdmin) {
         setUsers([]);
+        setSubscriptionRequests([]);
         return;
       }
 
@@ -140,13 +146,24 @@ export default function AdminUsers() {
         .order("created_at", { ascending: false });
 
       if (response.error) throw response.error;
+
+      const requestsResponse = await supabase
+        .from("subscription_requests")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (requestsResponse.error) throw requestsResponse.error;
+
       setUsers((response.data || []).map(normalizeProfile));
+      setSubscriptionRequests(requestsResponse.data || []);
       setDrafts({});
+      setRequestNotes({});
     } catch (err) {
       logSupabaseError("Failed to load admin users from Supabase", err);
       setError("მომხმარებლების ჩატვირთვა ვერ მოხერხდა");
       setErrorDetails(formatSupabaseError(err));
       setUsers([]);
+      setSubscriptionRequests([]);
     } finally {
       setLoading(false);
     }
@@ -223,16 +240,91 @@ export default function AdminUsers() {
       subscription_expires_at: null,
     });
 
+  const updateRequestNote = (requestId, value) => {
+    setRequestNotes((current) => ({
+      ...current,
+      [requestId]: value,
+    }));
+  };
+
+  const reviewSubscriptionRequest = async (request, nextStatus) => {
+    if (!user?.isAdmin || user?.role !== "admin") {
+      setError("ამ მოქმედებისთვის საჭიროა admin როლი");
+      return;
+    }
+
+    const adminNote = requestNotes[request.id] || "";
+    const now = new Date();
+    const requestedDays = Number(request.requested_days) > 0 ? Number(request.requested_days) : 30;
+    const expiresAt = new Date(now.getTime() + requestedDays * 24 * 60 * 60 * 1000).toISOString();
+
+    setRequestActionId(request.id);
+    setError("");
+    setErrorDetails(null);
+
+    try {
+      if (nextStatus === "approved") {
+        await updateProfileWithOptionalColumns({
+          supabase,
+          profileId: request.user_id,
+          updates: {
+            subscription_status: "active",
+            subscription_plan: request.requested_plan,
+            subscription_expires_at: expiresAt,
+            subscription_source: "admin_free_request",
+            trial_started_at: now.toISOString(),
+            trial_ends_at: expiresAt,
+            activated_by: user.id,
+            subscription_admin_note: adminNote || null,
+          },
+          optionalColumns: [
+            "subscription_source",
+            "trial_started_at",
+            "trial_ends_at",
+            "activated_by",
+            "subscription_admin_note",
+          ],
+        });
+      }
+
+      const { error: requestError } = await supabase
+        .from("subscription_requests")
+        .update({
+          status: nextStatus,
+          reviewed_by: user.id,
+          reviewed_at: now.toISOString(),
+          admin_note: adminNote || null,
+        })
+        .eq("id", request.id);
+
+      if (requestError) throw requestError;
+
+      await fetchUsers();
+    } catch (err) {
+      logSupabaseError(`Failed to ${nextStatus} subscription request`, err);
+      setError(
+        nextStatus === "approved"
+          ? "მოთხოვნის დამტკიცება ვერ მოხერხდა"
+          : "მოთხოვნის უარყოფა ვერ მოხერხდა",
+      );
+      setErrorDetails(formatSupabaseError(err));
+    } finally {
+      setRequestActionId(null);
+    }
+  };
+
   const stats = useMemo(() => {
     const active = users.filter((u) => u.subscription.status === "active").length;
     const paid = users.filter((u) => u.subscription.paid).length;
+    const pendingRequests = subscriptionRequests.filter((request) => request.status === "pending").length;
     return {
       total: users.length,
       active,
       inactive: users.length - active,
       paid,
+      pendingRequests,
     };
-  }, [users]);
+  }, [subscriptionRequests, users]);
 
   const filteredUsers = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
@@ -256,6 +348,11 @@ export default function AdminUsers() {
       return haystack.includes(term);
     });
   }, [searchTerm, statusFilter, users]);
+
+  const usersById = useMemo(
+    () => new Map(users.map((profile) => [profile.id, profile])),
+    [users],
+  );
 
   if (loading) {
     return (
@@ -288,11 +385,119 @@ export default function AdminUsers() {
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         <KpiCard title="სულ მომხმარებლები" value={stats.total} icon={Users} color="blue" subtitle="public.profiles" />
         <KpiCard title="აქტიური" value={stats.active} icon={UserCheck} color="green" subtitle="subscription_status = active" />
         <KpiCard title="არააქტიური" value={stats.inactive} icon={UserX} color="yellow" subtitle="active არ არის" />
         <KpiCard title="Paid მომხმარებლები" value={stats.paid} icon={CreditCard} color="purple" subtitle="paid plan" />
+        <KpiCard title="უფასო მოთხოვნები" value={stats.pendingRequests} icon={Gift} color="green" subtitle="pending" />
+      </div>
+
+      <div className="bg-card border border-border rounded-2xl overflow-hidden">
+        <div className="flex items-center gap-3 px-6 py-4 border-b border-border">
+          <div className="p-1.5 rounded-lg bg-green-500/10">
+            <Gift className="text-green-400" size={14} />
+          </div>
+          <div>
+            <h3 className="text-sm font-bold">უფასო პაკეტის მოთხოვნები</h3>
+            <p className="text-[11px] text-muted-foreground">public.subscription_requests</p>
+          </div>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1180px]">
+            <thead className="bg-surface border-b border-border">
+              <tr>
+                {["User/Profile", "მომხმარებელი", "პაკეტი", "დღე", "ტიპი", "სტატუსი", "შენიშვნა", "თარიღი", "Admin note", "მოქმედება"].map((header) => (
+                  <th key={header} className="px-5 py-3 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
+                    {header}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              {subscriptionRequests.length === 0 ? (
+                <tr>
+                  <td colSpan="10" className="px-6 py-10 text-center text-sm text-muted-foreground">
+                    მოთხოვნები ჯერ არ არის
+                  </td>
+                </tr>
+              ) : (
+                subscriptionRequests.map((request) => {
+                  const requestUser = usersById.get(request.user_id) || usersById.get(request.profile_id);
+                  const isPending = request.status === "pending";
+                  const actionLoading = requestActionId === request.id;
+
+                  return (
+                    <tr key={request.id} className="hover:bg-surface transition">
+                      <td className="px-5 py-4">
+                        <div className="font-mono text-xs text-foreground">{String(request.user_id || "").slice(0, 8)}</div>
+                        <div className="font-mono text-[10px] text-muted-foreground">{String(request.profile_id || "").slice(0, 8)}</div>
+                      </td>
+                      <td className="px-5 py-4">
+                        <div className="text-sm font-medium text-foreground">{requestUser?.name || "პროფილი ვერ მოიძებნა"}</div>
+                        <div className="text-xs text-muted-foreground">{requestUser?.email || "ელ. ფოსტა profiles-ში არ არის"}</div>
+                        {requestUser?.company_name && (
+                          <div className="text-xs text-muted-foreground">{requestUser.company_name}</div>
+                        )}
+                      </td>
+                      <td className="px-5 py-4 text-sm text-foreground">{request.requested_plan || "paid"}</td>
+                      <td className="px-5 py-4 text-sm text-foreground">{request.requested_days || 30}</td>
+                      <td className="px-5 py-4 text-xs text-muted-foreground">{request.request_type || "free_trial"}</td>
+                      <td className="px-5 py-4">
+                        <span className={`inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border ${requestStatusClass(request.status)}`}>
+                          {request.status || "pending"}
+                        </span>
+                      </td>
+                      <td className="px-5 py-4 text-xs text-muted-foreground max-w-[180px] truncate">
+                        {request.user_note || "—"}
+                      </td>
+                      <td className="px-5 py-4 text-xs text-muted-foreground">
+                        {formatDate(request.created_at)}
+                      </td>
+                      <td className="px-5 py-4">
+                        <input
+                          type="text"
+                          value={requestNotes[request.id] ?? request.admin_note ?? ""}
+                          onChange={(event) => updateRequestNote(request.id, event.target.value)}
+                          disabled={!isPending || actionLoading}
+                          placeholder="შენიშვნა"
+                          className="w-44 bg-surface border border-border rounded-lg px-2 py-1.5 text-xs text-foreground outline-none focus:border-primary/40 disabled:opacity-60"
+                        />
+                      </td>
+                      <td className="px-5 py-4">
+                        {isPending ? (
+                          <div className="flex gap-2">
+                            <button
+                              type="button"
+                              onClick={() => reviewSubscriptionRequest(request, "approved")}
+                              disabled={actionLoading}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-green-500/10 hover:bg-green-500/20 border border-green-500/20 text-green-400 text-xs font-medium transition disabled:opacity-50"
+                            >
+                              {actionLoading ? <Loader2 size={11} className="animate-spin" /> : <CheckCircle2 size={11} />}
+                              დამტკიცება
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => reviewSubscriptionRequest(request, "rejected")}
+                              disabled={actionLoading}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 text-xs font-medium transition disabled:opacity-50"
+                            >
+                              <Ban size={11} />
+                              უარყოფა
+                            </button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">განხილულია</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-3">
