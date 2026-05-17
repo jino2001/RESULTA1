@@ -102,6 +102,7 @@ export default function Paywall() {
     noPaymentMethods,
   } = usePlatformPaymentSettings();
   const allowed = hasProfileAccess(profile);
+  const showCardPaymentActions = !paymentSettingsLoading && cardPaymentEnabled;
 
   const handleSignOut = async () => {
     if (isSigningOut) return;
@@ -480,7 +481,7 @@ export default function Paywall() {
                     <Loader2 size={14} className="animate-spin" />
                     გადახდის მეთოდები იტვირთება...
                   </div>
-                ) : cardPaymentEnabled ? (
+                ) : showCardPaymentActions ? (
                   <button
                     type="button"
                     onClick={() => handleFlittPayment(plan.id)}
@@ -499,7 +500,11 @@ export default function Paywall() {
                       </>
                     )}
                   </button>
-                ) : null}
+                ) : (
+                  <div className="w-full min-h-11 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm leading-snug bg-surface border border-border text-muted-foreground">
+                    ბარათით გადახდა დროებით გამორთულია
+                  </div>
+                )}
 
               </div>
             );
@@ -529,7 +534,7 @@ export default function Paywall() {
           </div>
         )}
 
-        {cardPaymentEnabled && (
+        {showCardPaymentActions && (
           <div className="bg-primary/5 border border-primary/20 rounded-2xl p-4 flex gap-3">
             <AlertCircle size={16} className="text-primary shrink-0 mt-0.5" />
             <div className="text-xs text-foreground/80 space-y-1">

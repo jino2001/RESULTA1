@@ -69,6 +69,13 @@ export default function usePlatformPaymentSettings(enabled = true) {
     };
   }, [settings]);
 
+  useEffect(() => {
+    if (loading) return;
+
+    console.log("cardPaymentEnabled normalized", flags.cardPaymentEnabled);
+    console.log("bankTransferEnabled normalized", flags.bankTransferEnabled);
+  }, [flags.bankTransferEnabled, flags.cardPaymentEnabled, loading]);
+
   return {
     settings,
     loading,
