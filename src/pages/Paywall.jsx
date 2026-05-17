@@ -329,6 +329,52 @@ export default function Paywall() {
     <PublicLayout wide>
       <div className="max-w-5xl mx-auto space-y-6">
         <div className="text-center max-w-2xl mx-auto">
+          <div className="mb-5 rounded-2xl border border-green-500/30 bg-green-500/10 p-3 space-y-2 text-left shadow-[0_0_0_1px_rgba(34,197,94,0.08)]">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-green-500/15 text-green-400 shrink-0">
+                  <Gift size={16} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-foreground">უფასო მოთხოვნა</p>
+                  <p className="text-[11px] text-green-300">19.99 ₾ პაკეტი, 30 დღე ადმინისტრატორის დამტკიცებით</p>
+                </div>
+              </div>
+              <span className="shrink-0 rounded-full border border-green-500/30 bg-green-500/15 px-2.5 py-1 text-[10px] font-bold text-green-300">
+                FREE
+              </span>
+            </div>
+
+            {freeRequestChecking ? (
+              <div className="w-full min-h-11 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm leading-snug bg-card/80 border border-green-500/20 text-muted-foreground">
+                <Loader2 size={14} className="animate-spin" />
+                მოთხოვნის სტატუსი მოწმდება...
+              </div>
+            ) : freeRequestAvailability.available ? (
+              <button
+                type="button"
+                onClick={handleFreePackageRequest}
+                disabled={freeRequestLoadingPlan === FREE_REQUEST_PLAN_ID || Boolean(freeRequestLoadingPlan)}
+                className="w-full min-h-12 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm leading-snug bg-green-500 hover:bg-green-600 text-white font-bold transition disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {freeRequestLoadingPlan === FREE_REQUEST_PLAN_ID ? (
+                  <>
+                    <Loader2 size={14} className="animate-spin" />
+                    მოთხოვნა იგზავნება...
+                  </>
+                ) : (
+                  <>
+                    <Gift size={15} />
+                    მოითხოვე პაკეტი უფასოდ
+                  </>
+                )}
+              </button>
+            ) : freeRequestAvailability.message ? (
+              <div className="w-full rounded-xl bg-card/80 border border-green-500/20 px-4 py-3 text-sm font-medium text-green-200">
+                {freeRequestAvailability.message}
+              </div>
+            ) : null}
+          </div>
           <div className="inline-flex p-3 rounded-2xl bg-primary/10 text-primary mb-3">
             <Lock size={24} />
           </div>
@@ -374,8 +420,6 @@ export default function Paywall() {
         <div className="grid gap-4 lg:grid-cols-2">
           {plans.map((plan) => {
             const loading = paymentLoadingPlan === plan.id;
-            const isFreeRequestPlan = plan.id === FREE_REQUEST_PLAN_ID;
-            const freeRequestLoading = freeRequestLoadingPlan === plan.id;
 
             return (
               <div
@@ -394,54 +438,6 @@ export default function Paywall() {
                       Test
                     </span>
                   </div>
-                  {isFreeRequestPlan && (
-                    <div className="mt-4 rounded-2xl border border-green-500/30 bg-green-500/10 p-3 space-y-2 shadow-[0_0_0_1px_rgba(34,197,94,0.08)]">
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-green-500/15 text-green-400 shrink-0">
-                            <Gift size={16} />
-                          </span>
-                          <div className="min-w-0">
-                            <p className="text-sm font-bold text-foreground">უფასო მოთხოვნა</p>
-                            <p className="text-[11px] text-green-300">30 დღე ადმინისტრატორის დამტკიცებით</p>
-                          </div>
-                        </div>
-                        <span className="shrink-0 rounded-full border border-green-500/30 bg-green-500/15 px-2.5 py-1 text-[10px] font-bold text-green-300">
-                          FREE
-                        </span>
-                      </div>
-
-                      {freeRequestChecking ? (
-                        <div className="w-full min-h-11 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm leading-snug bg-card/80 border border-green-500/20 text-muted-foreground">
-                          <Loader2 size={14} className="animate-spin" />
-                          მოთხოვნის სტატუსი მოწმდება...
-                        </div>
-                      ) : freeRequestAvailability.available ? (
-                        <button
-                          type="button"
-                          onClick={handleFreePackageRequest}
-                          disabled={freeRequestLoading || Boolean(freeRequestLoadingPlan)}
-                          className="w-full min-h-12 inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm leading-snug bg-green-500 hover:bg-green-600 text-white font-bold transition disabled:opacity-60 disabled:cursor-not-allowed"
-                        >
-                          {freeRequestLoading ? (
-                            <>
-                              <Loader2 size={14} className="animate-spin" />
-                              მოთხოვნა იგზავნება...
-                            </>
-                          ) : (
-                            <>
-                              <Gift size={15} />
-                              მოითხოვე პაკეტი უფასოდ
-                            </>
-                          )}
-                        </button>
-                      ) : freeRequestAvailability.message ? (
-                        <div className="w-full rounded-xl bg-card/80 border border-green-500/20 px-4 py-3 text-sm font-medium text-green-200">
-                          {freeRequestAvailability.message}
-                        </div>
-                      ) : null}
-                    </div>
-                  )}
                   <div className="mt-5">
                     <span className="text-3xl font-black text-foreground whitespace-nowrap">
                       {plan.price}
