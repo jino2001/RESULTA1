@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Clipboard, Landmark, Loader2 } from "lucide-react";
+import { Check, Copy, Info, Landmark, Loader2 } from "lucide-react";
 import usePlatformPaymentSettings from "../hooks/usePlatformPaymentSettings";
 
 const DETAIL_ROWS = [
@@ -91,6 +91,9 @@ export default function BankTransferDetails({
                       isImportant ? "font-bold" : "font-semibold"
                     }`}
                   >
+                    {key === "payment_instructions" && (
+                      <Info size={13} className="mr-1.5 inline-block text-primary" />
+                    )}
                     {value}
                   </p>
                 </div>
@@ -105,7 +108,7 @@ export default function BankTransferDetails({
                     {copiedKey === key ? (
                       <Check size={14} className="text-green-400" />
                     ) : (
-                      <Clipboard size={14} />
+                      <Copy size={14} />
                     )}
                   </button>
                 )}
