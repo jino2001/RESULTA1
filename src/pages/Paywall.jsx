@@ -16,6 +16,7 @@ import { useAuth } from "../context/AuthContext";
 import PublicLayout from "../layouts/PublicLayout";
 import { supabase } from "../lib/supabaseClient";
 import BankTransferDetails from "../components/BankTransferDetails";
+import usePlatformPaymentSettings from "../hooks/usePlatformPaymentSettings";
 import { hasProfileAccess } from "../utils/subscriptionAccess";
 import {
   FREE_REQUEST_DUPLICATE_MESSAGE,
@@ -92,6 +93,14 @@ export default function Paywall() {
   });
   const [freeRequestMessage, setFreeRequestMessage] = useState("");
   const [freeRequestError, setFreeRequestError] = useState("");
+  const {
+    settings: paymentSettings,
+    loading: paymentSettingsLoading,
+    cardPaymentEnabled,
+    bankTransferEnabled,
+    flittSandboxEnabled,
+    noPaymentMethods,
+  } = usePlatformPaymentSettings();
   const allowed = hasProfileAccess(profile);
 
   const handleSignOut = async () => {
@@ -413,7 +422,13 @@ export default function Paywall() {
               გადახდის რეჟიმი
             </span>
             <span className="inline-flex px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider border bg-primary/10 text-primary border-primary/20">
-              Flitt Sandbox
+              {cardPaymentEnabled
+                ? flittSandboxEnabled
+                  ? "Flitt Sandbox"
+                  : "Card"
+                : bankTransferEnabled
+                  ? "Bank Transfer"
+                  : "Unavailable"}
             </span>
           </div>
         </div>
@@ -456,24 +471,31 @@ export default function Paywall() {
                   ))}
                 </ul>
 
-                <button
-                  type="button"
-                  onClick={() => handleFlittPayment(plan.id)}
-                  disabled={loading}
-                  className="w-full min-h-11 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm leading-snug bg-primary hover:bg-primary-hover text-primary-foreground transition disabled:opacity-60 disabled:cursor-not-allowed"
-                >
-                  {loading ? (
-                    <>
-                      <Loader2 size={14} className="animate-spin" />
-                      გადახდის გვერდზე გადასვლა...
-                    </>
-                  ) : (
-                    <>
-                      <CreditCard size={14} />
-                      {plan.price} გეგმის გააქტიურება
-                    </>
-                  )}
-                </button>
+                {paymentSettingsLoading ? (
+                  <div className="w-full min-h-11 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm leading-snug bg-surface border border-border text-muted-foreground">
+                    <Loader2 size={14} className="animate-spin" />
+                    გადახდის მეთოდები იტვირთება...
+                  </div>
+                ) : cardPaymentEnabled ? (
+                  <button
+                    type="button"
+                    onClick={() => handleFlittPayment(plan.id)}
+                    disabled={loading}
+                    className="w-full min-h-11 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm leading-snug bg-primary hover:bg-primary-hover text-primary-foreground transition disabled:opacity-60 disabled:cursor-not-allowed"
+                  >
+                    {loading ? (
+                      <>
+                        <Loader2 size={14} className="animate-spin" />
+                        გადახდის გვერდზე გადასვლა...
+                      </>
+                    ) : (
+                      <>
+                        <CreditCard size={14} />
+                        {plan.price} გეგმის გააქტიურება
+                      </>
+                    )}
+                  </button>
+                ) : null}
 
               </div>
             );
@@ -492,17 +514,28 @@ export default function Paywall() {
           </div>
         )}
 
-        <BankTransferDetails />
+        <BankTransferDetails
+          settings={paymentSettings}
+          loading={paymentSettingsLoading}
+        />
 
-        <div className="bg-primary/5 border border-primary/20 rounded-2xl p-4 flex gap-3">
-          <AlertCircle size={16} className="text-primary shrink-0 mt-0.5" />
-          <div className="text-xs text-foreground/80 space-y-1">
-            <p>
-              Local development-ზე Flitt checkout გვერდზე გადამისამართება იმუშავებს,
-              მაგრამ callback-ის მისაღებად საჭიროა https://app.resulta.ge ან ngrok/localtunnel.
-            </p>
+        {!paymentSettingsLoading && noPaymentMethods && (
+          <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-2xl p-4 text-sm text-yellow-200">
+            ამ ეტაპზე გადახდის მეთოდი დროებით მიუწვდომელია. დაგვიკავშირდით ადმინისტრატორთან.
           </div>
-        </div>
+        )}
+
+        {cardPaymentEnabled && (
+          <div className="bg-primary/5 border border-primary/20 rounded-2xl p-4 flex gap-3">
+            <AlertCircle size={16} className="text-primary shrink-0 mt-0.5" />
+            <div className="text-xs text-foreground/80 space-y-1">
+              <p>
+                Local development-ზე Flitt checkout გვერდზე გადამისამართება იმუშავებს,
+                მაგრამ callback-ის მისაღებად საჭიროა https://app.resulta.ge ან ngrok/localtunnel.
+              </p>
+            </div>
+          </div>
+        )}
 
         <div className="pt-2 flex flex-col sm:flex-row gap-2">
           <button

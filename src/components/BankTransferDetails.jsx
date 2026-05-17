@@ -1,15 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Check, Clipboard, Landmark, Loader2 } from "lucide-react";
-import { supabase } from "../lib/supabaseClient";
-
-const logSupabaseError = (message, error) => {
-  console.error(message, {
-    message: error?.message,
-    details: error?.details,
-    hint: error?.hint,
-    code: error?.code,
-  });
-};
+import usePlatformPaymentSettings from "../hooks/usePlatformPaymentSettings";
 
 const DETAIL_ROWS = [
   ["receiver_name", "მიმღები"],
@@ -22,41 +13,15 @@ const DETAIL_ROWS = [
   ["payment_instructions", "ინსტრუქცია"],
 ];
 
-export default function BankTransferDetails({ compact = false }) {
-  const [settings, setSettings] = useState(null);
-  const [loading, setLoading] = useState(true);
+export default function BankTransferDetails({
+  compact = false,
+  settings: providedSettings,
+  loading: providedLoading,
+}) {
+  const paymentSettings = usePlatformPaymentSettings(providedSettings === undefined);
+  const settings = providedSettings === undefined ? paymentSettings.settings : providedSettings;
+  const loading = providedLoading === undefined ? paymentSettings.loading : providedLoading;
   const [copiedKey, setCopiedKey] = useState("");
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const loadSettings = async () => {
-      setLoading(true);
-
-      try {
-        const { data, error } = await supabase
-          .from("platform_payment_settings")
-          .select("*")
-          .eq("is_active", true)
-          .limit(1)
-          .maybeSingle();
-
-        if (error) throw error;
-        if (!cancelled) setSettings(data || null);
-      } catch (error) {
-        logSupabaseError("Failed to load platform payment settings", error);
-        if (!cancelled) setSettings(null);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    };
-
-    loadSettings();
-
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   const copyValue = async (key, value) => {
     if (!value) return;
@@ -79,7 +44,7 @@ export default function BankTransferDetails({ compact = false }) {
     );
   }
 
-  if (!settings) return null;
+  if (!settings || settings.bank_transfer_enabled === false) return null;
 
   const visibleRows = DETAIL_ROWS.filter(([key]) => settings[key]);
 
@@ -130,4 +95,3 @@ export default function BankTransferDetails({ compact = false }) {
     </div>
   );
 }
-

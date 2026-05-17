@@ -13,6 +13,7 @@ import PublicLayout from "../layouts/PublicLayout";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabaseClient";
 import BankTransferDetails from "../components/BankTransferDetails";
+import usePlatformPaymentSettings from "../hooks/usePlatformPaymentSettings";
 import {
   FREE_REQUEST_DUPLICATE_MESSAGE,
   FREE_REQUEST_DUPLICATE_OR_USED_MESSAGE,
@@ -45,6 +46,11 @@ export default function Payment() {
   });
   const [freeRequestMessage, setFreeRequestMessage] = useState("");
   const [freeRequestError, setFreeRequestError] = useState("");
+  const {
+    settings: paymentSettings,
+    loading: paymentSettingsLoading,
+    noPaymentMethods,
+  } = usePlatformPaymentSettings();
 
   const handleSignOut = async () => {
     if (isSigningOut) return;
@@ -271,7 +277,17 @@ export default function Payment() {
           )}
         </div>
 
-        <BankTransferDetails compact />
+        <BankTransferDetails
+          compact
+          settings={paymentSettings}
+          loading={paymentSettingsLoading}
+        />
+
+        {!paymentSettingsLoading && noPaymentMethods && (
+          <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-2xl p-4 text-sm text-yellow-200">
+            ამ ეტაპზე გადახდის მეთოდი დროებით მიუწვდომელია. დაგვიკავშირდით ადმინისტრატორთან.
+          </div>
+        )}
 
         {(freeRequestMessage || freeRequestError) && (
           <div

@@ -15,6 +15,9 @@ const emptyForm = {
   payment_purpose: "",
   payment_instructions: "",
   is_active: true,
+  card_payment_enabled: true,
+  bank_transfer_enabled: true,
+  flitt_sandbox_enabled: true,
 };
 
 const fields = [
@@ -78,6 +81,9 @@ export default function AdminPaymentSettings() {
           payment_purpose: data.payment_purpose || "",
           payment_instructions: data.payment_instructions || "",
           is_active: Boolean(data.is_active),
+          card_payment_enabled: data.card_payment_enabled !== false,
+          bank_transfer_enabled: data.bank_transfer_enabled !== false,
+          flitt_sandbox_enabled: data.flitt_sandbox_enabled !== false,
         });
       } else {
         setSettingId(null);
@@ -130,6 +136,9 @@ export default function AdminPaymentSettings() {
         payment_purpose: form.payment_purpose || null,
         payment_instructions: form.payment_instructions || null,
         is_active: Boolean(form.is_active),
+        card_payment_enabled: Boolean(form.card_payment_enabled),
+        bank_transfer_enabled: Boolean(form.bank_transfer_enabled),
+        flitt_sandbox_enabled: Boolean(form.flitt_sandbox_enabled),
       };
 
       if (settingId) {
@@ -242,6 +251,27 @@ export default function AdminPaymentSettings() {
             />
             აქტიური რეკვიზიტები გამოჩნდეს მომხმარებლებისთვის
           </label>
+
+          <div className="md:col-span-2 grid gap-3 md:grid-cols-3">
+            {[
+              ["card_payment_enabled", "ბარათით გადახდა"],
+              ["bank_transfer_enabled", "საბანკო გადარიცხვა"],
+              ["flitt_sandbox_enabled", "Flitt Sandbox რეჟიმი"],
+            ].map(([field, label]) => (
+              <label
+                key={field}
+                className="flex items-center justify-between gap-3 rounded-xl bg-surface border border-border px-3 py-2.5 text-sm text-foreground"
+              >
+                <span>{label}</span>
+                <input
+                  type="checkbox"
+                  checked={form[field]}
+                  onChange={(event) => updateField(field, event.target.checked)}
+                  className="h-4 w-4 accent-primary"
+                />
+              </label>
+            ))}
+          </div>
         </div>
 
         <div className="px-6 py-4 border-t border-border flex justify-end">
@@ -254,4 +284,3 @@ export default function AdminPaymentSettings() {
     </div>
   );
 }
-
