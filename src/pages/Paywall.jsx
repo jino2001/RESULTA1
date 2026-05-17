@@ -116,6 +116,10 @@ export default function Paywall() {
   };
 
   const handleFlittPayment = async (plan) => {
+    if (!cardPaymentEnabled) {
+      return;
+    }
+
     if (!user) {
       alert("გეგმის გასააქტიურებლად ჯერ გაიარე ავტორიზაცია.");
       navigate("/login");

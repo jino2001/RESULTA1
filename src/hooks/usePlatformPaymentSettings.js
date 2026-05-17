@@ -30,11 +30,17 @@ export default function usePlatformPaymentSettings(enabled = true) {
           .from("platform_payment_settings")
           .select("*")
           .eq("is_active", true)
+          .order("updated_at", { ascending: false })
           .limit(1)
           .maybeSingle();
 
         if (error) throw error;
-        if (!cancelled) setSettings(data || null);
+        if (!cancelled) {
+          setSettings(data || null);
+          console.log("Loaded payment settings", data || null);
+          console.log("card_payment_enabled", data?.card_payment_enabled);
+          console.log("bank_transfer_enabled", data?.bank_transfer_enabled);
+        }
       } catch (error) {
         logSupabaseError("Failed to load platform payment settings", error);
         if (!cancelled) setSettings(null);
@@ -51,21 +57,15 @@ export default function usePlatformPaymentSettings(enabled = true) {
   }, [enabled]);
 
   const flags = useMemo(() => {
-    const cardPaymentEnabled = settings
-      ? settings.card_payment_enabled !== false
-      : true;
-    const bankTransferEnabled = settings
-      ? settings.bank_transfer_enabled !== false
-      : false;
-    const flittSandboxEnabled = settings
-      ? settings.flitt_sandbox_enabled !== false
-      : true;
+    const cardPaymentEnabled = settings?.card_payment_enabled === true;
+    const bankTransferEnabled = settings?.bank_transfer_enabled === true;
+    const flittSandboxEnabled = settings?.flitt_sandbox_enabled === true;
 
     return {
       cardPaymentEnabled,
       bankTransferEnabled,
       flittSandboxEnabled,
-      noPaymentMethods: Boolean(settings) && !cardPaymentEnabled && !bankTransferEnabled,
+      noPaymentMethods: !cardPaymentEnabled && !bankTransferEnabled,
     };
   }, [settings]);
 
