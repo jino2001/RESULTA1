@@ -225,6 +225,8 @@ const baseCss = `
 
   .acceptance-act .section {
     margin-bottom: 20px;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .acceptance-act .section h2 {
@@ -297,31 +299,41 @@ const baseCss = `
   }
 
   .acceptance-act .party-details {
-    gap: 18px;
+    gap: 16px;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .acceptance-act .box {
     border-color: #e2e8f0;
     border-radius: 8px;
     background: #ffffff;
+    padding: 12px;
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .acceptance-act .box h3 {
-    margin: -14px -14px 12px;
-    padding: 10px 14px;
+    margin: -12px -12px 10px;
+    padding: 8px 12px;
     border-bottom: 1px solid #e2e8f0;
     border-radius: 8px 8px 0 0;
     background: #f8fafc;
     color: #0f172a;
+    font-size: 13px;
   }
 
   .acceptance-act .line {
     color: #334155;
+    margin: 2px 0;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
   }
 
   .acceptance-act .signature-space {
-    margin-top: 34px;
+    margin-top: 24px;
     color: #64748b;
+    padding-top: 7px;
   }
 `;
 
