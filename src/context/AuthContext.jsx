@@ -11,7 +11,11 @@ import { supabase } from "../lib/supabaseClient";
 
 const AuthContext = createContext();
 const profileSelect =
-  "id, full_name, company_name, phone, role, subscription_status, subscription_plan, subscription_expires_at, subscription_source, trial_started_at, trial_ends_at";
+  "id, full_name, company_name, phone, role, subscription_status, subscription_plan, subscription_expires_at, subscription_source, trial_started_at, trial_ends_at, privacy_policy_version, terms_version, privacy_accepted_at, terms_accepted_at, marketing_consent, marketing_consent_at, signup_ip, signup_user_agent";
+
+const CONSENT_VERSION = "2026-05-19";
+const REQUIRED_CONSENT_MESSAGE =
+  "რეგისტრაციის გასაგრძელებლად აუცილებელია გამოყენების პირობებსა და კონფიდენციალურობის პოლიტიკაზე თანხმობა.";
 
 const firstFilled = (...values) =>
   values.find((value) => typeof value === "string" && value.trim())?.trim();
@@ -89,6 +93,14 @@ const createDefaultProfile = async (supabaseUser) => {
     role: "user",
     subscription_status: "free",
     subscription_plan: "free",
+    privacy_policy_version: metadata.privacy_policy_version || CONSENT_VERSION,
+    terms_version: metadata.terms_version || CONSENT_VERSION,
+    privacy_accepted_at: metadata.privacy_accepted_at || null,
+    terms_accepted_at: metadata.terms_accepted_at || null,
+    marketing_consent: Boolean(metadata.marketing_consent),
+    marketing_consent_at: metadata.marketing_consent_at || null,
+    signup_ip: metadata.signup_ip || null,
+    signup_user_agent: metadata.signup_user_agent || null,
   };
 
   const { data, error } = await supabase
@@ -98,6 +110,57 @@ const createDefaultProfile = async (supabaseUser) => {
     .maybeSingle();
 
   return { profile: data, error };
+};
+
+const buildConsentPayload = ({ marketing_consent = false, signup_user_agent = "" } = {}) => {
+  const acceptedAt = new Date().toISOString();
+  const marketingConsent = Boolean(marketing_consent);
+
+  return {
+    privacy_policy_version: CONSENT_VERSION,
+    terms_version: CONSENT_VERSION,
+    privacy_accepted_at: acceptedAt,
+    terms_accepted_at: acceptedAt,
+    marketing_consent: marketingConsent,
+    marketing_consent_at: marketingConsent ? acceptedAt : null,
+    signup_ip: null,
+    signup_user_agent: signup_user_agent || null,
+  };
+};
+
+const saveSignupProfile = async (supabaseUser, profilePayload) => {
+  const metadata = supabaseUser.user_metadata || {};
+  const profileIdentity = {
+    full_name: metadata.full_name || "",
+    company_name: metadata.company_name || "",
+  };
+  const insertProfile = {
+    id: supabaseUser.id,
+    ...profileIdentity,
+    role: "user",
+    subscription_status: "free",
+    subscription_plan: "free",
+    ...profilePayload,
+  };
+
+  const updated = await supabase
+    .from("profiles")
+    .update(profilePayload)
+    .eq("id", supabaseUser.id)
+    .select(profileSelect)
+    .maybeSingle();
+
+  if (updated.error || updated.data) {
+    return { profile: updated.data, error: updated.error };
+  }
+
+  const inserted = await supabase
+    .from("profiles")
+    .insert(insertProfile)
+    .select(profileSelect)
+    .maybeSingle();
+
+  return { profile: inserted.data, error: inserted.error };
 };
 
 export function AuthProvider({ children }) {
@@ -297,9 +360,35 @@ export function AuthProvider({ children }) {
   }, [authLoading, authUser?.id, refreshProfileForUser]);
 
   const signUp = useCallback(
-    async ({ full_name, company_name, name, email, password }) => {
+    async ({
+      full_name,
+      company_name,
+      name,
+      email,
+      password,
+      privacyAccepted,
+      termsAccepted,
+      marketingConsent,
+      signupUserAgent,
+    }) => {
       const fullName = firstFilled(full_name, name) || "";
       const companyName = firstFilled(company_name) || "";
+      const hasRequiredConsent = Boolean(privacyAccepted && termsAccepted);
+
+      if (!hasRequiredConsent) {
+        return {
+          ok: false,
+          message: REQUIRED_CONSENT_MESSAGE,
+          error: new Error("Missing required registration consent"),
+        };
+      }
+
+      const consentPayload = buildConsentPayload({
+        marketing_consent: marketingConsent,
+        signup_user_agent:
+          signupUserAgent ||
+          (typeof navigator !== "undefined" ? navigator.userAgent : ""),
+      });
 
       try {
         const { data, error } = await supabase.auth.signUp({
@@ -309,6 +398,7 @@ export function AuthProvider({ children }) {
             data: {
               full_name: fullName,
               company_name: companyName,
+              ...consentPayload,
             },
           },
         });
@@ -323,6 +413,21 @@ export function AuthProvider({ children }) {
 
         if (data.session?.user) {
           applyAuthUser(data.session.user);
+          const { profile: savedProfile, error: profileSaveError } =
+            await saveSignupProfile(data.session.user, consentPayload);
+
+          if (profileSaveError) {
+            console.error("Failed to save signup consent metadata", profileSaveError);
+            return {
+              ok: false,
+              message: "რეგისტრაცია შესრულდა, მაგრამ თანხმობის მონაცემების შენახვა ვერ მოხერხდა. სცადეთ თავიდან ან დაგვიკავშირდით.",
+              error: profileSaveError,
+            };
+          }
+
+          if (savedProfile) {
+            applyProfile(data.session.user, savedProfile);
+          }
           await refreshProfileForUser(data.session.user, true);
         }
 
@@ -336,7 +441,7 @@ export function AuthProvider({ children }) {
         };
       }
     },
-    [applyAuthUser, refreshProfileForUser],
+    [applyAuthUser, applyProfile, refreshProfileForUser],
   );
 
   const signIn = useCallback(

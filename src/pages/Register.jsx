@@ -13,6 +13,9 @@ import { useAuth } from "../context/AuthContext";
 import PublicLayout from "../layouts/PublicLayout";
 import Button from "../components/Button";
 
+const REQUIRED_CONSENT_MESSAGE =
+  "რეგისტრაციის გასაგრძელებლად აუცილებელია გამოყენების პირობებსა და კონფიდენციალურობის პოლიტიკაზე თანხმობა.";
+
 export default function Register() {
   const navigate = useNavigate();
   const { register, user } = useAuth();
@@ -23,6 +26,8 @@ export default function Register() {
     email: "",
     password: "",
   });
+  const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -42,7 +47,7 @@ export default function Register() {
     setError("");
 
     if (!form.full_name || !form.email || !form.password) {
-      setError("გთხოვ, შეავსო ყველა ველი");
+      setError("გთხოვთ, შეავსოთ ყველა სავალდებულო ველი");
       return;
     }
 
@@ -53,7 +58,12 @@ export default function Register() {
     }
 
     if (form.password.length < 6) {
-      setError("პაროლი უნდა იყოს მინ. 6 სიმბოლო");
+      setError("პაროლი უნდა იყოს მინიმუმ 6 სიმბოლო");
+      return;
+    }
+
+    if (!privacyAccepted) {
+      setError(REQUIRED_CONSENT_MESSAGE);
       return;
     }
 
@@ -64,6 +74,11 @@ export default function Register() {
         company_name: form.company_name,
         email: form.email,
         password: form.password,
+        privacyAccepted,
+        termsAccepted: privacyAccepted,
+        marketingConsent,
+        signupUserAgent:
+          typeof navigator !== "undefined" ? navigator.userAgent : "",
       });
 
       if (!res.ok) {
@@ -73,6 +88,7 @@ export default function Register() {
 
       navigate("/paywall");
     } catch (err) {
+      console.error("Registration failed", err);
       setError("რეგისტრაცია ვერ მოხერხდა");
     } finally {
       setSubmitting(false);
@@ -81,7 +97,6 @@ export default function Register() {
 
   return (
     <PublicLayout>
-      {/* Header */}
       <div className="text-center mb-6">
         <div className="inline-flex p-3 rounded-2xl bg-primary/10 text-primary mb-3">
           <UserPlus size={24} />
@@ -93,7 +108,6 @@ export default function Register() {
       </div>
 
       <form onSubmit={submitRegister} className="space-y-4">
-        {/* Name */}
         <div>
           <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
             <User size={11} /> სახელი და გვარი
@@ -108,7 +122,6 @@ export default function Register() {
           />
         </div>
 
-        {/* Company */}
         <div>
           <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
             <Building2 size={11} /> კომპანია
@@ -123,7 +136,6 @@ export default function Register() {
           />
         </div>
 
-        {/* Email */}
         <div>
           <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
             <Mail size={11} /> ელ. ფოსტა
@@ -139,7 +151,6 @@ export default function Register() {
           />
         </div>
 
-        {/* Password */}
         <div>
           <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
             <Lock size={11} /> პაროლი
@@ -155,15 +166,46 @@ export default function Register() {
           />
         </div>
 
-        {/* Error */}
+        <div className="rounded-2xl border border-border bg-surface/60 p-4 space-y-4">
+          <ConsentCheckbox
+            id="privacyAccepted"
+            checked={privacyAccepted}
+            onChange={(event) => {
+              setPrivacyAccepted(event.target.checked);
+              if (error === REQUIRED_CONSENT_MESSAGE) setError("");
+            }}
+            required
+          >
+            ვადასტურებ, რომ გავეცანი და ვეთანხმები Resulta-ს გამოყენების პირობებსა და კონფიდენციალურობის პოლიტიკას. ვადასტურებ, რომ ჩემ მიერ მოწოდებული ინფორმაცია არის სწორი და ვაძლევ Resulta-ს უფლებას, დაამუშაოს ჩემი პერსონალური მონაცემები ანგარიშის შექმნის, სერვისის მიწოდების, გადახდების მართვის, უსაფრთხოების დაცვისა და კანონით გათვალისწინებული ვალდებულებების შესრულების მიზნით.
+          </ConsentCheckbox>
+
+          <div className="ml-7 text-xs text-muted-foreground">
+            დოკუმენტები:{" "}
+            <Link to="/terms" className="font-semibold text-primary hover:text-primary-hover">
+              გამოყენების პირობები
+            </Link>
+            <span className="mx-1">·</span>
+            <Link to="/privacy" className="font-semibold text-primary hover:text-primary-hover">
+              კონფიდენციალურობის პოლიტიკა
+            </Link>
+          </div>
+
+          <ConsentCheckbox
+            id="marketingConsent"
+            checked={marketingConsent}
+            onChange={(event) => setMarketingConsent(event.target.checked)}
+          >
+            ვეთანხმები Resulta-სგან სიახლეების, შეთავაზებებისა და მარკეტინგული შეტყობინებების მიღებას ელფოსტით ან/და ტელეფონის ნომრით. მესმის, რომ ამ თანხმობის გაუქმება ნებისმიერ დროს შემიძლია.
+          </ConsentCheckbox>
+        </div>
+
         {error && (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/20">
-            <AlertCircle size={14} className="text-red-400 shrink-0" />
-            <p className="text-xs text-red-400">{error}</p>
+          <div className="flex items-start gap-2 px-3 py-2 rounded-xl bg-red-500/10 border border-red-500/20">
+            <AlertCircle size={14} className="text-red-400 shrink-0 mt-0.5" />
+            <p className="text-xs leading-relaxed text-red-400">{error}</p>
           </div>
         )}
 
-        {/* Submit */}
         <Button
           type="submit"
           disabled={submitting}
@@ -177,7 +219,6 @@ export default function Register() {
           {submitting ? "რეგისტრაცია..." : "რეგისტრაცია"}
         </Button>
 
-        {/* Login link */}
         <p className="text-center text-sm text-muted-foreground mt-6">
           უკვე გაქვს ანგარიში?
           <Link to="/login" className="text-primary ml-1 hover:opacity-80 transition font-medium">
@@ -186,5 +227,23 @@ export default function Register() {
         </p>
       </form>
     </PublicLayout>
+  );
+}
+
+function ConsentCheckbox({ id, checked, onChange, required = false, children }) {
+  return (
+    <label htmlFor={id} className="flex items-start gap-3 text-left cursor-pointer">
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        onChange={onChange}
+        aria-required={required}
+        className="mt-1 h-4 w-4 shrink-0 rounded border-border bg-input text-primary accent-primary focus:ring-2 focus:ring-primary/30"
+      />
+      <span className="text-xs leading-relaxed text-foreground">
+        {children}
+      </span>
+    </label>
   );
 }

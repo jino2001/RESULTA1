@@ -2,9 +2,7 @@
 export default function PublicLayout({ children, wide = false }) {
   return (
     <div
-      className="min-h-screen flex items-center justify-center px-4 
-      bg-background 
-      bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.15),transparent_70%)]"
+      className={`min-h-screen flex ${wide ? "items-start py-8 md:py-12" : "items-center"} justify-center px-4 bg-background bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.15),transparent_70%)]`}
     >
       <div className={`w-full ${wide ? "max-w-5xl" : "max-w-md"} relative`}>
         {/* Outer glow ring */}

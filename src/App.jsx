@@ -13,6 +13,8 @@ import Login from "./pages/Login";
 const ProtectedAppShell = lazy(() => import("./components/ProtectedAppShell"));
 const DocumentTemplatesScope = lazy(() => import("./components/DocumentTemplatesScope"));
 const Register = lazy(() => import("./pages/Register"));
+const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
+const Terms = lazy(() => import("./pages/Terms"));
 const Paywall = lazy(() => import("./pages/Paywall"));
 const Payment = lazy(() => import("./pages/Payment"));
 const PaymentResult = lazy(() => import("./pages/PaymentResult"));
@@ -53,6 +55,8 @@ export default function App() {
       <Routes>
       <Route path="/login" element={<Login />} />
       <Route path="/register" element={<Register />} />
+      <Route path="/privacy" element={<PrivacyPolicy />} />
+      <Route path="/terms" element={<Terms />} />
       <Route path="/paywall" element={<Paywall />} />
       <Route path="/payment" element={<Payment />} />
       <Route path="/payment/result" element={<PaymentResult />} />
