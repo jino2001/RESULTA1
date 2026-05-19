@@ -166,7 +166,7 @@ export default function Register() {
           />
         </div>
 
-        <div className="rounded-2xl border border-border bg-surface/60 p-4 space-y-4">
+        <div className="rounded-2xl border border-border bg-surface/60 p-3.5 space-y-3">
           <ConsentCheckbox
             id="privacyAccepted"
             checked={privacyAccepted}
@@ -179,7 +179,7 @@ export default function Register() {
             ვადასტურებ, რომ გავეცანი და ვეთანხმები Resulta-ს გამოყენების პირობებსა და კონფიდენციალურობის პოლიტიკას. ვადასტურებ, რომ ჩემ მიერ მოწოდებული ინფორმაცია არის სწორი და ვაძლევ Resulta-ს უფლებას, დაამუშაოს ჩემი პერსონალური მონაცემები ანგარიშის შექმნის, სერვისის მიწოდების, გადახდების მართვის, უსაფრთხოების დაცვისა და კანონით გათვალისწინებული ვალდებულებების შესრულების მიზნით.
           </ConsentCheckbox>
 
-          <div className="ml-7 text-xs text-muted-foreground">
+          <div className="ml-6 text-[11px] leading-relaxed text-muted-foreground">
             დოკუმენტები:{" "}
             <Link to="/terms" className="font-semibold text-primary hover:text-primary-hover">
               გამოყენების პირობები
@@ -232,16 +232,16 @@ export default function Register() {
 
 function ConsentCheckbox({ id, checked, onChange, required = false, children }) {
   return (
-    <label htmlFor={id} className="flex items-start gap-3 text-left cursor-pointer">
+    <label htmlFor={id} className="flex items-start gap-2.5 text-left cursor-pointer">
       <input
         id={id}
         type="checkbox"
         checked={checked}
         onChange={onChange}
         aria-required={required}
-        className="mt-1 h-4 w-4 shrink-0 rounded border-border bg-input text-primary accent-primary focus:ring-2 focus:ring-primary/30"
+        className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-border bg-input text-primary accent-primary focus:ring-2 focus:ring-primary/30"
       />
-      <span className="text-xs leading-relaxed text-foreground">
+      <span className="text-[11px] leading-[1.6] text-foreground">
         {children}
       </span>
     </label>
