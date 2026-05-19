@@ -8,6 +8,7 @@ import { generateRentalPDF } from "../pdf/rentalContractPdf";
 import { generateRentalCarPDF } from "../pdf/rentalCarContractPdf";
 import { generateLeaseContractPDF } from "../pdf/leaseContractPdf";
 import { generateReconciliationActPDF } from "../pdf/reconciliationActPdf";
+import { generateAcceptanceActPDF } from "../pdf/acceptanceActPdf";
 import { PDF_DESIGNS } from "../pdf/pdfDesigns";
 import { useDocumentTemplates } from "../context/DocumentTemplatesContext";
 import { useAuth } from "../context/AuthContext";
@@ -50,6 +51,18 @@ const formatDate = (d) => {
 };
 
 const moneyValue = (value) => `${Number(value || 0).toFixed(2)} ₾`;
+const amountValue = (value) => Number(value || 0).toFixed(2);
+
+const createAcceptanceItem = () => ({
+  id: crypto.randomUUID?.() || Date.now(),
+  name: "",
+  quantity: 1,
+  unit: "ცალი",
+  unitPrice: "",
+});
+
+const calculateAcceptanceItemTotal = (item = {}) =>
+  Number(item.quantity || 0) * Number(item.unitPrice || 0);
 
 const formatClauseNotes = (clauses = []) =>
   clauses
@@ -192,7 +205,82 @@ const buildReconciliationTemplateData = ({ data = {}, settings = {} }) => ({
   ],
 });
 
+const buildAcceptanceTemplateData = ({ data = {}, settings = {} }) => {
+  const items = (data.items || []).map((item) => {
+    const totalPrice = calculateAcceptanceItemTotal(item);
+
+    return {
+      name: item.name || "",
+      description: item.name || "",
+      quantity: item.quantity || "",
+      unit: item.unit || "",
+      unitPrice: item.unitPrice || "",
+      totalPrice,
+      total: totalPrice,
+    };
+  });
+  const total = items.reduce((sum, item) => sum + Number(item.totalPrice || 0), 0);
+  const actNumber = data.actNumber || `ACT-${Date.now()}`;
+  const actDate = data.actDate || new Date().toLocaleDateString("ka-GE");
+
+  return {
+    placeholderFallback: "—",
+    act_number: actNumber,
+    act_date: actDate,
+    city: data.city || settings.city || settings.companyCity || "",
+    provider_name: data.providerName || settings.companyName || "",
+    provider_id: data.providerId || settings.companyCode || settings.code || settings.taxId || "",
+    provider_address: data.providerAddress || settings.companyAddress || settings.address || "",
+    provider_representative: data.providerRepresentative || settings.director || settings.representative || "",
+    provider_phone: data.providerPhone || settings.companyPhone || settings.phone || "",
+    provider_email: data.providerEmail || settings.companyEmail || settings.email || "",
+    receiver_name: data.receiverName || "",
+    receiver_id: data.receiverId || "",
+    receiver_address: data.receiverAddress || "",
+    receiver_representative: data.receiverRepresentative || "",
+    receiver_phone: data.receiverPhone || "",
+    receiver_email: data.receiverEmail || "",
+    total_amount: amountValue(total),
+    total_amount_words: data.totalAmountWords || "",
+    company: {
+      name: data.providerName || settings.companyName || "",
+      code: data.providerId || settings.companyCode || settings.code || settings.taxId || "",
+      address: data.providerAddress || settings.companyAddress || settings.address || "",
+      email: data.providerEmail || settings.companyEmail || settings.email || "",
+      phone: data.providerPhone || settings.companyPhone || settings.phone || "",
+      director: data.providerRepresentative || settings.director || settings.representative || "",
+    },
+    client: {
+      name: data.receiverName || "",
+      code: data.receiverId || "",
+      address: data.receiverAddress || "",
+      email: data.receiverEmail || "",
+      phone: data.receiverPhone || "",
+      director: data.receiverRepresentative || "",
+    },
+    document: {
+      number: actNumber,
+      date: actDate,
+      total: moneyValue(total),
+      notes: "",
+    },
+    invoice: {
+      number: actNumber,
+      date: actDate,
+      total: moneyValue(total),
+    },
+    items,
+  };
+};
+
 const DOC_TEMPLATES = [
+  {
+    type: "acceptance",
+    title: "მიღება-ჩაბარების აქტი",
+    description: "საქონლის, მომსახურების ან შესრულებული სამუშაოს ჩაბარების პროფესიული აქტი",
+    icon: FileText,
+    color: "green",
+  },
   {
     type: "salary",
     title: "ხელფასის ცნობა",
@@ -231,6 +319,7 @@ const DOC_TEMPLATES = [
 ];
 
 const DOC_LABELS = {
+  acceptance: "მიღება-ჩაბარების აქტი",
   salary: "ხელფასის ცნობა",
   rental: "უძრავი ქონების ქირავნობა",
   rentalCar: "მანქანის ქირავნობა",
@@ -239,6 +328,7 @@ const DOC_LABELS = {
 };
 
 const DOCUMENT_TYPE_TO_TEMPLATE_TYPE = {
+  acceptance: "acceptance_act",
   salary: "salary_certificate",
   rental: "rental_contract",
   rentalCar: "rental_car_contract",
@@ -358,6 +448,7 @@ export default function Documents() {
   const selectedContractTemplate = useMemo(() => {
     const activeTemplate = getActiveTemplate?.(DOCUMENT_TYPE_TO_TEMPLATE_TYPE[docType]);
     if (!String(pdfVariant).startsWith("template:document:")) {
+      if (docType === "acceptance") return activeTemplate?.html ? activeTemplate : null;
       return ["rental", "rentalCar", "lease"].includes(docType) && activeTemplate?.html && !activeTemplate.isFallback
         ? activeTemplate
         : null;
@@ -381,6 +472,26 @@ export default function Documents() {
 
   const [salaryForm, setSalaryForm] = useState({
     fullName: "", personalId: "", position: "", salary: "", startDate: "", target: "",
+  });
+
+  const [acceptanceForm, setAcceptanceForm] = useState({
+    actNumber: `ACT-${new Date().getFullYear()}-001`,
+    actDate: new Date().toISOString().slice(0, 10),
+    city: "თბილისი",
+    providerName: "",
+    providerId: "",
+    providerAddress: "",
+    providerRepresentative: "",
+    providerPhone: "",
+    providerEmail: "",
+    receiverName: "",
+    receiverId: "",
+    receiverAddress: "",
+    receiverRepresentative: "",
+    receiverPhone: "",
+    receiverEmail: "",
+    totalAmountWords: "",
+    items: [createAcceptanceItem()],
   });
 
   const [rentalForm, setRentalForm] = useState({
@@ -542,6 +653,30 @@ export default function Documents() {
     setDocuments(getStoredDocuments(user.id));
   }, [user?.id]);
 
+  useEffect(() => {
+    if (!settings) return;
+
+    setAcceptanceForm((current) => {
+      const hasProviderData =
+        current.providerName ||
+        current.providerId ||
+        current.providerAddress ||
+        current.providerPhone ||
+        current.providerEmail;
+      if (hasProviderData) return current;
+
+      return {
+        ...current,
+        providerName: settings.companyName || "",
+        providerId: settings.companyCode || settings.code || settings.taxId || "",
+        providerAddress: settings.companyAddress || settings.address || "",
+        providerRepresentative: settings.director || settings.representative || "",
+        providerPhone: settings.companyPhone || settings.phone || "",
+        providerEmail: settings.companyEmail || settings.email || "",
+      };
+    });
+  }, [settings]);
+
   const saveDocuments = (list) => {
     if (!user?.id) {
       setDocuments([]);
@@ -555,6 +690,36 @@ export default function Documents() {
   const deleteDoc = (id) => {
     const filtered = documents.filter((d) => d.id !== id);
     saveDocuments(filtered);
+  };
+
+  const updateAcceptanceField = (field, value) => {
+    setAcceptanceForm((current) => ({ ...current, [field]: value }));
+  };
+
+  const updateAcceptanceItem = (id, field, value) => {
+    setAcceptanceForm((current) => ({
+      ...current,
+      items: current.items.map((item) =>
+        item.id === id ? { ...item, [field]: value } : item,
+      ),
+    }));
+  };
+
+  const addAcceptanceItem = () => {
+    setAcceptanceForm((current) => ({
+      ...current,
+      items: [...current.items, createAcceptanceItem()],
+    }));
+  };
+
+  const removeAcceptanceItem = (id) => {
+    setAcceptanceForm((current) => ({
+      ...current,
+      items:
+        current.items.length > 1
+          ? current.items.filter((item) => item.id !== id)
+          : [createAcceptanceItem()],
+    }));
   };
 
   useEffect(() => {
@@ -612,6 +777,69 @@ export default function Documents() {
     }
     generateSalaryPDF(salaryForm, settings, builtInPdfVariant);
     setDocType(""); // ბრუნდება ტემპლეიტების არჩევის ეკრანზე
+  };
+
+  const createAcceptanceDoc = async () => {
+    const templateData = buildAcceptanceTemplateData({ data: acceptanceForm, settings });
+    const newDoc = {
+      id: Date.now(),
+      userId: user?.id || null,
+      user_id: user?.id || null,
+      type: "acceptance",
+      document_type: "acceptance",
+      document_key: "acceptance",
+      template_type: DOCUMENT_TYPE_TO_TEMPLATE_TYPE.acceptance,
+      template_id: selectedContractTemplate?.id || null,
+      documentTemplateId: selectedContractTemplate?.id || null,
+      documentTemplateName: selectedContractTemplate?.name || null,
+      data: acceptanceForm,
+      createdAt: new Date().toISOString(),
+    };
+    saveDocuments([...documents, newDoc]);
+
+    if (selectedContractTemplate?.html) {
+      const exported = await exportSelectedTemplate({
+        data: templateData,
+        filename: `Acceptance_Act_${Date.now()}.pdf`,
+      });
+      if (exported) {
+        setDocType("");
+        return;
+      }
+    }
+
+    generateAcceptanceActPDF(
+      {
+        invoiceNumber: templateData.act_number,
+        issueDate: acceptanceForm.actDate,
+        supplier: {
+          company: templateData.provider_name,
+          code: templateData.provider_id,
+          address: templateData.provider_address,
+          representative: templateData.provider_representative,
+          phone: templateData.provider_phone,
+          email: templateData.provider_email,
+        },
+        client: {
+          company: templateData.receiver_name,
+          code: templateData.receiver_id,
+          address: templateData.receiver_address,
+          representative: templateData.receiver_representative,
+          phone: templateData.receiver_phone,
+          email: templateData.receiver_email,
+        },
+        items: templateData.items.map((item) => ({
+          name: item.name,
+          qty: item.quantity,
+          unit: item.unit,
+          price: item.unitPrice,
+        })),
+        totalAmount: Number(templateData.total_amount || 0),
+      },
+      settings,
+      builtInPdfVariant,
+    );
+    setDocType("");
   };
 
   const exportCustomContract = async ({ data, clauses, type }) => {
@@ -882,7 +1110,7 @@ export default function Documents() {
                 </option>
               ))}
               {contractTemplates.length > 0 && (
-                <optgroup label="ჩემი ხელშეკრულების შაბლონები" className="bg-slate-900">
+                <optgroup label="ჩემი დოკუმენტის შაბლონები" className="bg-slate-900">
                   {contractTemplates.map((template) => (
                     <option
                       key={template.id}
@@ -915,6 +1143,70 @@ export default function Documents() {
                   onChange={(e) => setSalaryForm({ ...salaryForm, target: e.target.value })} />
               </div>
               <GenerateButton onClick={createSalaryDoc} label="ცნობის შექმნა + PDF" />
+            </div>
+          )}
+
+          {/* ACCEPTANCE ACT FORM */}
+          {docType === "acceptance" && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <Input label="აქტის ნომერი" value={acceptanceForm.actNumber}
+                  onChange={(e) => updateAcceptanceField("actNumber", e.target.value)} />
+                <Input label="თარიღი" type="date" value={acceptanceForm.actDate}
+                  onChange={(e) => updateAcceptanceField("actDate", e.target.value)} />
+                <Input label="ქალაქი" value={acceptanceForm.city}
+                  onChange={(e) => updateAcceptanceField("city", e.target.value)} />
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+                <section className="rounded-xl border border-border bg-surface/40 p-4 space-y-4">
+                  <h3 className="text-sm font-bold text-foreground">ჩამბარებელი</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <Input label="დასახელება/სახელი" value={acceptanceForm.providerName}
+                      onChange={(e) => updateAcceptanceField("providerName", e.target.value)} />
+                    <Input label="ს/ნ ან პ/ნ" value={acceptanceForm.providerId}
+                      onChange={(e) => updateAcceptanceField("providerId", e.target.value)} />
+                    <Input label="მისამართი" value={acceptanceForm.providerAddress}
+                      onChange={(e) => updateAcceptanceField("providerAddress", e.target.value)} />
+                    <Input label="წარმომადგენელი" value={acceptanceForm.providerRepresentative}
+                      onChange={(e) => updateAcceptanceField("providerRepresentative", e.target.value)} />
+                    <Input label="ტელეფონი" value={acceptanceForm.providerPhone}
+                      onChange={(e) => updateAcceptanceField("providerPhone", e.target.value)} />
+                    <Input label="ელ. ფოსტა" value={acceptanceForm.providerEmail}
+                      onChange={(e) => updateAcceptanceField("providerEmail", e.target.value)} />
+                  </div>
+                </section>
+
+                <section className="rounded-xl border border-border bg-surface/40 p-4 space-y-4">
+                  <h3 className="text-sm font-bold text-foreground">მიმღები</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <Input label="დასახელება/სახელი" value={acceptanceForm.receiverName}
+                      onChange={(e) => updateAcceptanceField("receiverName", e.target.value)} />
+                    <Input label="ს/ნ ან პ/ნ" value={acceptanceForm.receiverId}
+                      onChange={(e) => updateAcceptanceField("receiverId", e.target.value)} />
+                    <Input label="მისამართი" value={acceptanceForm.receiverAddress}
+                      onChange={(e) => updateAcceptanceField("receiverAddress", e.target.value)} />
+                    <Input label="წარმომადგენელი" value={acceptanceForm.receiverRepresentative}
+                      onChange={(e) => updateAcceptanceField("receiverRepresentative", e.target.value)} />
+                    <Input label="ტელეფონი" value={acceptanceForm.receiverPhone}
+                      onChange={(e) => updateAcceptanceField("receiverPhone", e.target.value)} />
+                    <Input label="ელ. ფოსტა" value={acceptanceForm.receiverEmail}
+                      onChange={(e) => updateAcceptanceField("receiverEmail", e.target.value)} />
+                  </div>
+                </section>
+              </div>
+
+              <AcceptanceItemsEditor
+                items={acceptanceForm.items}
+                onAdd={addAcceptanceItem}
+                onRemove={removeAcceptanceItem}
+                onUpdate={updateAcceptanceItem}
+              />
+
+              <Input label="სულ თანხა სიტყვიერად" value={acceptanceForm.totalAmountWords}
+                onChange={(e) => updateAcceptanceField("totalAmountWords", e.target.value)} />
+
+              <GenerateButton onClick={createAcceptanceDoc} label="მიღება-ჩაბარების აქტი + PDF" />
             </div>
           )}
 
@@ -1163,6 +1455,104 @@ export default function Documents() {
 }
 
 /* ───── Reusable Components ─────────────────────────────── */
+
+function AcceptanceItemsEditor({ items, onAdd, onRemove, onUpdate }) {
+  const total = items.reduce((sum, item) => sum + calculateAcceptanceItemTotal(item), 0);
+
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="text-sm font-bold text-foreground">საქონელი / მომსახურება / სამუშაო</h3>
+        <button
+          type="button"
+          onClick={onAdd}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-bold text-foreground hover:bg-border transition"
+        >
+          <Plus size={13} /> დამატება
+        </button>
+      </div>
+
+      <div className="overflow-x-auto rounded-xl border border-border">
+        <table className="w-full min-w-[760px] text-sm">
+          <thead className="bg-surface border-b border-border">
+            <tr>
+              <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">№</th>
+              <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">დასახელება</th>
+              <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">რაოდენობა</th>
+              <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">ერთეული</th>
+              <th className="px-3 py-3 text-left text-[11px] font-bold uppercase tracking-wider text-muted-foreground">ერთეულის ფასი</th>
+              <th className="px-3 py-3 text-right text-[11px] font-bold uppercase tracking-wider text-muted-foreground">ჯამი</th>
+              <th className="w-10" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border bg-card">
+            {items.map((item, index) => (
+              <tr key={item.id}>
+                <td className="px-3 py-3 text-xs text-muted-foreground">{index + 1}</td>
+                <td className="px-3 py-3">
+                  <input
+                    value={item.name}
+                    onChange={(e) => onUpdate(item.id, "name", e.target.value)}
+                    className="w-full rounded-lg bg-input border border-border px-3 py-2 text-sm text-foreground outline-none focus:border-primary/40 transition"
+                  />
+                </td>
+                <td className="px-3 py-3">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={item.quantity}
+                    onChange={(e) => onUpdate(item.id, "quantity", e.target.value)}
+                    className="w-24 rounded-lg bg-input border border-border px-3 py-2 text-sm text-foreground outline-none focus:border-primary/40 transition"
+                  />
+                </td>
+                <td className="px-3 py-3">
+                  <input
+                    value={item.unit}
+                    onChange={(e) => onUpdate(item.id, "unit", e.target.value)}
+                    className="w-28 rounded-lg bg-input border border-border px-3 py-2 text-sm text-foreground outline-none focus:border-primary/40 transition"
+                  />
+                </td>
+                <td className="px-3 py-3">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={item.unitPrice}
+                    onChange={(e) => onUpdate(item.id, "unitPrice", e.target.value)}
+                    className="w-32 rounded-lg bg-input border border-border px-3 py-2 text-sm text-foreground outline-none focus:border-primary/40 transition"
+                  />
+                </td>
+                <td className="px-3 py-3 text-right text-sm font-bold text-foreground">
+                  {amountValue(calculateAcceptanceItemTotal(item))}
+                </td>
+                <td className="px-3 py-3 text-right">
+                  <button
+                    type="button"
+                    onClick={() => onRemove(item.id)}
+                    className="p-2 text-muted-foreground hover:text-red-400 hover:bg-red-500/10 rounded-lg transition"
+                    title="წაშლა"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot className="bg-surface border-t border-border">
+            <tr>
+              <td colSpan={5} className="px-3 py-3 text-right text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                სულ
+              </td>
+              <td className="px-3 py-3 text-right text-sm font-bold text-foreground">{amountValue(total)}</td>
+              <td />
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </section>
+  );
+}
 
 function Input({ label, ...props }) {
   return (

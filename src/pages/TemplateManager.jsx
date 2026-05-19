@@ -38,6 +38,49 @@ const TEMPLATE_TYPE_OPTIONS = [
   { value: "custom", label: "სხვა" },
 ];
 
+const COMMON_PLACEHOLDERS = [
+  "company.name",
+  "company.code",
+  "company.address",
+  "company.email",
+  "company.phone",
+  "client.name",
+  "client.code",
+  "client.address",
+  "client.email",
+  "client.phone",
+  "document.number",
+  "document.date",
+  "document.total",
+  "items",
+];
+
+const ACCEPTANCE_ACT_PLACEHOLDERS = [
+  "act_number",
+  "act_date",
+  "city",
+  "provider_name",
+  "provider_id",
+  "provider_address",
+  "provider_representative",
+  "provider_phone",
+  "provider_email",
+  "receiver_name",
+  "receiver_id",
+  "receiver_address",
+  "receiver_representative",
+  "receiver_phone",
+  "receiver_email",
+  "items_table",
+  "total_amount",
+  "total_amount_words",
+];
+
+const getPlaceholderHints = (templateType) =>
+  templateType === "acceptance_act" || templateType === "act"
+    ? ACCEPTANCE_ACT_PLACEHOLDERS
+    : COMMON_PLACEHOLDERS;
+
 const emptyForm = (documentType = "invoice") => ({
   name: "",
   documentType,
@@ -47,7 +90,8 @@ const emptyForm = (documentType = "invoice") => ({
 });
 
 const getFallbackBaseType = (templateType) => {
-  if (templateType === "acceptance_act" || templateType === "reconciliation_act") return "act";
+  if (templateType === "acceptance_act") return "act";
+  if (templateType === "reconciliation_act") return "reconciliation_act";
   if (templateType !== "invoice") return "contract";
   return "invoice";
 };
@@ -180,6 +224,7 @@ export default function TemplateManager() {
 
   const sampleData = useMemo(() => getSampleData(selectedType), [selectedType]);
   const defaultTemplate = useMemo(() => getDefaultTemplate(getFallbackBaseType(selectedType)), [selectedType]);
+  const placeholderHints = useMemo(() => getPlaceholderHints(form?.documentType || selectedType), [form?.documentType, selectedType]);
   const activeTemplate = targetUserEmail
     ? getActiveTemplateForUser(selectedType, targetUserEmail)
     : getActiveTemplate(selectedType);
@@ -598,6 +643,20 @@ export default function TemplateManager() {
                     </p>
                   </div>
                 )}
+
+                <div className="rounded-xl border border-border bg-surface/60 p-4">
+                  <FieldLabel icon={Code2}>ცვლადები</FieldLabel>
+                  <div className="flex flex-wrap gap-2">
+                    {placeholderHints.map((placeholder) => (
+                      <code
+                        key={placeholder}
+                        className="rounded-lg border border-border bg-card px-2.5 py-1 text-[11px] text-muted-foreground"
+                      >
+                        {`{{${placeholder}}}`}
+                      </code>
+                    ))}
+                  </div>
+                </div>
 
                 <div>
                   <FieldLabel icon={Code2}>HTML</FieldLabel>

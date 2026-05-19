@@ -44,14 +44,15 @@ export async function generateAcceptanceActPDF(invoice, settings, variant = "mod
   const total = subtotal;
   const unitPrice = (price) => Number(price || 0);
 
+  const invoiceSupplier = invoice?.supplier || {};
   const supplier = {
     role: "გამცემი / შემსრულებელი",
-    name: safe(settings?.companyName),
-    code: safe(settings?.code ?? settings?.taxId),
-    address: safe(settings?.address),
-    representative: safe(settings?.director ?? settings?.representative),
-    bank: safe(settings?.bankName),
-    iban: safe(settings?.bankAccount ?? settings?.bank),
+    name: safe(invoiceSupplier?.company || invoiceSupplier?.name || settings?.companyName),
+    code: safe(invoiceSupplier?.code ?? invoiceSupplier?.personalId ?? settings?.code ?? settings?.taxId),
+    address: safe(invoiceSupplier?.address || settings?.address),
+    representative: safe(invoiceSupplier?.representative ?? invoiceSupplier?.director ?? settings?.director ?? settings?.representative),
+    bank: safe(invoiceSupplier?.bankName || settings?.bankName),
+    iban: safe(invoiceSupplier?.iban ?? invoiceSupplier?.bankAccount ?? settings?.bankAccount ?? settings?.bank),
   };
 
   const client = {

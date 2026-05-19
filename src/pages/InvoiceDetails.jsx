@@ -76,6 +76,12 @@ const moneyValue = (value) =>
     maximumFractionDigits: 2,
   })} ₾`;
 
+const amountValue = (value) =>
+  Number(value || 0).toLocaleString(undefined, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
 const invoiceNumber = (invoiceOrId) => {
   const raw =
     typeof invoiceOrId === "object"
@@ -125,9 +131,67 @@ const buildActTemplateData = ({ invoice, settings, total }) => {
   const base = buildInvoiceTemplateData({ invoice, settings, total });
   const invoiceId = String(invoice?.invoiceNumber || invoice?.invoice_number || invoice?.id || "draft");
   const actNo = invoiceId.split("-").pop();
+  const provider = invoice?.supplier || {};
+  const receiver = invoice?.client || {};
+  const actDate = formatDate(invoice?.issueDate || invoice?.issue_date || invoice?.date || invoice?.createdAt);
+  const normalizedItems = (invoice?.items || []).map((item) => {
+    const quantity = item?.qty ?? item?.quantity ?? 0;
+    const unitPrice = item?.price ?? item?.unitPrice ?? item?.unit_price ?? 0;
+    const totalPrice =
+      item?.totalPrice ??
+      item?.total ??
+      Number(quantity || 0) * Number(unitPrice || 0);
+
+    return {
+      name: item?.name || item?.product || item?.description || "",
+      description: item?.name || item?.product || item?.description || "",
+      quantity,
+      unit: item?.unit || item?.unitName || item?.unit_name || "",
+      unitPrice,
+      totalPrice,
+      total: totalPrice,
+    };
+  });
 
   return {
     ...base,
+    placeholderFallback: "—",
+    act_number: `ACT-${actNo}`,
+    act_date: actDate,
+    city: invoice?.city || settings?.city || settings?.companyCity || "",
+    provider_name: provider.company || provider.name || settings?.companyName || "",
+    provider_id:
+      provider.code ||
+      provider.identificationNumber ||
+      provider.identification_number ||
+      settings?.companyCode ||
+      settings?.code ||
+      settings?.taxId ||
+      "",
+    provider_address: provider.address || settings?.companyAddress || settings?.address || "",
+    provider_representative:
+      provider.representative ||
+      provider.director ||
+      settings?.director ||
+      settings?.representative ||
+      "",
+    provider_phone: provider.phone || settings?.companyPhone || settings?.phone || "",
+    provider_email: provider.email || settings?.companyEmail || settings?.email || "",
+    receiver_name: receiver.company || receiver.name || "",
+    receiver_id:
+      receiver.code ||
+      receiver.personalId ||
+      receiver.personal_id ||
+      receiver.identificationNumber ||
+      receiver.identification_number ||
+      "",
+    receiver_address: receiver.address || "",
+    receiver_representative: receiver.representative || receiver.director || "",
+    receiver_phone: receiver.phone || "",
+    receiver_email: receiver.email || "",
+    total_amount: amountValue(total),
+    total_amount_words: invoice?.totalAmountWords || invoice?.total_amount_words || "",
+    items: normalizedItems,
     document: {
       ...base.document,
       number: `ACT-${actNo}`,
@@ -170,6 +234,7 @@ const exportHtmlAsPdf = async (fullHtml, filename) => {
     const doc = iframe.contentDocument;
     const target = doc?.body?.firstElementChild || doc?.body;
     if (!target) throw new Error("Template preview body not found");
+    if (doc?.fonts?.ready) await doc.fonts.ready;
 
     const canvas = await html2canvas(target, {
       scale: 2.25,

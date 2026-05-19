@@ -50,7 +50,7 @@ const TEMPLATE_TO_LEGACY_TYPE = {
 const FALLBACK_BASE_TYPE = {
   invoice: "invoice",
   acceptance_act: "act",
-  reconciliation_act: "act",
+  reconciliation_act: "reconciliation_act",
   lease_contract: "contract",
   rental_contract: "contract",
   rental_car_contract: "contract",
@@ -60,7 +60,7 @@ const FALLBACK_BASE_TYPE = {
 
 const FALLBACK_NAMES = {
   invoice: "სტანდარტული ინვოისი",
-  acceptance_act: "სტანდარტული მიღება-ჩაბარების აქტი",
+  acceptance_act: "მიღება-ჩაბარების აქტი",
   reconciliation_act: "სტანდარტული შედარების აქტი",
   lease_contract: "სტანდარტული იჯარის ხელშეკრულება",
   rental_contract: "სტანდარტული ქირავნობის ხელშეკრულება",
@@ -144,6 +144,14 @@ const buildFallbackTemplates = () =>
       { fallback: true },
     );
   });
+
+const mergeMissingFallbackTemplates = (templates = []) => {
+  const existingTypes = new Set(templates.map((template) => template.templateType));
+  const missingFallbacks = buildFallbackTemplates().filter(
+    (template) => !existingTypes.has(template.templateType),
+  );
+  return [...templates, ...missingFallbacks];
+};
 
 const toSupabasePayload = (data = {}, userId) => {
   const templateType = normalizeTemplateType(data.templateType || data.template_type || data.documentType);
@@ -230,7 +238,7 @@ export function DocumentTemplatesProvider({ children }) {
       if (error) throw error;
 
       const normalized = Array.isArray(data) && data.length
-        ? data.map((row) => normalizeTemplate(row))
+        ? mergeMissingFallbackTemplates(data.map((row) => normalizeTemplate(row)))
         : buildFallbackTemplates();
 
       setTemplates(normalized);

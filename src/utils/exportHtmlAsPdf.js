@@ -23,6 +23,7 @@ export const exportHtmlAsPdf = async (fullHtml, filename) => {
     const doc = iframe.contentDocument;
     const target = doc?.body?.firstElementChild || doc?.body;
     if (!target) throw new Error("Template preview body not found");
+    if (doc?.fonts?.ready) await doc.fonts.ready;
 
     const canvas = await html2canvas(target, {
       scale: 2.25,

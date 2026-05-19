@@ -30,14 +30,26 @@ const formatMoney = (value) => {
 
 export const renderItemsTable = (items = [], options = {}) => {
   const rows = Array.isArray(items) ? items : [];
-  const currency = options.currency || "₾";
+  const currency = options.currency ?? "₾";
+  const includeUnit = Boolean(options.includeUnit);
+  const emptyValue = options.emptyValue ?? "";
   const labels = {
     index: "N",
     description: "დასახელება",
     quantity: "რაოდენობა",
+    unit: "ერთეული",
     unitPrice: "ერთ. ფასი",
     total: "ჯამი",
     ...options.labels,
+  };
+  const displayValue = (value) =>
+    value === null || value === undefined || String(value).trim() === ""
+      ? emptyValue
+      : value;
+  const moneyWithCurrency = (value) => {
+    const formatted = formatMoney(value);
+    if (!formatted) return emptyValue;
+    return currency ? `${formatted} ${currency}` : formatted;
   };
 
   const bodyRows = rows.length
@@ -51,23 +63,25 @@ export const renderItemsTable = (items = [], options = {}) => {
             Number.isFinite(Number(quantity)) &&
             Number.isFinite(Number(unitPrice));
           const total =
+            item.totalPrice ??
             item.total ??
             (hasNumericAmount ? Number(quantity) * Number(unitPrice) : "");
 
           return `
             <tr>
               <td>${index + 1}</td>
-              <td>${escapeHtml(item.description || item.name || item.title || "")}</td>
-              <td>${escapeHtml(quantity)}</td>
-              <td>${escapeHtml(formatMoney(unitPrice))} ${escapeHtml(currency)}</td>
-              <td>${escapeHtml(formatMoney(total))} ${escapeHtml(currency)}</td>
+              <td>${escapeHtml(displayValue(item.description || item.name || item.title || ""))}</td>
+              <td>${escapeHtml(displayValue(quantity))}</td>
+              ${includeUnit ? `<td>${escapeHtml(displayValue(item.unit ?? item.unitName ?? ""))}</td>` : ""}
+              <td>${escapeHtml(moneyWithCurrency(unitPrice))}</td>
+              <td>${escapeHtml(moneyWithCurrency(total))}</td>
             </tr>
           `;
         })
         .join("")
     : `
         <tr>
-          <td colspan="5">ჩანაწერები არ არის</td>
+          <td colspan="${includeUnit ? 6 : 5}">ჩანაწერები არ არის</td>
         </tr>
       `;
 
@@ -78,6 +92,7 @@ export const renderItemsTable = (items = [], options = {}) => {
           <th>${escapeHtml(labels.index)}</th>
           <th>${escapeHtml(labels.description)}</th>
           <th>${escapeHtml(labels.quantity)}</th>
+          ${includeUnit ? `<th>${escapeHtml(labels.unit)}</th>` : ""}
           <th>${escapeHtml(labels.unitPrice)}</th>
           <th>${escapeHtml(labels.total)}</th>
         </tr>
@@ -135,19 +150,42 @@ export const renderTemplate = (html = "", data = {}) =>
     const source = String(html || "");
     const clausesHtml = renderClausesHtml(data.clauses || data.contractClauses || []);
     const hasClausesPlaceholder = /\{\{\s*clauses\s*\}\}/.test(source);
+    const placeholderFallback = Object.prototype.hasOwnProperty.call(data, "placeholderFallback")
+      ? data.placeholderFallback
+      : "";
     const rendered = source.replace(/\{\{\s*([a-zA-Z0-9_.]+)\s*\}\}/g, (match, path) => {
       if (path === "items") return renderItemsTable(data.items, data.itemsOptions || {});
+      if (path === "items_table") {
+        return renderItemsTable(data.items, {
+          includeUnit: true,
+          currency: "",
+          emptyValue: placeholderFallback,
+          labels: {
+            index: "№",
+            description: "დასახელება",
+            quantity: "რაოდენობა",
+            unit: "ერთეული",
+            unitPrice: "ერთეულის ფასი",
+            total: "ჯამი",
+          },
+          ...(data.itemsTableOptions || {}),
+        });
+      }
       if (path === "clauses") return clausesHtml;
 
       const value = getValueByPath(data, path);
-      return escapeHtml(value ?? "");
+      const normalizedValue =
+        value === null || value === undefined || String(value).trim() === ""
+          ? placeholderFallback
+          : value;
+      return escapeHtml(normalizedValue);
     });
 
     return hasClausesPlaceholder ? rendered : appendClausesToRenderedHtml(rendered, clausesHtml);
   };
 
 export const buildDocumentHtml = ({ html = "", css = "", data = {} } = {}) => `<!doctype html>
-<html>
+<html lang="ka">
 <head>
   <meta charset="UTF-8" />
   <style>${String(css || "")}</style>

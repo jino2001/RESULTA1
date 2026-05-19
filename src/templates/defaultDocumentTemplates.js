@@ -1,4 +1,18 @@
 const baseCss = `
+  @font-face {
+    font-family: "Noto Sans Georgian";
+    src: url("/fonts/NotoSansGeorgian-Regular.ttf") format("truetype");
+    font-weight: 400;
+    font-style: normal;
+  }
+
+  @font-face {
+    font-family: "Noto Sans Georgian";
+    src: url("/fonts/NotoSansGeorgian-Bold.ttf") format("truetype");
+    font-weight: 700;
+    font-style: normal;
+  }
+
   * {
     box-sizing: border-box;
   }
@@ -7,7 +21,7 @@ const baseCss = `
     margin: 0;
     color: #1f2937;
     background: #ffffff;
-    font-family: Arial, sans-serif;
+    font-family: "Noto Sans Georgian", Arial, sans-serif;
     font-size: 13px;
     line-height: 1.55;
   }
@@ -47,6 +61,18 @@ const baseCss = `
 
   .section {
     margin-bottom: 24px;
+  }
+
+  .section h2 {
+    margin: 0 0 10px;
+    color: #111827;
+    font-size: 16px;
+    font-weight: 700;
+  }
+
+  .legal-text {
+    margin: 0 0 12px;
+    text-align: justify;
   }
 
   .grid {
@@ -97,6 +123,17 @@ const baseCss = `
     font-weight: 700;
   }
 
+  .amount-summary {
+    margin-top: 16px;
+    padding: 12px 14px;
+    border: 1px solid #d1d5db;
+    background: #f9fafb;
+  }
+
+  .amount-summary .line {
+    margin: 2px 0;
+  }
+
   .notes {
     border-top: 1px solid #e5e7eb;
     padding-top: 14px;
@@ -138,6 +175,15 @@ const baseCss = `
     border-top: 1px solid #111827;
     padding-top: 8px;
     text-align: center;
+  }
+
+  .party-details {
+    align-items: start;
+    margin-top: 12px;
+  }
+
+  .signature-space {
+    margin-top: 28px;
   }
 `;
 
@@ -197,32 +243,132 @@ export const defaultInvoiceTemplate = {
 };
 
 export const defaultActTemplate = {
-  name: "სტანდარტული მიღება-ჩაბარების აქტი",
+  name: "მიღება-ჩაბარების აქტი",
+  documentType: "act",
+  isDefault: true,
+  html: `
+    <main class="page acceptance-act">
+      <header class="header">
+        <div>
+          <h1 class="title">მიღება-ჩაბარების აქტი № {{act_number}}</h1>
+          <div class="muted">ქ. {{city}}</div>
+        </div>
+        <div class="meta">
+          <div><strong>თარიღი:</strong> {{act_date}}</div>
+        </div>
+      </header>
+
+      <section class="section">
+        <p class="legal-text">
+          ერთი მხრივ, <strong>{{provider_name}}</strong>, საიდენტიფიკაციო/პირადი ნომერი:
+          <strong>{{provider_id}}</strong>, მისამართი: <strong>{{provider_address}}</strong>,
+          წარმოდგენილი <strong>{{provider_representative}}</strong>-ის სახით, შემდგომში —
+          <strong>„ჩამბარებელი“</strong>,
+        </p>
+        <p class="legal-text">
+          და მეორე მხრივ, <strong>{{receiver_name}}</strong>, საიდენტიფიკაციო/პირადი ნომერი:
+          <strong>{{receiver_id}}</strong>, მისამართი: <strong>{{receiver_address}}</strong>,
+          წარმოდგენილი <strong>{{receiver_representative}}</strong>-ის სახით, შემდგომში —
+          <strong>„მიმღები“</strong>,
+        </p>
+        <p class="legal-text">
+          ერთობლივად წოდებულნი როგორც <strong>„მხარეები“</strong>, ვადგენთ წინამდებარე
+          მიღება-ჩაბარების აქტს მასზედ, რომ:
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>1. აქტის საგანი</h2>
+        <p class="legal-text">
+          ჩამბარებელმა მიმღებს გადასცა, ხოლო მიმღებმა ჩაიბარა ქვემოთ მითითებული
+          საქონელი/მომსახურება/სამუშაო:
+        </p>
+        {{items_table}}
+        <div class="amount-summary">
+          <div class="line">სულ ღირებულება: <strong>{{total_amount}} ლარი</strong></div>
+          <div class="line">სიტყვიერად: <strong>{{total_amount_words}}</strong></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <h2>2. ხარისხი და შესაბამისობა</h2>
+        <p class="legal-text">
+          მიმღები ადასტურებს, რომ მიღებული საქონელი/მომსახურება/სამუშაო შეესაბამება
+          მხარეთა შორის შეთანხმებულ პირობებს.
+        </p>
+        <p class="legal-text">
+          მიმღებს მიღების მომენტისთვის არ გააჩნია პრეტენზია საქონლის/მომსახურების/სამუშაოს
+          რაოდენობასთან, ხარისხთან ან შესრულების ვადებთან დაკავშირებით.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>3. მხარეთა დადასტურება</h2>
+        <p class="legal-text">
+          წინამდებარე აქტის ხელმოწერით მხარეები ადასტურებენ, რომ ჩაბარება განხორციელდა
+          სრულად და სათანადო წესით.
+        </p>
+        <p class="legal-text">
+          აქტი შედგენილია ორ თანაბარი იურიდიული ძალის მქონე ეგზემპლარად, თითო თითოეული
+          მხარისათვის.
+        </p>
+      </section>
+
+      <section class="section">
+        <h2>მხარეთა რეკვიზიტები და ხელმოწერები</h2>
+        <div class="grid party-details">
+          <div class="box">
+            <h3>ჩამბარებელი</h3>
+            <div class="line">დასახელება/სახელი: {{provider_name}}</div>
+            <div class="line">ს/ნ ან პ/ნ: {{provider_id}}</div>
+            <div class="line">მისამართი: {{provider_address}}</div>
+            <div class="line">ტელეფონი: {{provider_phone}}</div>
+            <div class="line">ელ. ფოსტა: {{provider_email}}</div>
+            <div class="signature-line signature-space">ხელმოწერა</div>
+          </div>
+          <div class="box">
+            <h3>მიმღები</h3>
+            <div class="line">დასახელება/სახელი: {{receiver_name}}</div>
+            <div class="line">ს/ნ ან პ/ნ: {{receiver_id}}</div>
+            <div class="line">მისამართი: {{receiver_address}}</div>
+            <div class="line">ტელეფონი: {{receiver_phone}}</div>
+            <div class="line">ელ. ფოსტა: {{receiver_email}}</div>
+            <div class="signature-line signature-space">ხელმოწერა</div>
+          </div>
+        </div>
+      </section>
+    </main>
+  `,
+  css: baseCss,
+};
+
+export const defaultReconciliationTemplate = {
+  name: "სტანდარტული შედარების აქტი",
   documentType: "act",
   isDefault: true,
   html: `
     <main class="page">
       <header class="header">
         <div>
-          <h1 class="title">მიღება-ჩაბარების აქტი</h1>
+          <h1 class="title">შედარების აქტი</h1>
           <div class="muted">აქტი N {{document.number}}</div>
         </div>
         <div class="meta">
           <div><strong>თარიღი:</strong> {{document.date}}</div>
-          <div><strong>ღირებულება:</strong> {{document.total}}</div>
+          <div><strong>პერიოდი:</strong> {{document.periodStart}} - {{document.periodEnd}}</div>
         </div>
       </header>
 
       <section class="section grid">
         <div class="box">
-          <h3>შემსრულებელი</h3>
+          <h3>მხარე 1</h3>
           <div class="line">{{company.name}}</div>
           <div class="line">ს/კ: {{company.code}}</div>
           <div class="line">{{company.address}}</div>
           <div class="line">{{company.email}} · {{company.phone}}</div>
         </div>
         <div class="box">
-          <h3>დამკვეთი</h3>
+          <h3>მხარე 2</h3>
           <div class="line">{{client.name}}</div>
           <div class="line">ს/კ: {{client.code}}</div>
           <div class="line">{{client.address}}</div>
@@ -231,12 +377,20 @@ export const defaultActTemplate = {
       </section>
 
       <section class="section">
-        <p>
-          მხარეები ადასტურებენ, რომ ქვემოთ ჩამოთვლილი სამუშაოები/მომსახურება შესრულებულია
-          შეთანხმებული პირობების შესაბამისად.
+        <p class="legal-text">
+          მხარეებმა შეადარეს ურთიერთანგარიშსწორების მონაცემები მითითებული პერიოდისათვის
+          და დაადასტურეს ქვემოთ მოცემული ნაშთები.
         </p>
+        <div class="amount-summary">
+          <div class="line">საწყისი ნაშთი: <strong>{{document.openingBalance}}</strong></div>
+          <div class="line">დარიცხული / დებეტი: <strong>{{document.debitTurnover}}</strong></div>
+          <div class="line">გადახდილი / კრედიტი: <strong>{{document.creditTurnover}}</strong></div>
+          <div class="line">საბოლოო ნაშთი: <strong>{{document.closingBalance}}</strong></div>
+        </div>
+      </section>
+
+      <section class="section">
         {{items}}
-        <div class="total">სულ: {{document.total}}</div>
       </section>
 
       <section class="notes">
@@ -244,8 +398,8 @@ export const defaultActTemplate = {
       </section>
 
       <section class="signatures">
-        <div class="signature-line">შემსრულებელი</div>
-        <div class="signature-line">დამკვეთი</div>
+        <div class="signature-line">მხარე 1</div>
+        <div class="signature-line">მხარე 2</div>
       </section>
     </main>
   `,
@@ -311,7 +465,8 @@ export const defaultContractTemplate = {
 };
 
 export const getDefaultTemplate = (documentType) => {
-  if (documentType === "act") return defaultActTemplate;
+  if (documentType === "act" || documentType === "acceptance_act") return defaultActTemplate;
+  if (documentType === "reconciliation_act") return defaultReconciliationTemplate;
   if (documentType === "contract") return defaultContractTemplate;
   return defaultInvoiceTemplate;
 };
