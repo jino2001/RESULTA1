@@ -185,6 +185,144 @@ const baseCss = `
   .signature-space {
     margin-top: 28px;
   }
+
+  .acceptance-act {
+    padding: 16mm 18mm 18mm;
+    color: #0f172a;
+  }
+
+  .acceptance-act .header {
+    align-items: stretch;
+    border: 1px solid #e2e8f0;
+    border-left: 4px solid #9333ea;
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 22px;
+    background: #f8fafc;
+  }
+
+  .acceptance-act .title {
+    margin-bottom: 6px;
+    color: #0f172a;
+    font-size: 21px;
+    line-height: 1.25;
+  }
+
+  .acceptance-act .muted {
+    color: #64748b;
+    font-weight: 700;
+  }
+
+  .acceptance-act .meta {
+    min-width: 150px;
+    padding: 9px 11px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #334155;
+    font-size: 12px;
+  }
+
+  .acceptance-act .section {
+    margin-bottom: 20px;
+  }
+
+  .acceptance-act .section h2 {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 11px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid #e2e8f0;
+    color: #111827;
+    font-size: 14px;
+  }
+
+  .acceptance-act .section h2::before {
+    content: "";
+    width: 6px;
+    height: 18px;
+    border-radius: 8px;
+    background: #9333ea;
+    flex: 0 0 auto;
+  }
+
+  .acceptance-act .legal-text {
+    color: #334155;
+    line-height: 1.7;
+  }
+
+  .acceptance-act strong {
+    color: #0f172a;
+  }
+
+  .acceptance-act .items-table {
+    border: 1px solid #dbe3ef;
+    border-collapse: separate;
+    border-spacing: 0;
+    border-radius: 8px;
+    overflow: hidden;
+    font-size: 12px;
+  }
+
+  .acceptance-act .items-table th,
+  .acceptance-act .items-table td {
+    border: 0;
+    border-top: 1px solid #e2e8f0;
+    border-left: 1px solid #e2e8f0;
+    padding: 8px 9px;
+  }
+
+  .acceptance-act .items-table th {
+    border-top: 0;
+    background: #f1f5f9;
+    color: #334155;
+    font-size: 11px;
+  }
+
+  .acceptance-act .items-table th:first-child,
+  .acceptance-act .items-table td:first-child {
+    border-left: 0;
+    width: 34px;
+    text-align: center;
+  }
+
+  .acceptance-act .amount-summary {
+    width: 62%;
+    margin-left: auto;
+    border-color: #e2e8f0;
+    border-radius: 8px;
+    background: #f8fafc;
+    color: #334155;
+  }
+
+  .acceptance-act .party-details {
+    gap: 18px;
+  }
+
+  .acceptance-act .box {
+    border-color: #e2e8f0;
+    border-radius: 8px;
+    background: #ffffff;
+  }
+
+  .acceptance-act .box h3 {
+    margin: -14px -14px 12px;
+    padding: 10px 14px;
+    border-bottom: 1px solid #e2e8f0;
+    border-radius: 8px 8px 0 0;
+    background: #f8fafc;
+    color: #0f172a;
+  }
+
+  .acceptance-act .line {
+    color: #334155;
+  }
+
+  .acceptance-act .signature-space {
+    margin-top: 34px;
+    color: #64748b;
+  }
 `;
 
 export const defaultInvoiceTemplate = {
