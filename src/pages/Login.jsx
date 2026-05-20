@@ -88,6 +88,14 @@ export default function Login() {
             disabled={submitting}
             className="w-full h-11 rounded-xl bg-input border border-border px-4 text-sm text-foreground outline-none focus:border-primary/40 transition-colors"
           />
+          <div className="flex justify-end mt-2">
+            <Link
+              to="/forgot-password"
+              className="text-xs font-medium text-primary hover:opacity-80 transition"
+            >
+              დაგავიწყდა პაროლი?
+            </Link>
+          </div>
         </div>
 
         {/* Error */}
