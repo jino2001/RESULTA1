@@ -33,6 +33,23 @@ export const exportHtmlAsPdf = async (fullHtml, filename) => {
       windowHeight: target.scrollHeight,
     });
 
+    const getAvoidBreakRanges = () => {
+      const rootRect = target.getBoundingClientRect();
+      const scaleY = canvas.height / Math.max(target.scrollHeight, rootRect.height || 1);
+
+      return Array.from(
+        doc.querySelectorAll("[data-pdf-avoid-break='true'], .acceptance-act .party-details"),
+      )
+        .map((element) => {
+          const rect = element.getBoundingClientRect();
+          return {
+            top: Math.max(0, Math.floor((rect.top - rootRect.top) * scaleY) - 24),
+            bottom: Math.ceil((rect.bottom - rootRect.top) * scaleY) + 24,
+          };
+        })
+        .filter((range) => range.bottom > range.top);
+    };
+
     const findContentBottom = (sourceCanvas) => {
       const context = sourceCanvas.getContext("2d");
       const { width, height } = sourceCanvas;
@@ -78,6 +95,9 @@ export const exportHtmlAsPdf = async (fullHtml, filename) => {
     const pageHeight = pdf.internal.pageSize.getHeight();
     const pageHeightPx = Math.floor((canvas.width * pageHeight) / pageWidth);
     const contentHeight = Math.min(canvas.height, findContentBottom(canvas));
+    const avoidBreakRanges = getAvoidBreakRanges().filter(
+      (range) => range.bottom - range.top < pageHeightPx * 0.85,
+    );
     const pageCanvas = document.createElement("canvas");
     const pageContext = pageCanvas.getContext("2d");
 
@@ -87,7 +107,22 @@ export const exportHtmlAsPdf = async (fullHtml, filename) => {
     let pageIndex = 0;
 
     while (renderedHeight < contentHeight) {
-      const sliceHeight = Math.min(pageHeightPx, contentHeight - renderedHeight);
+      let sliceHeight = Math.min(pageHeightPx, contentHeight - renderedHeight);
+      const pageBottom = renderedHeight + sliceHeight;
+      const blockingRange =
+        pageBottom < contentHeight
+          ? avoidBreakRanges.find(
+              (range) =>
+                range.top < pageBottom &&
+                range.bottom > pageBottom &&
+                range.top > renderedHeight + pageHeightPx * 0.35,
+            )
+          : null;
+
+      if (blockingRange) {
+        sliceHeight = Math.max(1, blockingRange.top - renderedHeight);
+      }
+
       pageCanvas.height = sliceHeight;
 
       pageContext.fillStyle = "#ffffff";

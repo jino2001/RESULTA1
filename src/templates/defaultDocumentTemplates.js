@@ -464,7 +464,7 @@ export const defaultActTemplate = {
         </p>
       </section>
 
-      <section class="section">
+      <section class="section" data-pdf-avoid-break="true">
         <h2>მხარეთა რეკვიზიტები და ხელმოწერები</h2>
         <div class="grid party-details">
           <div class="box">
