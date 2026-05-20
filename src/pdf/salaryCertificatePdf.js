@@ -24,6 +24,7 @@ export async function generateSalaryPDF(data, settings, variant = "modern") {
   const position = safe(data?.position);
   const salary = safe(data?.salary, "0");
   const startDate = safe(data?.startDate);
+  const target = safe(data?.target, "");
   const companyName = safe(settings?.companyName);
 
   applyDocumentFrame(doc, theme, {
@@ -45,7 +46,7 @@ export async function generateSalaryPDF(data, settings, variant = "modern") {
     doc.setDrawColor(...theme.accent);
     doc.setLineWidth(0.45);
     doc.line(margin, y, margin + 42, y);
-    y += 8;
+    y += 6;
   };
 
   doc.setFont("NotoGeo", "bold");
@@ -57,7 +58,7 @@ export async function generateSalaryPDF(data, settings, variant = "modern") {
   doc.setDrawColor(...theme.line);
   doc.setLineWidth(0.35);
   doc.line(pageWidth / 2 - 36, y, pageWidth / 2 + 36, y);
-  y += 18;
+  y += 14;
   sectionTitle("დასაქმების ინფორმაცია");
 
   doc.setFont("NotoGeo", "normal");
@@ -67,26 +68,36 @@ export async function generateSalaryPDF(data, settings, variant = "modern") {
   doc.text(`თარიღი: ${new Date().toLocaleDateString("ka-GE")}`, pageWidth - margin, y, {
     align: "right",
   });
-  y += 22;
+  y += 15;
 
-  const mainText = `წინამდებარე ცნობით ვადასტურებთ, რომ ${fullName} (პ/ნ ${personalId}) დასაქმებულია კომპანიაში "${companyName}", თანამდებობაზე - ${position}.
+  const paragraphs = [
+    `წინამდებარე ცნობით დასტურდება, რომ ${fullName} (პ/ნ ${personalId}) დასაქმებულია კომპანია "${companyName}"-ში ${position} პოზიციაზე.`,
+    `თანამშრომელი სამუშაო ურთიერთობაში იმყოფება ${startDate}-დან. მისი თვიური ანაზღაურება შეადგენს ${salary} ლარს (GEL).`,
+    `ცნობა გაიცემა მოთხოვნის საფუძველზე, ${target ? `${target} წარსადგენად` : "შესაბამის ორგანიზაციაში წარსადგენად"}.`,
+  ];
 
-თანამშრომელი მუშაობს ${startDate}-დან დღემდე. მისი თვიური ანაზღაურება შეადგენს ${salary} ლარს (GEL).
+  const paragraphLines = paragraphs.map((paragraph) =>
+    doc.splitTextToSize(paragraph, contentWidth - 16),
+  );
+  const bodyHeight =
+    paragraphLines.reduce((height, lines) => height + lines.length * 5.2 + 4.2, 0) + 13;
 
-ცნობა გაიცემა საჭიროებისამებრ წარსადგენად.`;
+  doc.setFillColor(...theme.soft);
+  doc.roundedRect(margin, y - 5, contentWidth, bodyHeight, 2.5, 2.5, "F");
+  doc.setDrawColor(...theme.line);
+  doc.setLineWidth(0.25);
+  doc.roundedRect(margin, y - 5, contentWidth, bodyHeight, 2.5, 2.5, "S");
 
-  const refinedMainText = `წინამდებარე ცნობით დასტურდება, რომ ${fullName} (პ/ნ ${personalId}) დასაქმებულია კომპანიაში "${companyName}" ${position} პოზიციაზე.
-
-თანამშრომელი სამუშაო ურთიერთობაში იმყოფება ${startDate}-დან. მისი თვიური ანაზღაურება შეადგენს ${salary} ლარს (GEL).
-
-ცნობა გაიცემა მოთხოვნის საფუძველზე, შესაბამის ორგანიზაციაში წარსადგენად.`;
-
-  doc.setFontSize(11.5);
+  y += 4;
+  doc.setFont("NotoGeo", "normal");
+  doc.setFontSize(10.4);
   doc.setTextColor(...theme.text);
-  const bodyLines = doc.splitTextToSize(refinedMainText, contentWidth);
-  doc.text(bodyLines, margin, y, { lineHeightFactor: 1.6 });
+  paragraphLines.forEach((lines) => {
+    doc.text(lines, margin + 8, y, { lineHeightFactor: 1.35 });
+    y += lines.length * 5.2 + 4.2;
+  });
 
-  y += bodyLines.length * 7 + 24;
+  y += 12;
   if (y > pageHeight - 80) y = pageHeight - 80;
 
   sectionTitle("დადასტურება და ხელმოწერა");
