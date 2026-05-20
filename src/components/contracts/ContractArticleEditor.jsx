@@ -1,4 +1,5 @@
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { useEffect, useRef } from "react";
 
 export default function ContractArticleEditor({
   article,
@@ -93,10 +94,9 @@ export default function ContractArticleEditor({
             <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
               {articleIndex + 1}.{clauseIndex + 1}
             </p>
-            <textarea
+            <AutoResizeTextarea
               value={clause.text}
               onChange={(event) => updateClause(clauseIndex, { text: event.target.value })}
-              className="w-full min-h-[74px] rounded-xl bg-input border border-border p-3 text-sm text-foreground outline-none focus:border-primary/40 transition resize-y"
               placeholder="ქვეპუნქტის ტექსტი..."
             />
             <div className="flex justify-end">
@@ -112,5 +112,27 @@ export default function ContractArticleEditor({
         ))}
       </div>
     </div>
+  );
+}
+
+function AutoResizeTextarea({ value, onChange, placeholder }) {
+  const textareaRef = useRef(null);
+
+  useEffect(() => {
+    const element = textareaRef.current;
+    if (!element) return;
+
+    element.style.height = "auto";
+    element.style.height = `${element.scrollHeight}px`;
+  }, [value]);
+
+  return (
+    <textarea
+      ref={textareaRef}
+      value={value}
+      onChange={onChange}
+      className="w-full min-h-[74px] rounded-xl bg-input border border-border p-3 text-sm text-foreground outline-none focus:border-primary/40 transition resize-none overflow-hidden"
+      placeholder={placeholder}
+    />
   );
 }

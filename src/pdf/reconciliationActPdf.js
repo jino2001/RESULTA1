@@ -15,7 +15,11 @@ const underline = (value, width = 28) => {
 };
 
 const getDateParts = (value) => {
-  const date = value ? new Date(value) : new Date();
+  if (!value) {
+    return { year: "20__", month: "__", day: "__" };
+  }
+
+  const date = new Date(value);
   if (Number.isNaN(date.getTime())) {
     return { year: "20__", month: "__", day: "__" };
   }
@@ -26,6 +30,8 @@ const getDateParts = (value) => {
     day: String(date.getDate()).padStart(2, "0"),
   };
 };
+
+const getReconciliationDateText = (parts) => `${parts.year} წლის ${parts.day}/${parts.month}`;
 
 export async function generateReconciliationActPDF(data, settings, variant = "modern") {
   const doc = new jsPDF("p", "mm", "a4");
@@ -39,11 +45,11 @@ export async function generateReconciliationActPDF(data, settings, variant = "mo
   const actNo = Date.now().toString().slice(-6);
 
   const partyA = {
-    role: "გამყიდველი",
-    name: safe(settings?.companyName || data?.partyAName),
-    code: safe(settings?.code || settings?.taxId || data?.partyACode),
-    address: safe(settings?.address || data?.partyAAddress),
-    director: safe(settings?.director || settings?.representative || data?.partyADirector),
+    role: "მიმწოდებელი",
+    name: safe(data?.partyAName || settings?.companyName),
+    code: safe(data?.partyACode || settings?.code || settings?.taxId),
+    address: safe(data?.partyAAddress || settings?.address),
+    director: safe(data?.partyADirector || settings?.director || settings?.representative),
   };
 
   const partyB = {
@@ -54,17 +60,17 @@ export async function generateReconciliationActPDF(data, settings, variant = "mo
     director: safe(data?.partyBDirector),
   };
 
-  const periodStart = safe(data?.periodStart);
-  const periodEnd = safe(data?.periodEnd);
+  const balanceDate = data?.balanceDate || data?.periodEnd || data?.periodStart;
   const closingBalance = amount(data?.closingBalance);
-  const balanceWords = underline(data?.closingBalanceWords || data?.amountWords, 12);
-  const dateParts = getDateParts(data?.periodEnd || data?.periodStart);
+  const balanceWords = underline(data?.closingBalanceWords || data?.amountWords, 16);
+  const dateParts = getDateParts(balanceDate);
+  const balanceDateText = getReconciliationDateText(dateParts);
   const generatedDate = new Date().toLocaleDateString("ka-GE");
 
   applyDocumentFrame(doc, theme, {
     margin,
     title: "შედარების აქტი",
-    subtitle: `${periodStart} - ${periodEnd}`,
+    subtitle: `მდგომარეობით: ${balanceDateText}`,
     docNo: `No. SH ${actNo}`,
     date: generatedDate,
     logo: settings?.logo,
@@ -99,12 +105,12 @@ export async function generateReconciliationActPDF(data, settings, variant = "mo
   };
 
   paragraph(
-    `ერთი მხრივ, შპს „${partyA.name}“, ს.კ. ${partyA.code} (შემდგომში - „გამყიდველი“), წარმოდგენილი მისი დირექტორის ${partyA.director} სახით და მეორე მხრივ, შპს „${partyB.name}“ (შემდგომში - „მყიდველი“), წარმოდგენილი მისი დირექტორის ${partyB.director} სახით, ვდებთ წინამდებარე შედარების აქტს შემდეგზე:`,
+    `ერთი მხრივ, შპს „${partyA.name}“, ს.კ. ${partyA.code} (დირექტორი: ${partyA.director}; შემდგომში - „მიმწოდებელი“) და მეორე მხრივ, შპს „${partyB.name}“, ს.კ. ${partyB.code} (დირექტორი: ${partyB.director}; შემდგომში - „მყიდველი“), ვდებთ წინამდებარე შედარების აქტს შემდეგზე:`,
     { size: 10.2, gap: 18 }
   );
 
   paragraph(
-    `1. ${dateParts.year} წლის ${dateParts.day}/${dateParts.month} მდგომარეობით „მყიდველს“ „გამყიდველის“ მიმართ ერიცხება დავალიანება ${closingBalance} (${balanceWords}) ლარის ოდენობით.`,
+    `1. ${dateParts.year} წლის ${dateParts.day}/${dateParts.month} მდგომარეობით „მყიდველს“ „მიმწოდებლის“ მიმართ ერიცხება დავალიანება ${closingBalance} (${balanceWords}) ლარის ოდენობით.`,
     { size: 10.2, gap: 24 }
   );
 
@@ -143,7 +149,7 @@ export async function generateReconciliationActPDF(data, settings, variant = "mo
     doc.line(textX, bottomY + 28, x + columnWidth - 8, bottomY + 28);
   };
 
-  signatureBlock(tableX, partyA, "გამყიდველი");
+  signatureBlock(tableX, partyA, "მიმწოდებელი");
   signatureBlock(tableX + columnWidth, partyB, "მყიდველი");
 
   doc.save(`reconciliation_act_${actNo}.pdf`);

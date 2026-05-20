@@ -3,6 +3,8 @@ import jsPDF from "jspdf";
 import { loadGeorgianFont } from "../utils/pdfFontLoader";
 import { getPDFTheme } from "./pdfDesigns";
 
+const rentPricePeriodLabel = (period) => (period === "daily" ? "დღიურად" : "თვიურად");
+
 /**
  * @param {Object} data - form data
  * @param {Array} clauses - dynamic clauses [{ title, content, subClauses }]
@@ -35,6 +37,7 @@ export async function generateRentalCarPDF(data, clauses = [], settings, variant
     startDate,
     duration,
     price,
+    pricePeriod,
   } = data;
 
   // ==========================================================
@@ -256,7 +259,7 @@ export async function generateRentalCarPDF(data, clauses = [], settings, variant
 
 ქირავნობის ობიექტია სატრანსპორტო საშუალება: ${carInfo}.
 ქირავნობის ვადა იწყება ${startDate}-დან და გრძელდება ${duration}.
-ქირავნობის საფასური შეადგენს ${price} ლარს, თუ მხარეები წერილობით სხვა პირობაზე არ შეთანხმდებიან.
+ქირავნობის საფასური შეადგენს ${price || "0"} ლარს (${rentPricePeriodLabel(pricePeriod)}), თუ მხარეები წერილობით სხვა პირობაზე არ შეთანხმდებიან.
 `);
 
   y += 4;

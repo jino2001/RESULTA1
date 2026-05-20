@@ -52,6 +52,11 @@ const COMMON_PLACEHOLDERS = [
   "document.number",
   "document.date",
   "document.total",
+  "document.totalWithPeriod",
+  "document.pricePeriod",
+  "document.pricePeriodLabel",
+  "priceWithPeriod",
+  "pricePeriodLabel",
   "items",
 ];
 
@@ -76,8 +81,28 @@ const ACCEPTANCE_ACT_PLACEHOLDERS = [
   "total_amount_words",
 ];
 
+const RECONCILIATION_ACT_PLACEHOLDERS = [
+  "company.name",
+  "company.code",
+  "company.address",
+  "company.director",
+  "client.name",
+  "client.code",
+  "client.address",
+  "client.director",
+  "document.number",
+  "document.date",
+  "document.balanceDate",
+  "document.balanceDateText",
+  "document.closingBalance",
+  "document.closingBalanceWords",
+  "document.notes",
+];
+
 const getPlaceholderHints = (templateType) =>
-  templateType === "acceptance_act" || templateType === "act"
+  templateType === "reconciliation_act"
+    ? RECONCILIATION_ACT_PLACEHOLDERS
+    : templateType === "acceptance_act" || templateType === "act"
     ? ACCEPTANCE_ACT_PLACEHOLDERS
     : COMMON_PLACEHOLDERS;
 

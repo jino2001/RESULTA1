@@ -505,20 +505,20 @@ export const defaultReconciliationTemplate = {
         </div>
         <div class="meta">
           <div><strong>თარიღი:</strong> {{document.date}}</div>
-          <div><strong>პერიოდი:</strong> {{document.periodStart}} - {{document.periodEnd}}</div>
+          <div><strong>მდგომარეობით:</strong> {{document.balanceDateText}}</div>
         </div>
       </header>
 
       <section class="section grid">
         <div class="box">
-          <h3>მხარე 1</h3>
+          <h3>მიმწოდებელი</h3>
           <div class="line">{{company.name}}</div>
           <div class="line">ს/კ: {{company.code}}</div>
           <div class="line">{{company.address}}</div>
           <div class="line">{{company.email}} · {{company.phone}}</div>
         </div>
         <div class="box">
-          <h3>მხარე 2</h3>
+          <h3>მყიდველი</h3>
           <div class="line">{{client.name}}</div>
           <div class="line">ს/კ: {{client.code}}</div>
           <div class="line">{{client.address}}</div>
@@ -528,14 +528,18 @@ export const defaultReconciliationTemplate = {
 
       <section class="section">
         <p class="legal-text">
-          მხარეებმა შეადარეს ურთიერთანგარიშსწორების მონაცემები მითითებული პერიოდისათვის
-          და დაადასტურეს ქვემოთ მოცემული ნაშთები.
+          ერთი მხრივ, შპს „{{company.name}}“, ს.კ. {{company.code}}
+          (დირექტორი: {{company.director}}; შემდგომში - „მიმწოდებელი“) და მეორე მხრივ,
+          შპს „{{client.name}}“, ს.კ. {{client.code}}
+          (დირექტორი: {{client.director}}; შემდგომში - „მყიდველი“),
+          ვდებთ წინამდებარე შედარების აქტს შემდეგზე:
         </p>
         <div class="amount-summary">
-          <div class="line">საწყისი ნაშთი: <strong>{{document.openingBalance}}</strong></div>
-          <div class="line">დარიცხული / დებეტი: <strong>{{document.debitTurnover}}</strong></div>
-          <div class="line">გადახდილი / კრედიტი: <strong>{{document.creditTurnover}}</strong></div>
-          <div class="line">საბოლოო ნაშთი: <strong>{{document.closingBalance}}</strong></div>
+          <div class="line">
+            1. {{document.balanceDateText}} მდგომარეობით „მყიდველს“ „მიმწოდებლის“ მიმართ
+            ერიცხება დავალიანება <strong>{{document.closingBalance}}</strong>
+            ({{document.closingBalanceWords}}) ლარის ოდენობით.
+          </div>
         </div>
       </section>
 
@@ -548,8 +552,8 @@ export const defaultReconciliationTemplate = {
       </section>
 
       <section class="signatures">
-        <div class="signature-line">მხარე 1</div>
-        <div class="signature-line">მხარე 2</div>
+        <div class="signature-line">მიმწოდებელი</div>
+        <div class="signature-line">მყიდველი</div>
       </section>
     </main>
   `,
@@ -600,7 +604,7 @@ export const defaultContractTemplate = {
 
       <section class="section">
         {{items}}
-        <div class="total">ღირებულება: {{document.total}}</div>
+        <div class="total">ღირებულება: {{document.totalWithPeriod}}</div>
       </section>
 
       {{clauses}}

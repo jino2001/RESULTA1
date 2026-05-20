@@ -3,6 +3,8 @@ import jsPDF from "jspdf";
 import { loadGeorgianFont } from "../utils/pdfFontLoader";
 import { getPDFTheme } from "./pdfDesigns";
 
+const rentPricePeriodLabel = (period) => (period === "daily" ? "დღიურად" : "თვიურად");
+
 export async function generateRentalPDF(data, clauses = [], settings, variant = "modern") {
   const doc = new jsPDF("p", "mm", "a4");
   const margin = 20;
@@ -28,6 +30,7 @@ export async function generateRentalPDF(data, clauses = [], settings, variant = 
     startDate,
     duration,
     price,
+    pricePeriod,
   } = data;
 
   let y = 60;
@@ -293,7 +296,12 @@ export async function generateRentalPDF(data, clauses = [], settings, variant = 
   doc.setTextColor(...theme.text);
   doc.text(`მისამართი: ${propertyAddress || ""}`, margin + 5, y + 14);
   doc.text(`ვადა: ${startDate || ""} (${duration || ""})`, margin + 5, y + 20);
-  doc.text(`ფასი: ${price || "0"} GEL`, pageWidth - margin - 35, y + 20);
+  doc.text(
+    `ფასი: ${price || "0"} GEL (${rentPricePeriodLabel(pricePeriod)})`,
+    pageWidth - margin - 5,
+    y + 20,
+    { align: "right" }
+  );
 
   y += 35;
 

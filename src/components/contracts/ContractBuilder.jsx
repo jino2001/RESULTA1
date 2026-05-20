@@ -17,7 +17,7 @@ export default function ContractBuilder({ title, documentType, articles, setArti
   const [statusMessage, setStatusMessage] = useState("");
   const userTouchedRef = useRef(false);
   const autoLoadedTypeRef = useRef("");
-  const { items, currentTypeItems, loading, saving, error, saveLibrary, deleteLibrary } =
+  const { items, currentTypeItems, loading, saving, error, saveLibrary, deleteLibrary, rememberLibrarySelection } =
     useContractClauseLibrary(documentType);
 
   const numberedArticles = useMemo(
@@ -88,6 +88,7 @@ export default function ContractBuilder({ title, documentType, articles, setArti
   };
 
   const insertSavedArticle = (item) => {
+    rememberLibrarySelection(item.id);
     commit([
       ...numberedArticles,
       ...renumberContractArticles(item.clauses || []).map((article) => cloneContractArticle(article)),
@@ -96,6 +97,7 @@ export default function ContractBuilder({ title, documentType, articles, setArti
   };
 
   const editSavedArticle = (item) => {
+    rememberLibrarySelection(item.id);
     commit(renumberContractArticles(item.clauses || []).map((article) => cloneContractArticle(article)));
     setLibraryOpen(false);
   };

@@ -88,17 +88,10 @@ export default function ContractClauseLibraryModal({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => onInsert(item)}
+                      onClick={() => onEdit(item)}
                       className="px-3 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-bold hover:bg-primary/90 transition"
                     >
-                      დამატება
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onEdit(item)}
-                      className="px-3 py-2 rounded-lg border border-border text-xs font-bold text-foreground hover:bg-card transition"
-                    >
-                      რედაქტირება
+                      არჩევა
                     </button>
                     <button
                       type="button"

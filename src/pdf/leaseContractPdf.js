@@ -8,6 +8,7 @@ const safe = (value, fallback = "-") =>
     : fallback;
 
 const money = (value) => `${Number(value || 0).toFixed(2)} GEL`;
+const rentPricePeriodLabel = (period) => (period === "daily" ? "დღიურად" : "თვიურად");
 
 export async function generateLeaseContractPDF(data, clauses = [], settings, variant = "modern") {
   const doc = new jsPDF("p", "mm", "a4");
@@ -89,7 +90,7 @@ export async function generateLeaseContractPDF(data, clauses = [], settings, var
   paragraph(
     `მეიჯარე გადასცემს მოიჯარეს დროებით სარგებლობაში შემდეგ ქონებას: ${safe(data?.propertyAddress)}. ` +
       `იჯარის მიზანი: ${safe(data?.purpose)}. ხელშეკრულების ვადა: ${safe(data?.duration)}. ` +
-      `საიჯარო თანხა შეადგენს ${money(data?.price)}. გადახდის დღე: ${safe(data?.paymentDay)}. ` +
+      `საიჯარო თანხა შეადგენს ${money(data?.price)} (${rentPricePeriodLabel(data?.pricePeriod)}). გადახდის დღე: ${safe(data?.paymentDay)}. ` +
       `უზრუნველყოფის თანხა/დეპოზიტი: ${money(data?.deposit)}.`
   );
 

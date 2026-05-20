@@ -52,6 +52,25 @@ const formatDate = (d) => {
 
 const moneyValue = (value) => `${Number(value || 0).toFixed(2)} ₾`;
 const amountValue = (value) => Number(value || 0).toFixed(2);
+const RENT_PRICE_PERIOD_OPTIONS = [
+  { value: "monthly", label: "თვიურად" },
+  { value: "daily", label: "დღიურად" },
+];
+
+const getRentPricePeriodLabel = (period) =>
+  RENT_PRICE_PERIOD_OPTIONS.find((option) => option.value === period)?.label ||
+  RENT_PRICE_PERIOD_OPTIONS[0].label;
+
+const formatReconciliationDateText = (value) => {
+  if (!value) return "20__ წლის __/__";
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return String(value);
+
+  const day = String(date.getDate()).padStart(2, "0");
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  return `${date.getFullYear()} წლის ${day}/${month}`;
+};
 
 const createAcceptanceItem = () => ({
   id: crypto.randomUUID?.() || Date.now(),
@@ -83,6 +102,9 @@ const buildContractTemplateData = ({ data = {}, settings = {}, clauses = [], typ
     : isLease
       ? "იჯარის ხელშეკრულება"
       : "უძრავი ქონების ქირავნობა";
+  const pricePeriod = data.pricePeriod || "monthly";
+  const pricePeriodLabel = getRentPricePeriodLabel(pricePeriod);
+  const priceWithPeriod = `${moneyValue(data.price)} ${pricePeriodLabel}`;
 
   return {
     company: {
@@ -105,12 +127,18 @@ const buildContractTemplateData = ({ data = {}, settings = {}, clauses = [], typ
       date: new Date().toLocaleDateString("ka-GE"),
       dueDate: data.duration || "",
       total: moneyValue(data.price),
+      totalWithPeriod: priceWithPeriod,
+      pricePeriod,
+      pricePeriodLabel,
       notes: formatClauseNotes(clauses),
     },
     invoice: {
       number: "",
       date: "",
       total: moneyValue(data.price),
+      totalWithPeriod: priceWithPeriod,
+      pricePeriod,
+      pricePeriodLabel,
     },
     items: [
       {
@@ -118,8 +146,13 @@ const buildContractTemplateData = ({ data = {}, settings = {}, clauses = [], typ
         quantity: 1,
         unitPrice: Number(data.price || 0),
         total: Number(data.price || 0),
+        pricePeriod,
+        pricePeriodLabel,
       },
     ],
+    pricePeriod,
+    pricePeriodLabel,
+    priceWithPeriod,
     notes: formatClauseNotes(clauses),
     clauses,
   };
@@ -144,12 +177,15 @@ const buildSalaryTemplateData = ({ data = {}, settings = {} }) => ({
     number: `SAL-${Date.now()}`,
     date: new Date().toLocaleDateString("ka-GE"),
     total: moneyValue(data.salary),
-    notes: data.target || "",
+    totalWords: data.salaryWords || "",
+    salaryWords: data.salaryWords || "",
+    notes: "",
   },
   invoice: {
     number: "",
     date: new Date().toLocaleDateString("ka-GE"),
     total: moneyValue(data.salary),
+    totalWords: data.salaryWords || "",
   },
   items: [
     {
@@ -163,12 +199,12 @@ const buildSalaryTemplateData = ({ data = {}, settings = {} }) => ({
 
 const buildReconciliationTemplateData = ({ data = {}, settings = {} }) => ({
   company: {
-    name: settings.companyName || data.partyAName || data.companyName || "",
-    code: settings.companyCode || settings.code || settings.taxId || data.partyACode || "",
-    address: settings.companyAddress || settings.address || data.partyAAddress || "",
+    name: data.partyAName || data.companyName || settings.companyName || "",
+    code: data.partyACode || settings.companyCode || settings.code || settings.taxId || "",
+    address: data.partyAAddress || settings.companyAddress || settings.address || "",
     email: settings.companyEmail || settings.email || "",
     phone: settings.companyPhone || settings.phone || "",
-    director: settings.director || settings.representative || data.partyADirector || "",
+    director: data.partyADirector || settings.director || settings.representative || "",
   },
   client: {
     name: data.partyBName || data.counterpartyName || data.clientName || "",
@@ -183,21 +219,25 @@ const buildReconciliationTemplateData = ({ data = {}, settings = {} }) => ({
     date: new Date().toLocaleDateString("ka-GE"),
     total: moneyValue(data.closingBalance || data.balance || data.amount),
     notes: data.notes || "",
-    periodStart: data.periodStart || "",
-    periodEnd: data.periodEnd || "",
+    balanceDate: data.balanceDate || data.periodEnd || data.periodStart || "",
+    balanceDateText: formatReconciliationDateText(data.balanceDate || data.periodEnd || data.periodStart),
+    periodStart: data.periodStart || data.balanceDate || "",
+    periodEnd: data.periodEnd || data.balanceDate || "",
     openingBalance: moneyValue(data.openingBalance),
     debitTurnover: moneyValue(data.debitTurnover),
     creditTurnover: moneyValue(data.creditTurnover),
     closingBalance: moneyValue(data.closingBalance || data.balance || data.amount),
+    closingBalanceWords: data.closingBalanceWords || data.amountWords || "__________",
   },
   invoice: {
     number: "",
     date: new Date().toLocaleDateString("ka-GE"),
     total: moneyValue(data.closingBalance || data.balance || data.amount),
+    totalWords: data.closingBalanceWords || data.amountWords || "",
   },
   items: [
     {
-      description: data.description || "შედარების აქტის ნაშთი",
+      description: data.description || "შედარების აქტით დადასტურებული დავალიანება",
       quantity: 1,
       unitPrice: Number(data.closingBalance || data.balance || data.amount || 0),
       total: Number(data.closingBalance || data.balance || data.amount || 0),
@@ -471,7 +511,7 @@ export default function Documents() {
   }, [docType, pdfVariant, selectedContractTemplate]);
 
   const [salaryForm, setSalaryForm] = useState({
-    fullName: "", personalId: "", position: "", salary: "", startDate: "", target: "",
+    fullName: "", personalId: "", position: "", salary: "", salaryWords: "",
   });
 
   const [acceptanceForm, setAcceptanceForm] = useState({
@@ -497,27 +537,27 @@ export default function Documents() {
   const [rentalForm, setRentalForm] = useState({
     landlordName: "", landlordId: "", landlordAddress: "",
     tenantName: "", tenantId: "", tenantAddress: "",
-    propertyAddress: "", startDate: "", duration: "", price: "",
+    propertyAddress: "", startDate: "", duration: "", price: "", pricePeriod: "monthly",
   });
 
   const [rentalCarForm, setRentalCarForm] = useState({
     landlordName: "", landlordId: "", landlordAddress: "",
     tenantName: "", tenantId: "", tenantAddress: "",
-    carInfo: "", startDate: "", duration: "", price: "",
+    carInfo: "", startDate: "", duration: "", price: "", pricePeriod: "monthly",
   });
 
   const [leaseForm, setLeaseForm] = useState({
     lessorName: "", lessorId: "", lessorAddress: "",
     lesseeName: "", lesseeId: "", lesseeAddress: "",
     propertyAddress: "", purpose: "", duration: "",
-    price: "", paymentDay: "", deposit: "",
+    price: "", pricePeriod: "monthly", paymentDay: "", deposit: "",
   });
 
   const [reconciliationForm, setReconciliationForm] = useState({
     partyAName: "", partyACode: "", partyAAddress: "", partyADirector: "",
     partyBName: "", partyBCode: "", partyBAddress: "", partyBDirector: "",
-    periodStart: "", periodEnd: "",
-    openingBalance: "", debitTurnover: "", creditTurnover: "", closingBalance: "",
+    balanceDate: "", periodStart: "", periodEnd: "",
+    openingBalance: "", debitTurnover: "", creditTurnover: "", closingBalance: "", closingBalanceWords: "",
     notes: "",
   });
 
@@ -1137,10 +1177,8 @@ export default function Documents() {
                   onChange={(e) => setSalaryForm({ ...salaryForm, position: e.target.value })} />
                 <Input label="ხელფასი" value={salaryForm.salary}
                   onChange={(e) => setSalaryForm({ ...salaryForm, salary: e.target.value })} />
-                <Input label="დასაქმების თარიღი" value={salaryForm.startDate}
-                  onChange={(e) => setSalaryForm({ ...salaryForm, startDate: e.target.value })} />
-                <Input label="ვისთვის გაიცემა" value={salaryForm.target}
-                  onChange={(e) => setSalaryForm({ ...salaryForm, target: e.target.value })} />
+                <Input label="ხელფასი სიტყვიერად" value={salaryForm.salaryWords}
+                  onChange={(e) => setSalaryForm({ ...salaryForm, salaryWords: e.target.value })} />
               </div>
               <GenerateButton onClick={createSalaryDoc} label="ცნობის შექმნა + PDF" />
             </div>
@@ -1230,8 +1268,13 @@ export default function Documents() {
                   onChange={(e) => setRentalForm({ ...rentalForm, propertyAddress: e.target.value })} />
                 <Input label="ვადა" value={rentalForm.duration}
                   onChange={(e) => setRentalForm({ ...rentalForm, duration: e.target.value })} />
-                <Input label="ქირავნობის თანხა" value={rentalForm.price}
-                  onChange={(e) => setRentalForm({ ...rentalForm, price: e.target.value })} />
+                <PriceInputWithPeriod
+                  label="ქირავნობის თანხა"
+                  value={rentalForm.price}
+                  period={rentalForm.pricePeriod}
+                  onPriceChange={(e) => setRentalForm({ ...rentalForm, price: e.target.value })}
+                  onPeriodChange={(pricePeriod) => setRentalForm({ ...rentalForm, pricePeriod })}
+                />
               </div>
               <ContractBuilder
                 title="ხელშეკრულების მუხლები"
@@ -1263,8 +1306,13 @@ export default function Documents() {
                   onChange={(e) => setRentalCarForm({ ...rentalCarForm, carInfo: e.target.value })} />
                 <Input label="ვადა" value={rentalCarForm.duration}
                   onChange={(e) => setRentalCarForm({ ...rentalCarForm, duration: e.target.value })} />
-                <Input label="ქირავნობის ფასი" value={rentalCarForm.price}
-                  onChange={(e) => setRentalCarForm({ ...rentalCarForm, price: e.target.value })} />
+                <PriceInputWithPeriod
+                  label="ქირავნობის ფასი"
+                  value={rentalCarForm.price}
+                  period={rentalCarForm.pricePeriod}
+                  onPriceChange={(e) => setRentalCarForm({ ...rentalCarForm, price: e.target.value })}
+                  onPeriodChange={(pricePeriod) => setRentalCarForm({ ...rentalCarForm, pricePeriod })}
+                />
               </div>
               <ContractBuilder
                 title="ხელშეკრულების მუხლები"
@@ -1298,8 +1346,13 @@ export default function Documents() {
                   onChange={(e) => setLeaseForm({ ...leaseForm, purpose: e.target.value })} />
                 <Input label="ვადა" value={leaseForm.duration}
                   onChange={(e) => setLeaseForm({ ...leaseForm, duration: e.target.value })} />
-                <Input label="საიჯარო თანხა" value={leaseForm.price}
-                  onChange={(e) => setLeaseForm({ ...leaseForm, price: e.target.value })} />
+                <PriceInputWithPeriod
+                  label="საიჯარო თანხა"
+                  value={leaseForm.price}
+                  period={leaseForm.pricePeriod}
+                  onPriceChange={(e) => setLeaseForm({ ...leaseForm, price: e.target.value })}
+                  onPeriodChange={(pricePeriod) => setLeaseForm({ ...leaseForm, pricePeriod })}
+                />
                 <Input label="გადახდის დღე" value={leaseForm.paymentDay}
                   onChange={(e) => setLeaseForm({ ...leaseForm, paymentDay: e.target.value })} />
                 <Input label="დეპოზიტი" value={leaseForm.deposit}
@@ -1319,34 +1372,28 @@ export default function Documents() {
           {docType === "reconciliation" && (
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Input label="მხარე 1" value={reconciliationForm.partyAName}
+                <Input label="მიმწოდებელი" value={reconciliationForm.partyAName}
                   onChange={(e) => setReconciliationForm({ ...reconciliationForm, partyAName: e.target.value })} />
-                <Input label="მხარე 1 ს/ნ" value={reconciliationForm.partyACode}
+                <Input label="მიმწოდებლის ს/კ" value={reconciliationForm.partyACode}
                   onChange={(e) => setReconciliationForm({ ...reconciliationForm, partyACode: e.target.value })} />
-                <Input label="მხარე 1 მისამართი" value={reconciliationForm.partyAAddress}
-                  onChange={(e) => setReconciliationForm({ ...reconciliationForm, partyAAddress: e.target.value })} />
-                <Input label="მხარე 1 დირექტორი" value={reconciliationForm.partyADirector}
+                <Input label="მიმწოდებლის დირექტორი" value={reconciliationForm.partyADirector}
                   onChange={(e) => setReconciliationForm({ ...reconciliationForm, partyADirector: e.target.value })} />
-                <Input label="მხარე 2" value={reconciliationForm.partyBName}
+                <Input label="მიმწოდებლის მისამართი" value={reconciliationForm.partyAAddress}
+                  onChange={(e) => setReconciliationForm({ ...reconciliationForm, partyAAddress: e.target.value })} />
+                <Input label="მყიდველი" value={reconciliationForm.partyBName}
                   onChange={(e) => setReconciliationForm({ ...reconciliationForm, partyBName: e.target.value })} />
-                <Input label="მხარე 2 ს/ნ" value={reconciliationForm.partyBCode}
+                <Input label="მყიდველის ს/კ" value={reconciliationForm.partyBCode}
                   onChange={(e) => setReconciliationForm({ ...reconciliationForm, partyBCode: e.target.value })} />
-                <Input label="მხარე 2 მისამართი" value={reconciliationForm.partyBAddress}
-                  onChange={(e) => setReconciliationForm({ ...reconciliationForm, partyBAddress: e.target.value })} />
-                <Input label="მხარე 2 დირექტორი" value={reconciliationForm.partyBDirector}
+                <Input label="მყიდველის დირექტორი" value={reconciliationForm.partyBDirector}
                   onChange={(e) => setReconciliationForm({ ...reconciliationForm, partyBDirector: e.target.value })} />
-                <Input label="პერიოდის დასაწყისი" value={reconciliationForm.periodStart}
-                  onChange={(e) => setReconciliationForm({ ...reconciliationForm, periodStart: e.target.value })} />
-                <Input label="პერიოდის დასასრული" value={reconciliationForm.periodEnd}
-                  onChange={(e) => setReconciliationForm({ ...reconciliationForm, periodEnd: e.target.value })} />
-                <Input label="საწყისი ნაშთი" value={reconciliationForm.openingBalance}
-                  onChange={(e) => setReconciliationForm({ ...reconciliationForm, openingBalance: e.target.value })} />
-                <Input label="დარიცხული / დებეტი" value={reconciliationForm.debitTurnover}
-                  onChange={(e) => setReconciliationForm({ ...reconciliationForm, debitTurnover: e.target.value })} />
-                <Input label="გადახდილი / კრედიტი" value={reconciliationForm.creditTurnover}
-                  onChange={(e) => setReconciliationForm({ ...reconciliationForm, creditTurnover: e.target.value })} />
-                <Input label="საბოლოო ნაშთი" value={reconciliationForm.closingBalance}
+                <Input label="მყიდველის მისამართი" value={reconciliationForm.partyBAddress}
+                  onChange={(e) => setReconciliationForm({ ...reconciliationForm, partyBAddress: e.target.value })} />
+                <Input label="მდგომარეობით თარიღი" type="date" value={reconciliationForm.balanceDate}
+                  onChange={(e) => setReconciliationForm({ ...reconciliationForm, balanceDate: e.target.value, periodEnd: e.target.value })} />
+                <Input label="დავალიანების თანხა" value={reconciliationForm.closingBalance}
                   onChange={(e) => setReconciliationForm({ ...reconciliationForm, closingBalance: e.target.value })} />
+                <Input label="თანხა სიტყვიერად" value={reconciliationForm.closingBalanceWords}
+                  onChange={(e) => setReconciliationForm({ ...reconciliationForm, closingBalanceWords: e.target.value })} />
               </div>
               <div className="space-y-1.5">
                 <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
@@ -1551,6 +1598,44 @@ function AcceptanceItemsEditor({ items, onAdd, onRemove, onUpdate }) {
         </table>
       </div>
     </section>
+  );
+}
+
+function PriceInputWithPeriod({ label, value, period = "monthly", onPriceChange, onPeriodChange }) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+          {label}
+        </label>
+        <div className="inline-flex shrink-0 rounded-lg border border-border bg-input p-0.5">
+          {RENT_PRICE_PERIOD_OPTIONS.map((option) => {
+            const isActive = option.value === period;
+
+            return (
+              <button
+                key={option.value}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => onPeriodChange(option.value)}
+                className={`rounded-md px-2.5 py-1 text-[10px] font-bold transition ${
+                  isActive
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <input
+        value={value}
+        onChange={onPriceChange}
+        className="w-full h-10 rounded-xl bg-input border border-border px-3 text-sm text-foreground outline-none focus:border-primary/40 transition"
+      />
+    </div>
   );
 }
 

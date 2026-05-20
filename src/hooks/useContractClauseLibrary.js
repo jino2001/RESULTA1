@@ -23,21 +23,69 @@ const normalizeLibraryRow = (row = {}, user) => ({
   updated_at: row.updated_at || "",
 });
 
+const lastLibraryStorageKey = (userId, documentType) =>
+  `resulta:last-contract-clause-library:${userId}:${documentType || "generic"}`;
+
+const readLastLibraryId = (userId, documentType) => {
+  if (!userId || typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(lastLibraryStorageKey(userId, documentType)) || "";
+  } catch {
+    return "";
+  }
+};
+
+const writeLastLibraryId = (userId, documentType, id) => {
+  if (!userId || !id || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(lastLibraryStorageKey(userId, documentType), String(id));
+  } catch {}
+};
+
+const clearLastLibraryId = (userId, documentType) => {
+  if (!userId || typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(lastLibraryStorageKey(userId, documentType));
+  } catch {}
+};
+
 export function useContractClauseLibrary(documentType = "generic") {
   const { user } = useAuth();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [lastLibraryId, setLastLibraryId] = useState("");
+
+  useEffect(() => {
+    setLastLibraryId(readLastLibraryId(user?.id, documentType));
+  }, [documentType, user?.id]);
+
+  const currentTypeLibraries = useMemo(
+    () => items.filter((item) => item.document_type === documentType),
+    [documentType, items],
+  );
 
   const currentLibrary = useMemo(
-    () => items.find((item) => item.document_type === documentType) || null,
-    [documentType, items],
+    () =>
+      currentTypeLibraries.find((item) => String(item.id) === String(lastLibraryId)) ||
+      currentTypeLibraries[0] ||
+      null,
+    [currentTypeLibraries, lastLibraryId],
   );
 
   const currentTypeItems = useMemo(
     () => (currentLibrary ? [currentLibrary] : []),
     [currentLibrary],
+  );
+
+  const rememberLibrarySelection = useCallback(
+    (id) => {
+      if (!id || !user?.id) return;
+      writeLastLibraryId(user.id, documentType, id);
+      setLastLibraryId(String(id));
+    },
+    [documentType, user?.id],
   );
 
   const refresh = useCallback(async () => {
@@ -54,8 +102,8 @@ export function useContractClauseLibrary(documentType = "generic") {
         .from("contract_clause_library")
         .select("*")
         .eq("user_id", user.id)
-        .order("document_type", { ascending: true })
-        .order("created_at", { ascending: true });
+        .order("updated_at", { ascending: false })
+        .order("created_at", { ascending: false });
 
       if (queryError) throw queryError;
 
@@ -111,6 +159,8 @@ export function useContractClauseLibrary(documentType = "generic") {
             .select("*")
             .eq("user_id", user.id)
             .eq("document_type", documentType)
+            .order("updated_at", { ascending: false })
+            .order("created_at", { ascending: false })
             .limit(1);
 
           if (selectError) throw selectError;
@@ -146,11 +196,11 @@ export function useContractClauseLibrary(documentType = "generic") {
         }
 
         const normalized = normalizeLibraryRow(savedRow, user);
+        writeLastLibraryId(user.id, documentType, normalized.id);
+        setLastLibraryId(String(normalized.id));
         setItems((current) => {
           const withoutCurrent = current.filter((item) => item.document_type !== documentType);
-          return [...withoutCurrent, normalized].sort((a, b) =>
-            a.document_type.localeCompare(b.document_type),
-          );
+          return [normalized, ...withoutCurrent];
         });
         return normalized;
       } catch (saveError) {
@@ -179,6 +229,10 @@ export function useContractClauseLibrary(documentType = "generic") {
           .eq("user_id", user.id);
 
         if (deleteError) throw deleteError;
+        if (String(lastLibraryId) === String(id)) {
+          clearLastLibraryId(user.id, documentType);
+          setLastLibraryId("");
+        }
         setItems((current) => current.filter((item) => String(item.id) !== String(id)));
         return true;
       } catch (deleteError) {
@@ -189,13 +243,14 @@ export function useContractClauseLibrary(documentType = "generic") {
         setSaving(false);
       }
     },
-    [user],
+    [documentType, lastLibraryId, user],
   );
 
   return {
     items,
     currentLibrary,
     currentTypeItems,
+    rememberLibrarySelection,
     loading,
     saving,
     error,
