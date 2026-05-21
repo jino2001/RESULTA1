@@ -1,5 +1,5 @@
 export const profileSubscriptionSelect =
-  "id, role, subscription_status, subscription_plan, subscription_expires_at";
+  "id, role, contact_phone, subscription_status, subscription_plan, subscription_expires_at";
 
 export const hasProfileAccess = (profile) => {
   if (!profile) return false;

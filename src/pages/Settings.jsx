@@ -23,6 +23,7 @@ import Toast from "../components/Toast";
 import LogoUploader from "../components/LogoUploader";
 import { useSettings } from "../context/SettingsContext";
 import { calculatePayroll } from "../utils/payroll";
+import { isValidOptionalPhone, normalizeOptionalPhone } from "../utils/phone";
 import Button from "../components/Button";
 
 /* ───── INPUT FIELD ─────────────────────────────────────── */
@@ -135,6 +136,12 @@ export default function Settings() {
       };
 
       delete cleanForm.taxSettings.pensionEmployerRate;
+      cleanForm.contactPhone = normalizeOptionalPhone(cleanForm.contactPhone);
+
+      if (!isValidOptionalPhone(cleanForm.contactPhone)) {
+        setError("საკონტაქტო ნომრის ფორმატი არასწორია");
+        return;
+      }
 
       const result = await updateSettings(cleanForm);
       if (!result?.ok) {
@@ -202,6 +209,26 @@ export default function Settings() {
           {submitting ? "შენახვა..." : "ცვლილებების შენახვა"}
         </Button>
       </div>
+
+      <SectionCard
+        title="ანგარიშის საკონტაქტო ინფორმაცია"
+        icon={Phone}
+        color="green"
+      >
+        <div className="max-w-xl space-y-2">
+          <Field
+            label="საკონტაქტო ნომერი"
+            name="contactPhone"
+            value={form.contactPhone}
+            onChange={handleChange}
+            placeholder="მაგ: 599 12 34 56"
+            icon={Phone}
+          />
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            ეს ნომერი გამოიყენება ანგარიშთან დაკავშირებული კომუნიკაციისთვის და არ არის კომპანიის საკონტაქტო ნომერი.
+          </p>
+        </div>
+      </SectionCard>
 
       {/* MAIN GRID — Company + Platform */}
       <div className="grid gap-4 lg:grid-cols-2">

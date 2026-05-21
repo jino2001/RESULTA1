@@ -5,6 +5,7 @@ import {
   User,
   Mail,
   Lock,
+  Phone,
   AlertCircle,
   Loader2,
   UserPlus,
@@ -12,6 +13,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import PublicLayout from "../layouts/PublicLayout";
 import Button from "../components/Button";
+import { isValidOptionalPhone, normalizeOptionalPhone } from "../utils/phone";
 
 const REQUIRED_CONSENT_MESSAGE =
   "რეგისტრაციის გასაგრძელებლად აუცილებელია გამოყენების პირობებსა და კონფიდენციალურობის პოლიტიკაზე თანხმობა.";
@@ -23,6 +25,7 @@ export default function Register() {
   const [form, setForm] = useState({
     full_name: "",
     company_name: "",
+    contact_phone: "",
     email: "",
     password: "",
   });
@@ -62,6 +65,11 @@ export default function Register() {
       return;
     }
 
+    if (!isValidOptionalPhone(form.contact_phone)) {
+      setError("საკონტაქტო ნომრის ფორმატი არასწორია");
+      return;
+    }
+
     if (!privacyAccepted) {
       setError(REQUIRED_CONSENT_MESSAGE);
       return;
@@ -72,6 +80,7 @@ export default function Register() {
       const res = await register({
         full_name: form.full_name,
         company_name: form.company_name,
+        contact_phone: normalizeOptionalPhone(form.contact_phone),
         email: form.email,
         password: form.password,
         privacyAccepted,
@@ -131,6 +140,20 @@ export default function Register() {
             value={form.company_name}
             onChange={change}
             placeholder="კომპანიის სახელი"
+            disabled={submitting}
+            className="w-full h-11 rounded-xl bg-input border border-border px-4 text-sm text-foreground outline-none focus:border-primary/40 transition-colors"
+          />
+        </div>
+
+        <div>
+          <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
+            <Phone size={11} /> საკონტაქტო ნომერი
+          </label>
+          <input
+            name="contact_phone"
+            value={form.contact_phone}
+            onChange={change}
+            placeholder="მაგ: 599 12 34 56"
             disabled={submitting}
             className="w-full h-11 rounded-xl bg-input border border-border px-4 text-sm text-foreground outline-none focus:border-primary/40 transition-colors"
           />

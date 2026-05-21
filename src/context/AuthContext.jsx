@@ -11,7 +11,7 @@ import { supabase } from "../lib/supabaseClient";
 
 const AuthContext = createContext();
 const profileSelect =
-  "id, full_name, company_name, phone, role, subscription_status, subscription_plan, subscription_expires_at, subscription_source, trial_started_at, trial_ends_at, privacy_policy_version, terms_version, privacy_accepted_at, terms_accepted_at, marketing_consent, marketing_consent_at, signup_ip, signup_user_agent";
+  "id, full_name, company_name, phone, contact_phone, role, subscription_status, subscription_plan, subscription_expires_at, subscription_source, trial_started_at, trial_ends_at, privacy_policy_version, terms_version, privacy_accepted_at, terms_accepted_at, marketing_consent, marketing_consent_at, signup_ip, signup_user_agent";
 
 const CONSENT_VERSION = "2026-05-19";
 const REQUIRED_CONSENT_MESSAGE =
@@ -45,6 +45,7 @@ const normalizeUser = (supabaseUser, profile = null) => {
       ) || "User",
     fullName: firstFilled(profile?.full_name, metadata.full_name) || "",
     companyName: firstFilled(profile?.company_name, metadata.company_name) || "",
+    contactPhone: firstFilled(profile?.contact_phone) || "",
     role,
     isAdmin: role === "admin",
     profile,
@@ -90,6 +91,7 @@ const createDefaultProfile = async (supabaseUser) => {
     id: supabaseUser.id,
     full_name: metadata.full_name || "",
     company_name: metadata.company_name || "",
+    contact_phone: null,
     role: "user",
     subscription_status: "free",
     subscription_plan: "free",
@@ -363,6 +365,8 @@ export function AuthProvider({ children }) {
     async ({
       full_name,
       company_name,
+      contact_phone,
+      contactPhone,
       name,
       email,
       password,
@@ -373,6 +377,7 @@ export function AuthProvider({ children }) {
     }) => {
       const fullName = firstFilled(full_name, name) || "";
       const companyName = firstFilled(company_name) || "";
+      const contactPhoneValue = firstFilled(contact_phone, contactPhone) || "";
       const hasRequiredConsent = Boolean(privacyAccepted && termsAccepted);
 
       if (!hasRequiredConsent) {
@@ -413,14 +418,20 @@ export function AuthProvider({ children }) {
 
         if (data.session?.user) {
           applyAuthUser(data.session.user);
+          const profilePayload = {
+            full_name: fullName,
+            company_name: companyName,
+            contact_phone: contactPhoneValue || null,
+            ...consentPayload,
+          };
           const { profile: savedProfile, error: profileSaveError } =
-            await saveSignupProfile(data.session.user, consentPayload);
+            await saveSignupProfile(data.session.user, profilePayload);
 
           if (profileSaveError) {
-            console.error("Failed to save signup consent metadata", profileSaveError);
+            console.error("Failed to save signup profile metadata", profileSaveError);
             return {
               ok: false,
-              message: "რეგისტრაცია შესრულდა, მაგრამ თანხმობის მონაცემების შენახვა ვერ მოხერხდა. სცადეთ თავიდან ან დაგვიკავშირდით.",
+              message: "რეგისტრაცია შესრულდა, მაგრამ პროფილის მონაცემების შენახვა ვერ მოხერხდა. სცადეთ თავიდან ან დაგვიკავშირდით.",
               error: profileSaveError,
             };
           }

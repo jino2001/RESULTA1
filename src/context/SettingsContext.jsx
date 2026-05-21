@@ -10,6 +10,7 @@ import {
 } from "react";
 import { useAuth } from "./AuthContext";
 import { supabase } from "../lib/supabaseClient";
+import { normalizeOptionalPhone } from "../utils/phone";
 
 const SettingsContext = createContext(null);
 
@@ -23,6 +24,7 @@ const DEFAULT_SETTINGS = {
   iban: "",
   companyLogoUrl: "",
   logoUrl: "",
+  contactPhone: "",
   defaultCurrency: "GEL",
   language: "Georgian",
   dateFormat: "YYYY-MM-DD",
@@ -86,6 +88,8 @@ const FRONTEND_KNOWN_KEYS = new Set([
   "iban",
   "companyLogoUrl",
   "logoUrl",
+  "contactPhone",
+  "contact_phone",
   "defaultCurrency",
   "language",
   "dateFormat",
@@ -109,6 +113,9 @@ const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj || {}, key
 
 const firstValue = (...values) =>
   values.find((value) => value !== undefined && value !== null && value !== "");
+
+const getUserContactPhone = (user) =>
+  firstValue(user?.profile?.contact_phone, user?.contactPhone) || "";
 
 const parseNumber = (value, fallback) => {
   if (typeof value === "number") return Number.isFinite(value) ? value : fallback;
@@ -151,6 +158,10 @@ const normalizeIncomingSettings = (data = {}) => {
   syncPair("bankAccount", "iban");
   syncPair("bank", "iban");
 
+  if (hasOwn(data, "contact_phone") && !hasOwn(data, "contactPhone")) {
+    normalized.contactPhone = data.contact_phone;
+  }
+
   if (hasOwn(data, "taxSettings")) {
     const taxSettings = data.taxSettings || {};
     if (hasOwn(taxSettings, "enabled")) {
@@ -179,6 +190,7 @@ const withLegacyAliases = (settings) => {
   const bankName = settings.bankName || "";
   const iban = settings.iban || "";
   const companyLogoUrl = settings.companyLogoUrl || settings.logoUrl || "";
+  const contactPhone = settings.contactPhone || "";
   const defaultCurrency = settings.defaultCurrency || "GEL";
   const payrollEnabled = settings.payrollEnabled !== false;
   const incomeTaxRate = parseNumber(settings.incomeTaxRate, 20);
@@ -196,6 +208,7 @@ const withLegacyAliases = (settings) => {
     iban,
     companyLogoUrl,
     logoUrl: companyLogoUrl,
+    contactPhone,
     defaultCurrency,
     payrollEnabled,
     incomeTaxRate,
@@ -396,6 +409,14 @@ export function SettingsProvider({ children }) {
         }
 
         if (!force && settingsLoaded && lastUserIdRef.current === user.id) {
+          if (!cancelled) {
+            setSettings((current) =>
+              mergeSettings({
+                ...current,
+                contactPhone: normalizeOptionalPhone(getUserContactPhone(user)),
+              }),
+            );
+          }
           return;
         }
 
@@ -407,10 +428,14 @@ export function SettingsProvider({ children }) {
 
         if (fetchError) throw fetchError;
 
+        const accountContact = {
+          contactPhone: normalizeOptionalPhone(getUserContactPhone(user)),
+        };
         const nextSettings = data
-          ? settingsFromRow(data)
+          ? mergeSettings({ ...settingsFromRow(data), ...accountContact })
           : mergeSettings({
               ...DEFAULT_SETTINGS,
+              ...accountContact,
               companyName: user.companyName || "",
               companyEmail: user.email || "",
             });
@@ -436,7 +461,15 @@ export function SettingsProvider({ children }) {
     return () => {
       cancelled = true;
     };
-  }, [authLoading, settingsLoaded, user?.companyName, user?.email, user?.id]);
+  }, [
+    authLoading,
+    settingsLoaded,
+    user?.companyName,
+    user?.contactPhone,
+    user?.email,
+    user?.id,
+    user?.profile?.contact_phone,
+  ]);
 
   const updateSettings = useCallback(
     async (newData) => {
@@ -469,22 +502,40 @@ export function SettingsProvider({ children }) {
 
         if (upsertError) throw upsertError;
 
-        const syncedSettings = settingsFromRow(data || row);
+        const syncedSettings = mergeSettings({
+          ...settingsFromRow(data || row),
+          contactPhone: normalizeOptionalPhone(updated.contactPhone),
+        });
         setSettings(syncedSettings);
         setSettingsLoaded(true);
         lastUserIdRef.current = user.id;
 
-        if (refreshProfile) {
+        const profilePayload = {};
+        const nextCompanyName = syncedSettings.companyName || null;
+        const currentCompanyName = user.companyName || "";
+        const nextContactPhone = normalizeOptionalPhone(syncedSettings.contactPhone) || null;
+        const currentContactPhone = normalizeOptionalPhone(getUserContactPhone(user)) || null;
+
+        if ((nextCompanyName || "") !== currentCompanyName) {
+          profilePayload.company_name = nextCompanyName;
+        }
+
+        if (nextContactPhone !== currentContactPhone) {
+          profilePayload.contact_phone = nextContactPhone;
+        }
+
+        if (Object.keys(profilePayload).length > 0) {
           const { error: profileError } = await supabase
             .from("profiles")
-            .update({ company_name: syncedSettings.companyName || null })
+            .update(profilePayload)
             .eq("id", user.id);
 
           if (profileError) {
             console.error("Failed to update Supabase profile:", profileError);
-          } else {
-            await refreshProfile();
+            throw profileError;
           }
+
+          await refreshProfile?.();
         }
 
         return { ok: true, settings: syncedSettings };

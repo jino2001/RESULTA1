@@ -83,7 +83,7 @@ export default function PaymentResult() {
 
       const { data: latestProfile, error: profileError } = await supabase
         .from("profiles")
-        .select("subscription_status, subscription_plan, subscription_expires_at")
+        .select("subscription_status, subscription_plan, subscription_expires_at, contact_phone")
         .eq("id", session.user.id)
         .maybeSingle();
 
