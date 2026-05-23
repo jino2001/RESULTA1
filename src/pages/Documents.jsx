@@ -468,21 +468,24 @@ function TemplateCard({ template, onClick }) {
 export default function Documents() {
   const { settings } = useSettings();
   const { user } = useAuth();
-  const { templates, getActiveTemplate } = useDocumentTemplates();
+  const { getTemplatesByType, getActiveTemplate } = useDocumentTemplates();
 
   const [docType, setDocType] = useState("");
   const [documents, setDocuments] = useState([]);
   const [pdfVariant, setPdfVariant] = useState("modern");
 
   const contractTemplates = useMemo(
-    () =>
-      templates.filter(
+    () => {
+      const templateType = DOCUMENT_TYPE_TO_TEMPLATE_TYPE[docType];
+      if (!templateType) return [];
+
+      return getTemplatesByType(templateType).filter(
         (template) =>
-          template.templateType === DOCUMENT_TYPE_TO_TEMPLATE_TYPE[docType] &&
           template.html &&
           template.isActive !== false
-      ),
-    [docType, templates]
+      );
+    },
+    [docType, getTemplatesByType]
   );
 
   const selectedContractTemplate = useMemo(() => {

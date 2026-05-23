@@ -219,11 +219,11 @@ export default function App() {
         <Route
           path="templates"
           element={
-            <SubscriptionGuard feature="templateManagement">
+            <AdminGuard>
               <DocumentTemplatesScope>
                 <TemplateManager />
               </DocumentTemplatesScope>
-            </SubscriptionGuard>
+            </AdminGuard>
           }
         />
 

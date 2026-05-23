@@ -23,7 +23,6 @@ import { useClients } from "../context/ClientsContext";
 import { useFinancial } from "../context/FinancialContext";
 import { useEmployees } from "../context/EmployeesContext";
 import ThemeToggle from "./ThemeToggle";
-import { canUseFeature } from "../utils/planFeatures";
 
 export default function Sidebar({ open, setOpen }) {
   const { logout, user } = useAuth();
@@ -34,8 +33,6 @@ export default function Sidebar({ open, setOpen }) {
   const { clients = [] } = useClients() || {};
   const { sales = [], purchases = [], inventory = [] } = useFinancial() || {};
   const { employees = [] } = useEmployees() || {};
-  const showTemplateManagement =
-    Boolean(user) && user?.role !== "admin" && canUseFeature(user, "templateManagement");
 
   const handleLogout = async () => {
     await logout();
@@ -84,9 +81,6 @@ export default function Sidebar({ open, setOpen }) {
       label: "სისტემა",
       items: [
         { title: "პარამეტრები", icon: Settings, path: "/settings" },
-        ...(showTemplateManagement
-          ? [{ title: "შაბლონები", icon: FileText, path: "/templates" }]
-          : []),
       ],
     },
   ];

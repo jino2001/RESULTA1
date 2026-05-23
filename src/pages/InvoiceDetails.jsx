@@ -290,7 +290,7 @@ export default function InvoiceDetails() {
   const { refresh: refreshFinancial } = useFinancial();
   const { user, profile } = useAuth();
   const { settings } = useSettings();
-  const { templates } = useDocumentTemplates();
+  const { getTemplatesByType } = useDocumentTemplates();
   const [variant, setVariant] = useState("modern");
   const [detailLoading, setDetailLoading] = useState(false);
   const isStarterPlan = isStarter999Plan(getUserPlan(profile || user));
@@ -322,21 +322,21 @@ export default function InvoiceDetails() {
   const invoiceTemplates = useMemo(
     () => {
       if (isStarterPlan) return [];
-      return templates.filter(
-        (template) => template.documentType === "invoice" && template.html && template.isActive !== false
+      return getTemplatesByType("invoice").filter(
+        (template) => template.html && template.isActive !== false
       );
     },
-    [isStarterPlan, templates]
+    [getTemplatesByType, isStarterPlan]
   );
 
   const actTemplates = useMemo(
     () => {
       if (isStarterPlan) return [];
-      return templates.filter(
-        (template) => template.documentType === "act" && template.html && template.isActive !== false
+      return getTemplatesByType("act").filter(
+        (template) => template.html && template.isActive !== false
       );
     },
-    [isStarterPlan, templates]
+    [getTemplatesByType, isStarterPlan]
   );
 
   const selectedCustomInvoiceTemplate = useMemo(() => {

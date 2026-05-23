@@ -19,7 +19,6 @@ import { supabase } from "../lib/supabaseClient";
 import { buildDocumentHtml, renderTemplate } from "../utils/templateRenderer";
 import { getSampleData } from "../utils/sampleTemplateData";
 import { getDefaultTemplate } from "../templates/defaultDocumentTemplates";
-import { canUseFeature } from "../utils/planFeatures";
 
 const DOCUMENT_TYPES = [
   { value: "invoice", label: "ინვოისი" },
@@ -161,7 +160,7 @@ function ErrorText({ children }) {
 }
 
 export default function TemplateManager() {
-  const { user, profile } = useAuth();
+  const { user } = useAuth();
   const {
     templates,
     loading,
@@ -193,7 +192,7 @@ export default function TemplateManager() {
   const [selectedPreviewId, setSelectedPreviewId] = useState(null);
   const [templatesVersion, setTemplatesVersion] = useState(0);
   const isAdmin = Boolean(user?.isAdmin);
-  const canManageTemplates = isAdmin || canUseFeature(profile || user, "templateManagement");
+  const canManageTemplates = isAdmin;
   const targetUserEmail = "";
 
   useEffect(() => {

@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
 import { getDefaultTemplate } from "../templates/defaultDocumentTemplates";
-import { canUseFeature, limitTemplatesForPlan } from "../utils/planFeatures";
+import { limitTemplatesForPlan } from "../utils/planFeatures";
 
 const DocumentTemplatesContext = createContext(null);
 
@@ -191,7 +191,7 @@ const matchesTypeRequest = (template, requestedType) => {
 export function DocumentTemplatesProvider({ children }) {
   const { user, profile } = useAuth();
   const isAdmin = Boolean(user?.isAdmin);
-  const canManageTemplates = isAdmin || canUseFeature(profile || user, "templateManagement");
+  const canManageTemplates = isAdmin;
 
   const [templates, setTemplates] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -237,8 +237,16 @@ export function DocumentTemplatesProvider({ children }) {
       const { data, error } = await query;
       if (error) throw error;
 
-      const normalized = Array.isArray(data) && data.length
-        ? mergeMissingFallbackTemplates(data.map((row) => normalizeTemplate(row)))
+      const dbTemplates = Array.isArray(data) ? data.map((row) => normalizeTemplate(row)) : [];
+      const visibleTemplates = isAdmin
+        ? dbTemplates
+        : dbTemplates.filter(
+            (template) =>
+              template.isActive &&
+              (!template.assignedProfileId || String(template.assignedProfileId) === String(user.id)),
+          );
+      const normalized = visibleTemplates.length
+        ? mergeMissingFallbackTemplates(visibleTemplates)
         : buildFallbackTemplates();
 
       setTemplates(normalized);
