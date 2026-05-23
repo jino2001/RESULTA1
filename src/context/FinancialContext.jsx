@@ -2018,15 +2018,38 @@ export function FinancialProvider({ children }) {
   const processPurchaseItems = useCallback((items = [], vendorName = "", purchaseAdditionalCost = null) => {
     const baseItems = items
       .map((item) => {
-        const itemName = item.item?.trim() || item.product?.trim();
-        if (!itemName) return null;
-        const product = item.productId || item.product_id
-          ? inventory.find((p) => String(p.id) === String(item.productId || item.product_id))
+        const productId = item.productId || item.product_id || item.product?.id || null;
+        const productName = typeof item.product === "string" ? item.product : item.product?.name;
+        const itemName = (
+          item.item ||
+          item.productName ||
+          item.product_name ||
+          productName ||
+          item.name ||
+          item.description ||
+          ""
+        ).trim();
+        if (!productId && !itemName) return null;
+
+        const product = productId
+          ? inventory.find((p) => String(p.id) === String(productId))
           : findProductByName(itemName);
-        if (!product?.id) throw new Error(`პროდუქტი ვერ მოიძებნა: ${itemName}`);
+        if (!product?.id) throw new Error(`პროდუქტი ვერ მოიძებნა: ${itemName || productId}`);
 
         const qty = parseNumber(item.qty ?? item.quantity, 0);
-        const baseUnitPrice = parseNumber(item.price ?? item.unitCost ?? item.unit_cost, 0);
+        if (qty <= 0) return null;
+
+        const baseUnitPrice = parseNumber(
+          item.price ??
+            item.unitPrice ??
+            item.unit_price ??
+            item.unitCost ??
+            item.unit_cost ??
+            item.costPrice ??
+            item.landedUnitCost ??
+            item.landed_unit_cost,
+          0,
+        );
         const baseTotal = qty * baseUnitPrice;
 
         return {

@@ -37,6 +37,82 @@ const parseNumber = (value, fallback = 0) => {
   return isNaN(num) ? fallback : num;
 };
 
+const createRowId = () =>
+  globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+const getItemProductId = (item = {}) =>
+  item.productId || item.product_id || item.product?.id || "";
+
+const getItemName = (item = {}) => {
+  const productValue = typeof item.product === "string" ? item.product : item.product?.name;
+  return (
+    item.item ||
+    item.productName ||
+    item.product_name ||
+    productValue ||
+    item.name ||
+    item.description ||
+    ""
+  );
+};
+
+const getItemQuantity = (item = {}) => parseNumber(item.qty ?? item.quantity, 0);
+
+const getItemUnitPrice = (item = {}) =>
+  parseNumber(
+    item.price ??
+      item.unitPrice ??
+      item.unit_price ??
+      item.unitCost ??
+      item.unit_cost ??
+      item.costPrice ??
+      item.landedUnitCost ??
+      item.landed_unit_cost,
+    0,
+  );
+
+const calculateLineTotal = (item = {}) => getItemQuantity(item) * getItemUnitPrice(item);
+
+const toDateInputValue = (value) => {
+  if (!value) return "";
+  const raw = String(value);
+  const dateOnly = raw.match(/^\d{4}-\d{2}-\d{2}/)?.[0];
+  if (dateOnly) return dateOnly;
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toISOString().slice(0, 10);
+};
+
+const getPurchaseSourceItems = (purchase = {}) => {
+  const sourceItems = purchase.items || purchase.purchaseItems || purchase.purchase_items || [];
+  return Array.isArray(sourceItems) ? sourceItems : [];
+};
+
+const createEmptyItemRow = () => ({
+  id: createRowId(),
+  productId: "",
+  product_id: "",
+  productName: "",
+  product_name: "",
+  item: "",
+  product: "",
+  name: "",
+  description: "",
+  qty: 1,
+  quantity: 1,
+  price: 0,
+  unitPrice: 0,
+  unit_price: 0,
+  unitCost: 0,
+  unit_cost: 0,
+  total: 0,
+  totalPrice: 0,
+  total_price: 0,
+  lineTotal: 0,
+  additionalCosts: [],
+});
+
 const formatCurrency = (v = 0) =>
   `₾ ${Number(v || 0).toLocaleString(undefined, {
     minimumFractionDigits: 2,
@@ -58,10 +134,10 @@ const validatePurchaseForm = (formData) => {
   const errors = {};
   if (!formData.vendor?.trim()) errors.vendor = "მომწოდებელი აუცილებელია";
   if (!formData.date) errors.date = "თარიღი აუცილებელია";
-  const validItems = formData.items.filter((item) => {
-    const hasProduct = item.item?.trim();
-    const hasQty = parseNumber(item.qty) > 0;
-    const hasPrice = parseNumber(item.price) >= 0;
+  const validItems = (formData.items || []).filter((item) => {
+    const hasProduct = Boolean(getItemProductId(item)) || Boolean(getItemName(item).trim());
+    const hasQty = getItemQuantity(item) > 0;
+    const hasPrice = getItemUnitPrice(item) >= 0;
     return hasProduct && hasQty && hasPrice;
   });
   if (validItems.length === 0) errors.items = "მინიმუმ ერთი ვალიდური პროდუქტი აუცილებელია";
@@ -73,7 +149,7 @@ const createInitialFormData = () => ({
   vendor: "",
   date: new Date().toISOString().split("T")[0],
   paymentStatus: "paid",
-  items: [{ id: crypto.randomUUID?.() || Date.now(), item: "", qty: 1, price: 0, additionalCosts: [] }],
+  items: [createEmptyItemRow()],
   comment: "",
 });
 
@@ -170,14 +246,14 @@ export default function Purchases() {
   );
 
   const calculateItemTotal = useCallback((item) => {
-    const base = parseNumber(item.qty, 0) * parseNumber(item.price, 0);
+    const base = calculateLineTotal(item);
     const extras = item.additionalCosts?.reduce((sum, c) => sum + parseNumber(c?.amount, 0), 0) || 0;
     return base + extras;
   }, []);
 
   const calculateFinalUnitCost = useCallback((item) => {
-    const qty = parseNumber(item.qty, 0);
-    if (qty === 0) return parseNumber(item.price, 0);
+    const qty = getItemQuantity(item);
+    if (qty === 0) return getItemUnitPrice(item);
     return calculateItemTotal(item) / qty;
   }, [calculateItemTotal]);
 
@@ -260,16 +336,17 @@ export default function Purchases() {
       ...prev,
       items: [
         ...prev.items,
-        { id: crypto.randomUUID?.() || Date.now(), item: "", qty: 1, price: 0, additionalCosts: [] },
+        createEmptyItemRow(),
       ],
     }));
+    setFormErrors((prev) => ({ ...prev, items: null }));
   }, []);
 
   const removeItemRow = useCallback((index) => {
     setFormData((prev) => {
-      if (prev.items.length <= 1) return prev;
       return { ...prev, items: prev.items.filter((_, i) => i !== index) };
     });
+    setFormErrors((prev) => ({ ...prev, items: null }));
   }, []);
 
   const handleItemChange = useCallback((index, field, value) => {
@@ -283,54 +360,95 @@ export default function Purchases() {
         );
 
         if (selectedProduct) {
-          const quantity = parseNumber(updatedItem.qty, 1) || 1;
+          const quantity = getItemQuantity(updatedItem) || 1;
+          const unitPrice = parseNumber(selectedProduct.purchasePrice, 0);
+          const lineTotal = quantity * unitPrice;
           updatedItem = {
             ...updatedItem,
             productId: selectedProduct.id,
             product_id: selectedProduct.id,
+            productName: selectedProduct.name,
+            product_name: selectedProduct.name,
             item: selectedProduct.name,
+            product: selectedProduct.name,
             name: selectedProduct.name,
             description: selectedProduct.name,
             unit: selectedProduct.unit || "ცალი",
             qty: quantity,
             quantity,
-            price: selectedProduct.purchasePrice,
-            unitCost: selectedProduct.purchasePrice,
-            unit_cost: selectedProduct.purchasePrice,
-            total: quantity * selectedProduct.purchasePrice,
+            price: unitPrice,
+            unitPrice,
+            unit_price: unitPrice,
+            unitCost: unitPrice,
+            unit_cost: unitPrice,
+            total: lineTotal,
+            totalPrice: lineTotal,
+            total_price: lineTotal,
+            lineTotal,
           };
         } else if (!value) {
           updatedItem = {
             ...updatedItem,
             productId: "",
             product_id: "",
+            productName: "",
+            product_name: "",
             item: "",
+            product: "",
             name: "",
             description: "",
             unit: "",
             price: 0,
+            unitPrice: 0,
+            unit_price: 0,
             unitCost: 0,
             unit_cost: 0,
             total: 0,
+            totalPrice: 0,
+            total_price: 0,
+            lineTotal: 0,
           };
         }
       }
 
       if (field === "qty") {
         const quantity = parseNumber(value, 1);
-        const unitCost = parseNumber(updatedItem.price, 0);
+        const unitCost = getItemUnitPrice(updatedItem);
+        const lineTotal = quantity * unitCost;
         updatedItem = {
           ...updatedItem,
           qty: quantity,
           quantity,
-          total: quantity * unitCost,
+          total: lineTotal,
+          totalPrice: lineTotal,
+          total_price: lineTotal,
+          lineTotal,
+        };
+      }
+
+      if (field === "price") {
+        const unitPrice = parseNumber(value, 0);
+        const quantity = getItemQuantity(updatedItem) || 0;
+        const lineTotal = quantity * unitPrice;
+        updatedItem = {
+          ...updatedItem,
+          price: unitPrice,
+          unitPrice,
+          unit_price: unitPrice,
+          unitCost: unitPrice,
+          unit_cost: unitPrice,
+          total: lineTotal,
+          totalPrice: lineTotal,
+          total_price: lineTotal,
+          lineTotal,
         };
       }
 
       newItems[index] = updatedItem;
       return { ...prev, items: newItems };
     });
-  }, [inventoryOptions]);
+    if (formErrors.items) setFormErrors((prev) => ({ ...prev, items: null }));
+  }, [formErrors.items, inventoryOptions]);
 
   const addCostToItem = useCallback((index) => {
     setFormData((prev) => {
@@ -363,24 +481,73 @@ export default function Purchases() {
     });
   }, []);
 
-  const prepareFormData = useCallback((purchase) => {
+  const prepareFormData = useCallback((purchase = {}) => {
+    const supplierId = purchase.supplierId || purchase.supplier_id || purchase.supplier?.id || "";
+    const supplierName =
+      purchase.vendor ||
+      purchase.supplierName ||
+      purchase.supplier_name ||
+      (typeof purchase.supplier === "string" ? purchase.supplier : purchase.supplier?.name) ||
+      "";
+    const date = toDateInputValue(purchase.purchaseDate || purchase.purchase_date || purchase.date);
+    const items = getPurchaseSourceItems(purchase).map((i) => {
+      const productId = getItemProductId(i);
+      const product = inventoryOptions.find((p) => String(p.id) === String(productId));
+      const itemName = getItemName(i) || product?.name || "";
+      const quantity = parseNumber(i.qty ?? i.quantity, 1);
+      const unitPrice = getItemUnitPrice(i);
+      const lineTotal = quantity * unitPrice;
+      const allocatedAdditionalCost = parseNumber(
+        i.additionalCostsTotal ?? i.allocatedAdditionalCost ?? i.allocated_additional_cost,
+        0,
+      );
+      const additionalCosts = Array.isArray(i.additionalCosts) && i.additionalCosts.length
+        ? i.additionalCosts
+        : allocatedAdditionalCost > 0
+          ? [{ id: `${i.id || createRowId()}-allocated-cost`, label: "", amount: allocatedAdditionalCost }]
+          : [];
+
+      return {
+        id: i.id || i.purchaseItemId || createRowId(),
+        purchaseItemId: i.purchaseItemId || i.id || "",
+        productId,
+        product_id: productId,
+        productName: itemName,
+        product_name: itemName,
+        item: itemName,
+        product: itemName,
+        name: itemName,
+        description: itemName,
+        unit: i.unit || product?.unit || "",
+        qty: quantity,
+        quantity,
+        price: unitPrice,
+        unitPrice,
+        unit_price: unitPrice,
+        unitCost: unitPrice,
+        unit_cost: unitPrice,
+        total: parseNumber(i.total ?? i.totalPrice ?? i.total_price, lineTotal + allocatedAdditionalCost),
+        totalPrice: lineTotal,
+        total_price: lineTotal,
+        lineTotal,
+        additionalCosts,
+      };
+    });
+
     return {
       ...purchase,
-      supplierId: purchase.supplierId || purchase.supplier_id || "",
-      items: (purchase.items || []).map((i) => ({
-        id: i.id || crypto.randomUUID?.() || Date.now(),
-        productId: i.productId || i.product_id || "",
-        product_id: i.product_id || i.productId || "",
-        item: i.item || "",
-        name: i.name || i.item || "",
-        unit: i.unit || "ცალი",
-        qty: parseNumber(i.qty, 1),
-        price: parseNumber(i.price, 0),
-        additionalCosts: i.additionalCosts || [],
-      })),
-      comment: purchase.comment || "",
+      supplierId,
+      supplier_id: supplierId,
+      vendor: supplierName,
+      supplier: supplierName,
+      date,
+      purchaseDate: date,
+      purchase_date: date,
+      paymentStatus: normalizePaymentStatus(purchase.paymentStatus || purchase.status || "paid"),
+      items,
+      comment: purchase.comment || purchase.notes || purchase.note || "",
     };
-  }, []);
+  }, [inventoryOptions]);
 
   const handleEdit = useCallback((purchase) => {
     setEditingId(purchase.id);
@@ -419,10 +586,43 @@ export default function Purchases() {
     }
     try {
       const totalAmount = calculatePurchaseTotal();
+      const editableItems = (formData.items || []).map((item) => {
+        const quantity = getItemQuantity(item);
+        const unitPrice = getItemUnitPrice(item);
+        const lineTotal = quantity * unitPrice;
+        const itemName = getItemName(item);
+        const productId = getItemProductId(item);
+
+        return {
+          ...item,
+          productId,
+          product_id: productId,
+          productName: item.productName || item.product_name || itemName,
+          product_name: item.productName || item.product_name || itemName,
+          item: itemName,
+          product: item.product || itemName,
+          name: item.name || itemName,
+          description: item.description || itemName,
+          qty: quantity,
+          quantity,
+          price: unitPrice,
+          unitPrice,
+          unit_price: unitPrice,
+          unitCost: unitPrice,
+          unit_cost: unitPrice,
+          total: lineTotal,
+          totalPrice: lineTotal,
+          total_price: lineTotal,
+          lineTotal,
+        };
+      });
       const purchaseData = {
         ...formData,
+        items: editableItems,
         paymentStatus: normalizePaymentStatus(formData.paymentStatus),
         amount: totalAmount,
+        totalAmount,
+        total_amount: totalAmount,
         updatedAt: new Date().toISOString(),
       };
       if (editingId) {
@@ -986,7 +1186,7 @@ export default function Purchases() {
                               type="button"
                               onClick={() => removeItemRow(index)}
                               className="text-red-500/50 hover:text-red-500 disabled:opacity-30"
-                              disabled={submitting || formData.items.length <= 1}
+                              disabled={submitting}
                             >
                               <Trash2 size={14} />
                             </button>
