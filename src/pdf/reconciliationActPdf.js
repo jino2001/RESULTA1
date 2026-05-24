@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import { loadGeorgianFont } from "../utils/pdfFontLoader";
+import { optimizeImageForPdf } from "../utils/pdfImageOptimizer";
 import { applyDocumentFrame, getPDFTheme } from "./pdfDesigns";
 
 const safe = (value, fallback = "________________") =>
@@ -34,7 +35,7 @@ const getDateParts = (value) => {
 const getReconciliationDateText = (parts) => `${parts.year} წლის ${parts.day}/${parts.month}`;
 
 export async function generateReconciliationActPDF(data, settings, variant = "modern") {
-  const doc = new jsPDF("p", "mm", "a4");
+  const doc = new jsPDF({ orientation: "p", unit: "mm", format: "a4", compress: true });
   await loadGeorgianFont(doc);
 
   const theme = getPDFTheme(variant);
@@ -43,6 +44,7 @@ export async function generateReconciliationActPDF(data, settings, variant = "mo
   const margin = 20;
   const contentWidth = pageWidth - margin * 2;
   const actNo = Date.now().toString().slice(-6);
+  const pdfLogo = await optimizeImageForPdf(settings?.logo);
 
   const partyA = {
     role: "მიმწოდებელი",
@@ -73,7 +75,7 @@ export async function generateReconciliationActPDF(data, settings, variant = "mo
     subtitle: `მდგომარეობით: ${balanceDateText}`,
     docNo: `No. SH ${actNo}`,
     date: generatedDate,
-    logo: settings?.logo,
+    logo: pdfLogo,
     companyName: settings?.companyName || data?.partyAName,
   });
 

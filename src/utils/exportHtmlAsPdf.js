@@ -26,7 +26,7 @@ export const exportHtmlAsPdf = async (fullHtml, filename) => {
     if (doc?.fonts?.ready) await doc.fonts.ready;
 
     const canvas = await html2canvas(target, {
-      scale: 2.25,
+      scale: 1.45,
       useCORS: true,
       backgroundColor: "#ffffff",
       windowWidth: target.scrollWidth,
@@ -90,7 +90,7 @@ export const exportHtmlAsPdf = async (fullHtml, filename) => {
       return true;
     };
 
-    const pdf = new jsPDF("p", "mm", "a4");
+    const pdf = new jsPDF({ orientation: "p", unit: "mm", format: "a4", compress: true });
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
     const pageHeightPx = Math.floor((canvas.width * pageHeight) / pageWidth);
@@ -142,7 +142,7 @@ export const exportHtmlAsPdf = async (fullHtml, filename) => {
       if (pageIndex > 0 && isBlankSlice(pageCanvas)) break;
 
       const imageHeight = (sliceHeight * pageWidth) / canvas.width;
-      const imageData = pageCanvas.toDataURL("image/jpeg", 0.86);
+      const imageData = pageCanvas.toDataURL("image/jpeg", 0.72);
 
       if (pageIndex > 0) pdf.addPage();
       pdf.addImage(imageData, "JPEG", 0, 0, pageWidth, imageHeight, undefined, "FAST");

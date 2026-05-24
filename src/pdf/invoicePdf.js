@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import { loadGeorgianFont } from "../utils/pdfFontLoader";
+import { getPdfImageType, optimizeImageForPdf } from "../utils/pdfImageOptimizer";
 import { getPDFTheme } from "./pdfDesigns";
 
 const safe = (value, fallback = "-") =>
@@ -22,8 +23,6 @@ const invoiceNumber = (id) => {
   return raw.startsWith("INV-") ? raw : `INV-${raw}`;
 };
 
-const logoType = (logo) => (String(logo).includes("image/png") ? "PNG" : "JPEG");
-
 const isServiceItem = (item = {}) => {
   const unit = String(item.unit || item.unitName || "").trim().toLowerCase();
   const type = String(item.type || item.productType || item.product_type || "").trim().toLowerCase();
@@ -37,7 +36,7 @@ const itemTotal = (item = {}) =>
   itemQuantity(item) * Number(item.price ?? item.unitPrice ?? item.unit_price ?? 0);
 
 export async function generateInvoicePDF(invoice, settings, variant = "modern") {
-  const doc = new jsPDF("p", "mm", "a4");
+  const doc = new jsPDF({ orientation: "p", unit: "mm", format: "a4", compress: true });
   await loadGeorgianFont(doc);
 
   const theme = getPDFTheme(variant);
@@ -47,7 +46,8 @@ export async function generateInvoicePDF(invoice, settings, variant = "modern") 
   const contentWidth = pageWidth - margin * 2;
   const bottom = 12;
   const isMinimal = variant === "minimal_indigo";
-  const logo = settings?.logo ? { data: settings.logo, type: logoType(settings.logo) } : null;
+  const pdfLogo = await optimizeImageForPdf(settings?.logo);
+  const logo = pdfLogo ? { data: pdfLogo, type: getPdfImageType(pdfLogo) } : null;
 
   const items = invoice?.items || [];
   const invNo = invoiceNumber(invoice?.invoiceNumber || invoice?.invoice_number || invoice?.id);

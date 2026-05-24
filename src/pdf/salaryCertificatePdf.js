@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import { loadGeorgianFont } from "../utils/pdfFontLoader";
+import { optimizeImageForPdf } from "../utils/pdfImageOptimizer";
 import { applyDocumentFrame, getPDFTheme } from "./pdfDesigns";
 
 const safe = (value, fallback = "-") =>
@@ -8,13 +9,14 @@ const safe = (value, fallback = "-") =>
     : fallback;
 
 export async function generateSalaryPDF(data, settings, variant = "modern") {
-  const doc = new jsPDF("p", "mm", "a4");
+  const doc = new jsPDF({ orientation: "p", unit: "mm", format: "a4", compress: true });
   const theme = getPDFTheme(variant);
   const margin = 25;
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
   const contentWidth = pageWidth - margin * 2;
   const certNo = Date.now().toString().slice(-6);
+  const pdfLogo = await optimizeImageForPdf(settings?.logo);
 
   await loadGeorgianFont(doc);
   doc.setFont("NotoGeo", "normal");
@@ -35,7 +37,7 @@ export async function generateSalaryPDF(data, settings, variant = "modern") {
     margin,
     title: "ხელფასის ცნობა",
     docNo: `No. ${certNo}`,
-    logo: settings?.logo,
+    logo: pdfLogo,
     companyName,
   });
 

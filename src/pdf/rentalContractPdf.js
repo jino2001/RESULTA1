@@ -1,12 +1,13 @@
 ﻿// ===================== rentalContractPdf.js =====================
 import jsPDF from "jspdf";
 import { loadGeorgianFont } from "../utils/pdfFontLoader";
+import { getPdfImageType, optimizeImageForPdf } from "../utils/pdfImageOptimizer";
 import { getPDFTheme } from "./pdfDesigns";
 
 const rentPricePeriodLabel = (period) => (period === "daily" ? "დღიურად" : "თვიურად");
 
 export async function generateRentalPDF(data, clauses = [], settings, variant = "modern") {
-  const doc = new jsPDF("p", "mm", "a4");
+  const doc = new jsPDF({ orientation: "p", unit: "mm", format: "a4", compress: true });
   const margin = 20;
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -18,6 +19,7 @@ export async function generateRentalPDF(data, clauses = [], settings, variant = 
   const headerValue = isMinimal ? theme.accent : [255, 255, 255];
 
   await loadGeorgianFont(doc);
+  const pdfLogo = await optimizeImageForPdf(settings?.logo);
 
   const {
     landlordName,
@@ -129,17 +131,17 @@ export async function generateRentalPDF(data, clauses = [], settings, variant = 
   doc.setFillColor(...theme.accent);
   doc.rect(0, headerH - 2.2, pageWidth, 2.2, "F");
 
-  if (settings?.logo) {
+  if (pdfLogo) {
     try {
-      const type = String(settings.logo).includes("png") ? "PNG" : "JPEG";
+      const type = getPdfImageType(pdfLogo);
       const logoBox = { x: margin, y: 5, w: 12, h: 12 };
-      const props = doc.getImageProperties(settings.logo);
+      const props = doc.getImageProperties(pdfLogo);
       const scale = Math.min(logoBox.w / props.width, logoBox.h / props.height);
       const logoW = props.width * scale;
       const logoH = props.height * scale;
       const logoX = logoBox.x;
       const logoY = logoBox.y + (logoBox.h - logoH) / 2;
-      doc.addImage(settings.logo, type, logoX, logoY, logoW, logoH);
+      doc.addImage(pdfLogo, type, logoX, logoY, logoW, logoH);
     } catch {}
 
     doc.setFont("NotoGeo", "normal");
@@ -177,10 +179,10 @@ export async function generateRentalPDF(data, clauses = [], settings, variant = 
   doc.rect(0, 0, pageWidth, 48, "F");
   doc.setFillColor(...theme.header);
   doc.rect(0, 0, 5, 60, "F");
-  if (settings?.logo) {
+  if (pdfLogo) {
     try {
-      const type = String(settings.logo).includes("png") ? "PNG" : "JPEG";
-      doc.addImage(settings.logo, type, margin, 15, 22, 22);
+      const type = getPdfImageType(pdfLogo);
+      doc.addImage(pdfLogo, type, margin, 15, 22, 22);
     } catch {}
   }
   doc.setFont("NotoGeo", "bold");
@@ -199,13 +201,13 @@ export async function generateRentalPDF(data, clauses = [], settings, variant = 
   doc.rect(0, 0, pageWidth, headerH, "F");
   doc.setFillColor(...theme.accent);
   doc.rect(0, headerH - 2.2, pageWidth, 2.2, "F");
-  if (settings?.logo) {
+  if (pdfLogo) {
     try {
-      const type = String(settings.logo).includes("png") ? "PNG" : "JPEG";
+      const type = getPdfImageType(pdfLogo);
       const logoBox = { x: margin, y: 5, w: 12, h: 12 };
-      const props = doc.getImageProperties(settings.logo);
+      const props = doc.getImageProperties(pdfLogo);
       const scale = Math.min(logoBox.w / props.width, logoBox.h / props.height);
-      doc.addImage(settings.logo, type, logoBox.x, logoBox.y + (logoBox.h - props.height * scale) / 2, props.width * scale, props.height * scale);
+      doc.addImage(pdfLogo, type, logoBox.x, logoBox.y + (logoBox.h - props.height * scale) / 2, props.width * scale, props.height * scale);
     } catch {}
     doc.setFont("NotoGeo", "normal");
     doc.setFontSize(5.8);

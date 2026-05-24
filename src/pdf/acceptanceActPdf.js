@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import { loadGeorgianFont } from "../utils/pdfFontLoader";
+import { optimizeImageForPdf } from "../utils/pdfImageOptimizer";
 import { applyDocumentFrame, getPDFTheme } from "./pdfDesigns";
 
 const safe = (value, fallback = "-") =>
@@ -23,7 +24,7 @@ const getLocalDateString = () => {
 };
 
 export async function generateAcceptanceActPDF(invoice, settings, variant = "modern") {
-  const doc = new jsPDF("p", "mm", "a4");
+  const doc = new jsPDF({ orientation: "p", unit: "mm", format: "a4", compress: true });
   await loadGeorgianFont(doc);
 
   const theme = getPDFTheme(variant);
@@ -32,6 +33,7 @@ export async function generateAcceptanceActPDF(invoice, settings, variant = "mod
   const margin = 18;
   const contentWidth = pageWidth - margin * 2;
   const bottom = 24;
+  const pdfLogo = await optimizeImageForPdf(settings?.logo);
 
   const invoiceId = safe(invoice?.invoiceNumber || invoice?.invoice_number || invoice?.id, "draft");
   const actNo = String(invoiceId).split("-").pop();
@@ -81,7 +83,7 @@ export async function generateAcceptanceActPDF(invoice, settings, variant = "mod
     subtitle: `საფუძველი: ${displayBasis}`,
     docNo: `აქტი No. ${actNo}`,
     date: actDate,
-    logo: settings?.logo,
+    logo: pdfLogo,
     companyName: settings?.companyName,
   });
 

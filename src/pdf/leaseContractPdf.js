@@ -1,5 +1,6 @@
 import jsPDF from "jspdf";
 import { loadGeorgianFont } from "../utils/pdfFontLoader";
+import { optimizeImageForPdf } from "../utils/pdfImageOptimizer";
 import { applyDocumentFrame, getPDFTheme } from "./pdfDesigns";
 
 const safe = (value, fallback = "-") =>
@@ -11,7 +12,7 @@ const money = (value) => `${Number(value || 0).toFixed(2)} GEL`;
 const rentPricePeriodLabel = (period) => (period === "daily" ? "დღიურად" : "თვიურად");
 
 export async function generateLeaseContractPDF(data, clauses = [], settings, variant = "modern") {
-  const doc = new jsPDF("p", "mm", "a4");
+  const doc = new jsPDF({ orientation: "p", unit: "mm", format: "a4", compress: true });
   await loadGeorgianFont(doc);
 
   const theme = getPDFTheme(variant);
@@ -20,13 +21,14 @@ export async function generateLeaseContractPDF(data, clauses = [], settings, var
   const pageHeight = doc.internal.pageSize.getHeight();
   const contentWidth = pageWidth - margin * 2;
   const contractNo = Date.now().toString().slice(-6);
+  const pdfLogo = await optimizeImageForPdf(settings?.logo);
 
   applyDocumentFrame(doc, theme, {
     margin,
     title: "იჯარის ხელშეკრულება",
     docNo: `No. ${contractNo}`,
     date: new Date().toLocaleDateString("ka-GE"),
-    logo: settings?.logo,
+    logo: pdfLogo,
     companyName: settings?.companyName || data?.lessorName,
   });
 
