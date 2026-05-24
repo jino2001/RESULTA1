@@ -17,6 +17,9 @@ import { isValidOptionalPhone, normalizeOptionalPhone } from "../utils/phone";
 
 const REQUIRED_CONSENT_MESSAGE =
   "რეგისტრაციის გასაგრძელებლად აუცილებელია გამოყენების პირობებსა და კონფიდენციალურობის პოლიტიკაზე თანხმობა.";
+const REQUIRED_MARKETING_CONSENT_MESSAGE =
+  "რეგისტრაციის გასაგრძელებლად აუცილებელია მარკეტინგული შეტყობინებების მიღებაზე თანხმობა.";
+const REQUIRED_FIELDS_MESSAGE = "გთხოვთ, შეავსოთ რეგისტრაციის ყველა ველი";
 
 export default function Register() {
   const navigate = useNavigate();
@@ -49,23 +52,37 @@ export default function Register() {
     e.preventDefault();
     setError("");
 
-    if (!form.full_name || !form.email || !form.password) {
-      setError("გთხოვთ, შეავსოთ ყველა სავალდებულო ველი");
+    const normalizedForm = {
+      full_name: form.full_name.trim(),
+      company_name: form.company_name.trim(),
+      contact_phone: normalizeOptionalPhone(form.contact_phone),
+      email: form.email.trim(),
+      password: form.password,
+    };
+
+    if (
+      !normalizedForm.full_name ||
+      !normalizedForm.company_name ||
+      !normalizedForm.contact_phone ||
+      !normalizedForm.email ||
+      !normalizedForm.password.trim()
+    ) {
+      setError(REQUIRED_FIELDS_MESSAGE);
       return;
     }
 
     const emailRegex = /\S+@\S+\.\S+/;
-    if (!emailRegex.test(form.email)) {
+    if (!emailRegex.test(normalizedForm.email)) {
       setError("ელ. ფოსტის ფორმატი არასწორია");
       return;
     }
 
-    if (form.password.length < 6) {
+    if (normalizedForm.password.length < 6) {
       setError("პაროლი უნდა იყოს მინიმუმ 6 სიმბოლო");
       return;
     }
 
-    if (!isValidOptionalPhone(form.contact_phone)) {
+    if (!isValidOptionalPhone(normalizedForm.contact_phone)) {
       setError("საკონტაქტო ნომრის ფორმატი არასწორია");
       return;
     }
@@ -75,14 +92,19 @@ export default function Register() {
       return;
     }
 
+    if (!marketingConsent) {
+      setError(REQUIRED_MARKETING_CONSENT_MESSAGE);
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await register({
-        full_name: form.full_name,
-        company_name: form.company_name,
-        contact_phone: normalizeOptionalPhone(form.contact_phone),
-        email: form.email,
-        password: form.password,
+        full_name: normalizedForm.full_name,
+        company_name: normalizedForm.company_name,
+        contact_phone: normalizedForm.contact_phone,
+        email: normalizedForm.email,
+        password: normalizedForm.password,
         privacyAccepted,
         termsAccepted: privacyAccepted,
         marketingConsent,
@@ -127,6 +149,7 @@ export default function Register() {
             onChange={change}
             placeholder="შენი სახელი"
             disabled={submitting}
+            required
             className="w-full h-11 rounded-xl bg-input border border-border px-4 text-sm text-foreground outline-none focus:border-primary/40 transition-colors"
           />
         </div>
@@ -141,6 +164,7 @@ export default function Register() {
             onChange={change}
             placeholder="კომპანიის სახელი"
             disabled={submitting}
+            required
             className="w-full h-11 rounded-xl bg-input border border-border px-4 text-sm text-foreground outline-none focus:border-primary/40 transition-colors"
           />
         </div>
@@ -155,6 +179,7 @@ export default function Register() {
             onChange={change}
             placeholder="მაგ: 599 12 34 56"
             disabled={submitting}
+            required
             className="w-full h-11 rounded-xl bg-input border border-border px-4 text-sm text-foreground outline-none focus:border-primary/40 transition-colors"
           />
         </div>
@@ -170,6 +195,7 @@ export default function Register() {
             onChange={change}
             placeholder="info@example.com"
             disabled={submitting}
+            required
             className="w-full h-11 rounded-xl bg-input border border-border px-4 text-sm text-foreground outline-none focus:border-primary/40 transition-colors"
           />
         </div>
@@ -185,6 +211,7 @@ export default function Register() {
             onChange={change}
             placeholder="მინიმუმ 6 სიმბოლო"
             disabled={submitting}
+            required
             className="w-full h-11 rounded-xl bg-input border border-border px-4 text-sm text-foreground outline-none focus:border-primary/40 transition-colors"
           />
         </div>
@@ -216,7 +243,11 @@ export default function Register() {
           <ConsentCheckbox
             id="marketingConsent"
             checked={marketingConsent}
-            onChange={(event) => setMarketingConsent(event.target.checked)}
+            onChange={(event) => {
+              setMarketingConsent(event.target.checked);
+              if (error === REQUIRED_MARKETING_CONSENT_MESSAGE) setError("");
+            }}
+            required
           >
             ვეთანხმები მარკეტინგული შეტყობინებების მიღებას.
           </ConsentCheckbox>
@@ -262,6 +293,7 @@ function ConsentCheckbox({ id, checked, onChange, required = false, children }) 
         checked={checked}
         onChange={onChange}
         aria-required={required}
+        required={required}
         className="mt-0.5 h-3.5 w-3.5 shrink-0 rounded border-border bg-input text-primary accent-primary focus:ring-2 focus:ring-primary/30"
       />
       <span className="text-[11px] leading-[1.6] text-foreground">
