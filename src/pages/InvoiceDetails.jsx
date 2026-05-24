@@ -598,7 +598,7 @@ export default function InvoiceDetails() {
             onClick={handleInvoiceExport}
             className="bg-primary hover:bg-primary-hover text-primary-foreground flex items-center gap-2"
           >
-            <Download size={14} /> ექსპორტი
+            <Download size={14} /> ინვოისის ექსპორტი
           </Button>
         </div>
       </div>
