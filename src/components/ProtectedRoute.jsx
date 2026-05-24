@@ -18,7 +18,7 @@ export default function ProtectedRoute({ children }) {
 
   if (authLoading) {
     return (
-      <div className="h-screen flex flex-col items-center justify-center gap-4 text-muted">
+      <div className="h-screen flex flex-col items-center justify-center gap-4 bg-background text-muted-foreground">
         <div>იტვირთება...</div>
         {timedOut && (
           <button

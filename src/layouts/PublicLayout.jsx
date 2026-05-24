@@ -31,7 +31,7 @@ export default function PublicLayout({ children, wide = false }) {
             />
 
             <h1 className="text-xl font-semibold mt-4">RESULTA</h1>
-            <p className="text-muted text-sm">Business Suite</p>
+            <p className="text-muted-foreground text-sm">Business Suite</p>
           </div>
 
           {/* Auth Form content */}

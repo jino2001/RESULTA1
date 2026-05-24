@@ -1,4 +1,4 @@
-﻿import { useState, useCallback, useMemo, useEffect } from "react";
+import { useState, useCallback, useMemo, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Plus, Trash2, Search, ChevronDown, ExternalLink, Info,
@@ -10,26 +10,26 @@ import { useFinancial } from "../context/FinancialContext";
 import { useInventory } from "../context/InventoryContext";
 import Button from "../components/Button";
 
-/* â”€â”€â”€â”€â”€ UTILS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ───── UTILS ───────────────────────────────────────────── */
 const parseNumber = (value, fallback = 0) => {
   const num = parseFloat(value);
   return isNaN(num) ? fallback : num;
 };
 
 const formatCurrency = (v = 0) =>
-  `â‚¾ ${Number(v || 0).toLocaleString(undefined, {
+  `₾ ${Number(v || 0).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 
 const validateProduct = (data) => {
   const errors = {};
-  if (!data.name?.trim()) errors.name = "áƒ“áƒáƒ¡áƒáƒ®áƒ”áƒšáƒ”áƒ‘áƒ áƒáƒ£áƒªáƒ˜áƒšáƒ”áƒ‘áƒ”áƒšáƒ˜áƒ";
-  if (!data.price || parseNumber(data.price) <= 0) errors.price = "áƒ¤áƒáƒ¡áƒ˜ áƒ£áƒœáƒ“áƒ áƒ˜áƒ§áƒáƒ¡ > 0";
+  if (!data.name?.trim()) errors.name = "დასახელება აუცილებელია";
+  if (!data.price || parseNumber(data.price) <= 0) errors.price = "ფასი უნდა იყოს > 0";
   return errors;
 };
 
-/* â”€â”€â”€â”€â”€ KPI CARD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ───── KPI CARD ────────────────────────────────────────── */
 function KpiCard({ title, value, subtitle, icon: Icon, color = "purple" }) {
   const colorMap = {
     green:  { bg: "bg-green-500/10",  text: "text-green-400" },
@@ -55,33 +55,33 @@ function KpiCard({ title, value, subtitle, icon: Icon, color = "purple" }) {
   );
 }
 
-/* â”€â”€â”€â”€â”€ STOCK BADGE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ───── STOCK BADGE ─────────────────────────────────────── */
 function StockBadge({ product }) {
-  if (product.unit === "áƒ›áƒáƒ›áƒ¡áƒáƒ®áƒ£áƒ áƒ”áƒ‘áƒ") {
+  if (product.unit === "მომსახურება") {
     return (
       <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20">
-        áƒ›áƒáƒ›áƒ¡áƒáƒ®áƒ£áƒ áƒ”áƒ‘áƒ
+        მომსახურება
       </span>
     );
   }
   if (product.qty == null) {
     return (
       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-surface text-muted-foreground border border-border">
-        <CheckCircle2 size={10} /> áƒ£áƒšáƒ˜áƒ›áƒ˜áƒ¢áƒ
+        <CheckCircle2 size={10} /> ულიმიტო
       </span>
     );
   }
   if (product.qty === 0) {
     return (
       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-red-500/10 text-red-400 border border-red-500/20">
-        <AlertCircle size={10} /> áƒáƒ›áƒáƒ˜áƒ¬áƒ£áƒ áƒ
+        <AlertCircle size={10} /> ამოიწურა
       </span>
     );
   }
   if (product.qty < (product.lowStockThreshold || 5)) {
     return (
       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-bold bg-orange-500/10 text-orange-400 border border-orange-500/20">
-        <AlertCircle size={10} /> áƒ›áƒªáƒ˜áƒ áƒ”: {product.qty} {product.unit}
+        <AlertCircle size={10} /> მცირე: {product.qty} {product.unit}
       </span>
     );
   }
@@ -92,7 +92,7 @@ function StockBadge({ product }) {
   );
 }
 
-/* â”€â”€â”€â”€â”€ STOCK ADJUST MODAL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ───── STOCK ADJUST MODAL ──────────────────────────────── */
 function StockAdjustModal({ product, onClose, onSubmit }) {
   const [mode, setMode] = useState("add");
   const [qty, setQty] = useState("");
@@ -108,11 +108,11 @@ function StockAdjustModal({ product, onClose, onSubmit }) {
     setError("");
 
     if (mode !== "correction" && (!qty || parseNumber(qty) <= 0)) {
-      setError("áƒ áƒáƒáƒ“áƒ”áƒœáƒáƒ‘áƒ áƒ£áƒœáƒ“áƒ áƒ˜áƒ§áƒáƒ¡ > 0");
+      setError("რაოდენობა უნდა იყოს > 0");
       return;
     }
     if (!unitCost || parseNumber(unitCost) < 0) {
-      setError("áƒ¤áƒáƒ¡áƒ˜ áƒáƒ áƒáƒ¡áƒ¬áƒáƒ áƒ˜áƒ");
+      setError("ფასი არასწორია");
       return;
     }
 
@@ -133,7 +133,7 @@ function StockAdjustModal({ product, onClose, onSubmit }) {
         qty: mode === "correction" ? 0 : qtyValue,
         unitCost: finalUnitCost,
         date,
-        note: note.trim() || (mode === "add" ? "áƒ®áƒ”áƒšáƒ˜áƒ— áƒ“áƒáƒ›áƒáƒ¢áƒ”áƒ‘áƒ" : mode === "remove" ? "áƒ®áƒ”áƒšáƒ˜áƒ— áƒ©áƒáƒ›áƒáƒ¬áƒ”áƒ áƒ" : "áƒ¤áƒáƒ¡áƒ˜áƒ¡ áƒ™áƒáƒ áƒ”áƒ¥áƒªáƒ˜áƒ"),
+        note: note.trim() || (mode === "add" ? "ხელით დამატება" : mode === "remove" ? "ხელით ჩამოწერა" : "ფასის კორექცია"),
       });
       onClose();
     } finally {
@@ -142,9 +142,9 @@ function StockAdjustModal({ product, onClose, onSubmit }) {
   };
 
   const modeConfig = {
-    add:        { label: "áƒ¨áƒ”áƒ›áƒáƒ¡áƒ•áƒšáƒ",       icon: ArrowUpCircle,   color: "text-green-400",  bg: "bg-green-500/10",  border: "border-green-500/30" },
-    remove:     { label: "áƒ©áƒáƒ›áƒáƒ¬áƒ”áƒ áƒ",       icon: ArrowDownCircle, color: "text-red-400",    bg: "bg-red-500/10",    border: "border-red-500/30" },
-    correction: { label: "áƒ¤áƒáƒ¡áƒ˜áƒ¡ áƒ™áƒáƒ áƒ”áƒ¥áƒªáƒ˜áƒ", icon: TrendingUp,      color: "text-blue-400",   bg: "bg-blue-500/10",   border: "border-blue-500/30" },
+    add:        { label: "შემოსვლა",       icon: ArrowUpCircle,   color: "text-green-400",  bg: "bg-green-500/10",  border: "border-green-500/30" },
+    remove:     { label: "ჩამოწერა",       icon: ArrowDownCircle, color: "text-red-400",    bg: "bg-red-500/10",    border: "border-red-500/30" },
+    correction: { label: "ფასის კორექცია", icon: TrendingUp,      color: "text-blue-400",   bg: "bg-blue-500/10",   border: "border-blue-500/30" },
   };
   const cfg = modeConfig[mode];
   const ModeIcon = cfg.icon;
@@ -158,7 +158,7 @@ function StockAdjustModal({ product, onClose, onSubmit }) {
               <Layers size={18} />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-foreground">áƒ›áƒáƒ áƒáƒ’áƒ˜áƒ¡ áƒ™áƒáƒ áƒ”áƒ¥áƒªáƒ˜áƒ</h3>
+              <h3 className="text-lg font-bold text-foreground">მარაგის კორექცია</h3>
               <p className="text-xs text-muted-foreground">{product.name}</p>
             </div>
           </div>
@@ -170,9 +170,9 @@ function StockAdjustModal({ product, onClose, onSubmit }) {
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           <div className="grid grid-cols-2 gap-3">
             <div className="bg-surface rounded-xl p-3">
-              <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">áƒ›áƒ˜áƒ›áƒ“. áƒ›áƒáƒ áƒáƒ’áƒ˜</p>
+              <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">მიმდ. მარაგი</p>
               <p className="text-lg font-mono font-bold text-foreground">
-                {product.qty ?? "âˆž"}{" "}
+                {product.qty ?? "∞"}{" "}
                 <span className="text-xs text-muted-foreground">{product.unit}</span>
               </p>
             </div>
@@ -207,7 +207,7 @@ function StockAdjustModal({ product, onClose, onSubmit }) {
 
           <div>
             <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-              áƒáƒžáƒ”áƒ áƒáƒªáƒ˜áƒ˜áƒ¡ áƒ—áƒáƒ áƒ˜áƒ¦áƒ˜
+              ოპერაციის თარიღი
             </label>
             <input
               type="date"
@@ -221,7 +221,7 @@ function StockAdjustModal({ product, onClose, onSubmit }) {
           {mode !== "correction" && (
             <div>
               <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                áƒ áƒáƒáƒ“áƒ”áƒœáƒáƒ‘áƒ ({product.unit})
+                რაოდენობა ({product.unit})
               </label>
               <input
                 type="number"
@@ -239,7 +239,7 @@ function StockAdjustModal({ product, onClose, onSubmit }) {
 
           <div>
             <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-              {mode === "correction" ? "áƒáƒ®áƒáƒšáƒ˜ WAC áƒ¤áƒáƒ¡áƒ˜" : "áƒ”áƒ áƒ—. áƒ¤áƒáƒ¡áƒ˜"} (GEL)
+              {mode === "correction" ? "ახალი WAC ფასი" : "ერთ. ფასი"} (GEL)
             </label>
             <input
               type="number"
@@ -256,7 +256,7 @@ function StockAdjustModal({ product, onClose, onSubmit }) {
           {mode === "add" && (
             <div>
               <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1">
-                <PlusCircle size={11} /> áƒ“áƒáƒ›áƒáƒ¢áƒ”áƒ‘áƒ˜áƒ—áƒ˜ áƒ®áƒáƒ áƒ¯áƒ˜ (GEL)
+                <PlusCircle size={11} /> დამატებითი ხარჯი (GEL)
               </label>
               <input
                 type="number"
@@ -268,31 +268,31 @@ function StockAdjustModal({ product, onClose, onSubmit }) {
                 onChange={(e) => setExtras(e.target.value)}
                 disabled={submitting}
               />
-              <p className="text-[10px] text-muted-foreground mt-1">áƒ¢áƒ áƒáƒœáƒ¡áƒžáƒáƒ áƒ¢áƒ˜, áƒ¡áƒáƒ‘áƒáƒŸáƒ áƒ“áƒ áƒ.áƒ¨.</p>
+              <p className="text-[10px] text-muted-foreground mt-1">ტრანსპორტი, საბაჟო და ა.შ.</p>
             </div>
           )}
 
           {mode === "add" && qty && unitCost && (
             <div className="p-3 rounded-xl bg-primary/5 border border-primary/20 space-y-1.5">
               <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1">
-                áƒáƒ®áƒáƒšáƒ˜ WAC áƒ’áƒáƒ›áƒáƒ—áƒ•áƒšáƒ
+                ახალი WAC გამოთვლა
               </p>
               <div className="flex justify-between text-xs font-mono">
-                <span className="text-muted-foreground">áƒ¡áƒáƒ‘áƒáƒ–áƒ˜áƒ¡áƒ:</span>
+                <span className="text-muted-foreground">საბაზისო:</span>
                 <span className="text-foreground">
                   {formatCurrency(parseNumber(qty) * parseNumber(unitCost))}
                 </span>
               </div>
               {parseNumber(extras, 0) > 0 && (
                 <div className="flex justify-between text-xs font-mono text-blue-400">
-                  <span>+ áƒ“áƒáƒ›áƒáƒ¢áƒ”áƒ‘áƒ˜áƒ—áƒ˜:</span>
+                  <span>+ დამატებითი:</span>
                   <span>{formatCurrency(extras)}</span>
                 </div>
               )}
               <div className="flex justify-between text-sm font-mono pt-1.5 border-t border-border">
-                <span className="text-primary font-bold">â†’ áƒáƒ®áƒáƒšáƒ˜ WAC:</span>
+                <span className="text-primary font-bold">→ ახალი WAC:</span>
                 <span className="text-primary font-bold">
-                  â‚¾ {(
+                  ₾ {(
                     ((parseNumber(product.qty) * parseNumber(product.costPrice)) +
                      (parseNumber(qty) * parseNumber(unitCost)) +
                      parseNumber(extras, 0)) /
@@ -305,12 +305,12 @@ function StockAdjustModal({ product, onClose, onSubmit }) {
 
           <div>
             <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-              áƒ™áƒáƒ›áƒ”áƒœáƒ¢áƒáƒ áƒ˜
+              კომენტარი
             </label>
             <input
               type="text"
               className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground transition"
-              placeholder="áƒ›áƒ˜áƒ–áƒ”áƒ–áƒ˜..."
+              placeholder="მიზეზი..."
               value={note}
               onChange={(e) => setNote(e.target.value)}
               disabled={submitting}
@@ -330,7 +330,7 @@ function StockAdjustModal({ product, onClose, onSubmit }) {
               disabled={submitting}
               className="flex-1 bg-surface border border-border hover:bg-border text-muted-foreground"
             >
-              áƒ’áƒáƒ£áƒ¥áƒ›áƒ”áƒ‘áƒ
+              გაუქმება
             </Button>
             <Button
               type="submit"
@@ -351,13 +351,13 @@ function StockAdjustModal({ product, onClose, onSubmit }) {
   );
 }
 
-/* â”€â”€â”€â”€â”€ MOVEMENT HISTORY MODAL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ───── MOVEMENT HISTORY MODAL ──────────────────────────── */
 function MovementHistoryModal({ product, movements, onClose }) {
   const typeConfig = {
-    purchase:   { label: "áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ",       color: "text-green-400",  bg: "bg-green-500/10",  border: "border-green-500/20",  sign: "+" },
-    sale:       { label: "áƒ’áƒáƒ§áƒ˜áƒ“áƒ•áƒ",        color: "text-red-400",    bg: "bg-red-500/10",    border: "border-red-500/20",    sign: "âˆ’" },
-    adjustment: { label: "áƒ™áƒáƒ áƒ”áƒ¥áƒªáƒ˜áƒ",       color: "text-orange-400", bg: "bg-orange-500/10", border: "border-orange-500/20", sign: "Â±" },
-    correction: { label: "áƒ¤áƒáƒ¡áƒ˜áƒ¡ áƒ™áƒáƒ áƒ”áƒ¥áƒªáƒ˜áƒ", color: "text-blue-400",   bg: "bg-blue-500/10",   border: "border-blue-500/20",   sign: "âœ±" },
+    purchase:   { label: "შესყიდვა",       color: "text-green-400",  bg: "bg-green-500/10",  border: "border-green-500/20",  sign: "+" },
+    sale:       { label: "გაყიდვა",        color: "text-red-400",    bg: "bg-red-500/10",    border: "border-red-500/20",    sign: "−" },
+    adjustment: { label: "კორექცია",       color: "text-orange-400", bg: "bg-orange-500/10", border: "border-orange-500/20", sign: "±" },
+    correction: { label: "ფასის კორექცია", color: "text-blue-400",   bg: "bg-blue-500/10",   border: "border-blue-500/20",   sign: "✱" },
   };
 
   return (
@@ -369,8 +369,8 @@ function MovementHistoryModal({ product, movements, onClose }) {
               <History size={18} />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-foreground">áƒ›áƒáƒ«áƒ áƒáƒáƒ‘áƒ˜áƒ¡ áƒ˜áƒ¡áƒ¢áƒáƒ áƒ˜áƒ</h3>
-              <p className="text-xs text-muted-foreground">{product.name} â€¢ {movements.length} áƒ©áƒáƒœáƒáƒ¬áƒ”áƒ áƒ˜</p>
+              <h3 className="text-lg font-bold text-foreground">მოძრაობის ისტორია</h3>
+              <p className="text-xs text-muted-foreground">{product.name} • {movements.length} ჩანაწერი</p>
             </div>
           </div>
           <button onClick={onClose} className="p-2 hover:bg-surface rounded-lg transition">
@@ -382,7 +382,7 @@ function MovementHistoryModal({ product, movements, onClose }) {
           {movements.length === 0 ? (
             <div className="text-center py-12">
               <History className="w-12 h-12 text-muted-foreground/30 mx-auto mb-3" />
-              <p className="text-sm text-muted-foreground">áƒ©áƒáƒœáƒáƒ¬áƒ”áƒ áƒ”áƒ‘áƒ˜ áƒáƒ  áƒáƒ áƒ˜áƒ¡</p>
+              <p className="text-sm text-muted-foreground">ჩანაწერები არ არის</p>
             </div>
           ) : (
             movements.map((m) => {
@@ -414,7 +414,7 @@ function MovementHistoryModal({ product, movements, onClose }) {
                   <div className="text-right flex-shrink-0">
                     {m.type !== "correction" && (
                       <p className={`text-sm font-mono font-bold ${m.qty >= 0 ? "text-green-400" : "text-red-400"}`}>
-                        {m.qty >= 0 ? "+" : "âˆ’"}{absQty}
+                        {m.qty >= 0 ? "+" : "−"}{absQty}
                       </p>
                     )}
                     <p className="text-[10px] text-muted-foreground font-mono">
@@ -432,7 +432,7 @@ function MovementHistoryModal({ product, movements, onClose }) {
             onClick={onClose}
             className="w-full bg-surface border border-border hover:bg-border text-muted-foreground"
           >
-            áƒ“áƒáƒ®áƒ£áƒ áƒ•áƒ
+            დახურვა
           </Button>
         </div>
       </div>
@@ -440,7 +440,7 @@ function MovementHistoryModal({ product, movements, onClose }) {
   );
 }
 
-/* â”€â”€â”€â”€â”€ MAIN â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ───── MAIN ────────────────────────────────────────────── */
 export default function Inventory() {
   const {
     addStockMovement,
@@ -521,7 +521,7 @@ export default function Inventory() {
   const ITEMS_PER_PAGE = 10;
 
   const [newProd, setNewProd] = useState({
-    name: "", price: "", unit: "áƒªáƒáƒšáƒ˜",
+    name: "", price: "", unit: "ცალი",
     lowStockThreshold: 5, category: "", description: "",
   });
 
@@ -531,7 +531,7 @@ export default function Inventory() {
     setEditProd({
       name: product.name || "",
       sku: product.sku || "",
-      unit: product.unit || "áƒªáƒáƒšáƒ˜",
+      unit: product.unit || "ცალი",
       purchasePrice: String(product.purchasePrice ?? product.costPrice ?? product.price ?? ""),
       salePrice: String(product.salePrice ?? product.price ?? ""),
       stockQuantity: String(product.stockQuantity ?? product.qty ?? 0),
@@ -546,10 +546,10 @@ export default function Inventory() {
   }, []);
 
   const units = useMemo(() => [
-    "áƒªáƒáƒšáƒ˜", "áƒ™áƒ’", "áƒ¢áƒáƒœáƒ", "áƒ›áƒáƒ›áƒ¡áƒáƒ®áƒ£áƒ áƒ”áƒ‘áƒ", "áƒ›Â³", "áƒ›Â²", "áƒšáƒ˜áƒ¢áƒ áƒ˜", "áƒ›áƒš", "áƒ’áƒ ",
+    "ცალი", "კგ", "ტონა", "მომსახურება", "მ³", "მ²", "ლიტრი", "მლ", "გრ",
   ], []);
 
-  /* â”€â”€â”€â”€â”€ FILTERED + SORTED â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* ───── FILTERED + SORTED ─────────────────────────────── */
   const filteredProducts = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
     let filtered = term
@@ -577,17 +577,17 @@ export default function Inventory() {
 
   useEffect(() => { setCurrentPage(1); }, [searchTerm]);
 
-  /* â”€â”€â”€â”€â”€ STATS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* ───── STATS ─────────────────────────────────────────── */
   const stats = useMemo(() => {
     const totalValue = inventory.reduce((sum, p) => {
       const cost = getPurchaseDerivedCost(p);
       return p.qty != null ? sum + p.qty * cost : sum;
     }, 0);
     const lowStock = inventory.filter(
-      (p) => p.unit !== "áƒ›áƒáƒ›áƒ¡áƒáƒ®áƒ£áƒ áƒ”áƒ‘áƒ" && (p.qty || 0) < (p.lowStockThreshold || 5)
+      (p) => p.unit !== "მომსახურება" && (p.qty || 0) < (p.lowStockThreshold || 5)
     );
     const outOfStock = inventory.filter(
-      (p) => p.unit !== "áƒ›áƒáƒ›áƒ¡áƒáƒ®áƒ£áƒ áƒ”áƒ‘áƒ" && (p.qty || 0) === 0
+      (p) => p.unit !== "მომსახურება" && (p.qty || 0) === 0
     );
     return {
       totalValue,
@@ -597,7 +597,7 @@ export default function Inventory() {
     };
   }, [getPurchaseDerivedCost, inventory]);
 
-  /* â”€â”€â”€â”€â”€ HANDLERS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* ───── HANDLERS ──────────────────────────────────────── */
   const handleAddProduct = useCallback(async (e) => {
     e.preventDefault();
     setSubmitting(true);
@@ -615,18 +615,18 @@ export default function Inventory() {
         name: newProd.name.trim(),
         price: parseNumber(newProd.price),
         unit: newProd.unit,
-        category: newProd.category?.trim() || "áƒ–áƒáƒ’áƒáƒ“áƒ˜",
-        lowStockThreshold: newProd.unit === "áƒ›áƒáƒ›áƒ¡áƒáƒ®áƒ£áƒ áƒ”áƒ‘áƒ" ? null : parseNumber(newProd.lowStockThreshold, 5),
+        category: newProd.category?.trim() || "ზოგადი",
+        lowStockThreshold: newProd.unit === "მომსახურება" ? null : parseNumber(newProd.lowStockThreshold, 5),
         description: newProd.description?.trim(),
       });
 
-      if (!result) throw new Error("áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ˜áƒ¡ áƒ¨áƒ”áƒœáƒáƒ®áƒ•áƒ áƒ•áƒ”áƒ  áƒ›áƒáƒ®áƒ”áƒ áƒ®áƒ“áƒ");
+      if (!result) throw new Error("პროდუქტის შენახვა ვერ მოხერხდა");
 
-      setNewProd({ name: "", price: "", unit: "áƒªáƒáƒšáƒ˜", lowStockThreshold: 5, category: "", description: "" });
+      setNewProd({ name: "", price: "", unit: "ცალი", lowStockThreshold: 5, category: "", description: "" });
       setIsFormOpen(false);
     } catch (err) {
       console.error("Failed to add product:", err);
-      setFormErrors({ submit: err?.message || "áƒ¨áƒ”áƒªáƒ“áƒáƒ›áƒ áƒ“áƒáƒ›áƒáƒ¢áƒ”áƒ‘áƒ˜áƒ¡áƒáƒ¡. áƒ¡áƒªáƒáƒ“áƒ”áƒ— áƒ®áƒ”áƒšáƒáƒ®áƒšáƒ." });
+      setFormErrors({ submit: err?.message || "შეცდომა დამატებისას. სცადეთ ხელახლა." });
     } finally {
       setSubmitting(false);
     }
@@ -637,15 +637,15 @@ export default function Inventory() {
     if (!editingProduct || !editProd) return;
 
     const errors = {};
-    if (!editProd.name?.trim()) errors.name = "áƒ“áƒáƒ¡áƒáƒ®áƒ”áƒšáƒ”áƒ‘áƒ áƒáƒ£áƒªáƒ˜áƒšáƒ”áƒ‘áƒ”áƒšáƒ˜áƒ";
+    if (!editProd.name?.trim()) errors.name = "დასახელება აუცილებელია";
     if (!editProd.purchasePrice || parseNumber(editProd.purchasePrice) <= 0) {
-      errors.purchasePrice = "áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ˜áƒ¡ áƒ¤áƒáƒ¡áƒ˜ áƒ£áƒœáƒ“áƒ áƒ˜áƒ§áƒáƒ¡ > 0";
+      errors.purchasePrice = "შესყიდვის ფასი უნდა იყოს > 0";
     }
     if (editProd.salePrice && parseNumber(editProd.salePrice) < 0) {
-      errors.salePrice = "áƒ’áƒáƒ§áƒ˜áƒ“áƒ•áƒ˜áƒ¡ áƒ¤áƒáƒ¡áƒ˜ áƒáƒ áƒáƒ¡áƒ¬áƒáƒ áƒ˜áƒ";
+      errors.salePrice = "გაყიდვის ფასი არასწორია";
     }
     if (editProd.stockQuantity && parseNumber(editProd.stockQuantity) < 0) {
-      errors.stockQuantity = "áƒ›áƒáƒ áƒáƒ’áƒ˜ áƒáƒ  áƒ¨áƒ”áƒ˜áƒ«áƒšáƒ”áƒ‘áƒ áƒ˜áƒ§áƒáƒ¡ áƒ£áƒáƒ áƒ§áƒáƒ¤áƒ˜áƒ—áƒ˜";
+      errors.stockQuantity = "მარაგი არ შეიძლება იყოს უარყოფითი";
     }
 
     if (Object.keys(errors).length > 0) {
@@ -670,7 +670,7 @@ export default function Inventory() {
       closeEditModal();
     } catch (err) {
       console.error("Failed to edit product:", err);
-      setEditErrors({ submit: err?.message || "áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ˜áƒ¡ áƒ’áƒáƒœáƒáƒ®áƒšáƒ”áƒ‘áƒ áƒ•áƒ”áƒ  áƒ›áƒáƒ®áƒ”áƒ áƒ®áƒ“áƒ" });
+      setEditErrors({ submit: err?.message || "პროდუქტის განახლება ვერ მოხერხდა" });
     } finally {
       setSubmitting(false);
     }
@@ -726,9 +726,9 @@ export default function Inventory() {
     try {
       const ok = recalculateAllInventory?.();
       if (ok) {
-        setRecalcMessage("âœ“ áƒ’áƒáƒ“áƒáƒ—áƒ•áƒšáƒ˜áƒšáƒ˜áƒ");
+        setRecalcMessage("✓ გადათვლილია");
       } else {
-        setRecalcMessage("âš  áƒ•áƒ”áƒ  áƒ’áƒáƒ“áƒáƒ˜áƒ—áƒ•áƒáƒšáƒ");
+        setRecalcMessage("⚠ ვერ გადაითვალა");
       }
       setTimeout(() => setRecalcMessage(""), 3000);
     } finally {
@@ -744,7 +744,7 @@ export default function Inventory() {
     }
   }, [location.pathname, location.state, navigate, openEditModal]);
 
-  /* â”€â”€â”€â”€â”€ LOADING / ERROR â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* ───── LOADING / ERROR ───────────────────────────────── */
   if (loading && !inventory.length) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
@@ -763,7 +763,7 @@ export default function Inventory() {
             <p className="text-xs text-muted-foreground mt-2">{contextError}</p>
           )}
           <Button onClick={refresh} className="mt-3 bg-primary hover:bg-primary-hover text-primary-foreground">
-            áƒ’áƒáƒœáƒáƒ®áƒšáƒ”áƒ‘áƒ
+            განახლება
           </Button>
         </div>
       </div>
@@ -776,9 +776,9 @@ export default function Inventory() {
       {/* HEADER */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">áƒ›áƒáƒ áƒáƒ’áƒ˜</h1>
+          <h1 className="text-3xl font-bold tracking-tight">მარაგი</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ”áƒ‘áƒ˜áƒ¡ áƒ“áƒ áƒ¡áƒáƒ¬áƒ§áƒáƒ‘áƒ˜áƒ¡ áƒ›áƒ“áƒ’áƒáƒ›áƒáƒ áƒ”áƒáƒ‘áƒ˜áƒ¡ áƒ›áƒáƒ áƒ—áƒ•áƒ
+            პროდუქტების და საწყობის მდგომარეობის მართვა
           </p>
         </div>
         <div className="flex gap-2 flex-wrap items-center">
@@ -789,23 +789,23 @@ export default function Inventory() {
             onClick={handleRecalculate}
             disabled={isRecalculating}
             className="flex items-center gap-2 px-4 py-2 rounded-xl bg-card border border-border hover:bg-border text-sm font-medium text-foreground transition disabled:opacity-50"
-            title="WAC-áƒ˜áƒ¡ áƒ®áƒ”áƒšáƒáƒ®áƒšáƒ áƒ’áƒáƒ›áƒáƒ—áƒ•áƒšáƒ"
+            title="WAC-ის ხელახლა გამოთვლა"
           >
             {isRecalculating ? (
               <Loader2 size={14} className="animate-spin" />
             ) : (
               <TrendingUp size={14} />
             )}
-            áƒ’áƒáƒ“áƒáƒ—áƒ•áƒšáƒ
+            გადათვლა
           </button>
           <Button className="bg-card border border-border hover:bg-border text-foreground flex items-center gap-2">
-            <Download size={16} /> áƒ”áƒ¥áƒ¡áƒžáƒáƒ áƒ¢áƒ˜
+            <Download size={16} /> ექსპორტი
           </Button>
           <Button
             onClick={() => setIsFormOpen(!isFormOpen)}
             className="bg-primary hover:bg-primary-hover text-primary-foreground flex items-center gap-2"
           >
-            <Plus size={16} /> áƒáƒ®áƒáƒšáƒ˜ áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ˜
+            <Plus size={16} /> ახალი პროდუქტი
           </Button>
         </div>
       </div>
@@ -813,28 +813,28 @@ export default function Inventory() {
       {/* KPI CARDS */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
-          title="áƒ¡áƒáƒ”áƒ áƒ—áƒ áƒ¦áƒ˜áƒ áƒ”áƒ‘áƒ£áƒšáƒ”áƒ‘áƒ"
+          title="საერთო ღირებულება"
           value={formatCurrency(stats.totalValue)}
           icon={DollarSign}
           color="purple"
-          subtitle="WAC áƒ›áƒ”áƒ—áƒáƒ“áƒ˜áƒ—"
+          subtitle="WAC მეთოდით"
         />
         <KpiCard
-          title="áƒ¡áƒ£áƒš áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ˜"
+          title="სულ პროდუქტი"
           value={stats.totalProducts}
           icon={Boxes}
           color="blue"
-          subtitle="áƒ™áƒáƒ¢áƒáƒšáƒáƒ’áƒ¨áƒ˜"
+          subtitle="კატალოგში"
         />
         <KpiCard
-          title="áƒ“áƒáƒ‘áƒáƒšáƒ˜ áƒ›áƒáƒ áƒáƒ’áƒ˜"
+          title="დაბალი მარაგი"
           value={stats.lowStockCount}
           icon={AlertCircle}
           color="orange"
-          subtitle="áƒ›áƒ˜áƒœ. áƒ–áƒ¦áƒ•áƒ áƒ˜áƒ¡ áƒ¥áƒ•áƒ”áƒ›áƒáƒ—"
+          subtitle="მინ. ზღვრის ქვემოთ"
         />
         <KpiCard
-          title="áƒáƒ›áƒáƒ¬áƒ£áƒ áƒ£áƒšáƒ˜"
+          title="ამოწურული"
           value={stats.outOfStockCount}
           icon={Package}
           color="red"
@@ -850,7 +850,7 @@ export default function Inventory() {
               <div className="p-2 rounded-xl bg-primary/10 text-primary">
                 <Plus size={18} />
               </div>
-              <h3 className="text-lg font-bold">áƒáƒ®áƒáƒšáƒ˜ áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ˜</h3>
+              <h3 className="text-lg font-bold">ახალი პროდუქტი</h3>
             </div>
             <button
               onClick={() => setIsFormOpen(false)}
@@ -864,7 +864,7 @@ export default function Inventory() {
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="lg:col-span-2">
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                  áƒ“áƒáƒ¡áƒáƒ®áƒ”áƒšáƒ”áƒ‘áƒ <span className="text-red-400">*</span>
+                  დასახელება <span className="text-red-400">*</span>
                 </label>
                 <input
                   type="text"
@@ -873,7 +873,7 @@ export default function Inventory() {
                   className={`w-full bg-input border rounded-xl px-4 py-3 outline-none transition text-sm text-foreground ${
                     formErrors.name ? "border-red-500" : "border-border focus:border-primary/40"
                   }`}
-                  placeholder="áƒ›áƒáƒ’: áƒ™áƒáƒ™áƒ-áƒ™áƒáƒšáƒ 0.5áƒš"
+                  placeholder="მაგ: კოკა-კოლა 0.5ლ"
                   value={newProd.name}
                   onChange={(e) => {
                     setNewProd({ ...newProd, name: e.target.value });
@@ -888,28 +888,28 @@ export default function Inventory() {
 
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                  áƒ™áƒáƒ¢áƒ”áƒ’áƒáƒ áƒ˜áƒ
+                  კატეგორია
                 </label>
                 <input
                   type="text"
                   list="categories"
                   className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground transition"
-                  placeholder="áƒ›áƒáƒ’: áƒ¡áƒáƒ¡áƒ›áƒ”áƒšáƒ”áƒ‘áƒ˜"
+                  placeholder="მაგ: სასმელები"
                   value={newProd.category}
                   onChange={(e) => setNewProd({ ...newProd, category: e.target.value })}
                   disabled={submitting}
                 />
                 <datalist id="categories">
-                  <option value="áƒ¡áƒáƒ¡áƒ›áƒ”áƒšáƒ”áƒ‘áƒ˜" />
-                  <option value="áƒ¡áƒáƒ™áƒ•áƒ”áƒ‘áƒ˜" />
-                  <option value="áƒ¡áƒáƒáƒ¤áƒ˜áƒ¡áƒ”" />
-                  <option value="áƒ¡áƒ®áƒ•áƒ" />
+                  <option value="სასმელები" />
+                  <option value="საკვები" />
+                  <option value="საოფისე" />
+                  <option value="სხვა" />
                 </datalist>
               </div>
 
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                  áƒ”áƒ áƒ—áƒ”áƒ£áƒšáƒ˜
+                  ერთეული
                 </label>
                 <div className="relative">
                   <select
@@ -931,7 +931,7 @@ export default function Inventory() {
 
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                  áƒ¡áƒáƒ‘áƒáƒ–áƒ áƒ¤áƒáƒ¡áƒ˜ (GEL) <span className="text-red-400">*</span>
+                  საბაზო ფასი (GEL) <span className="text-red-400">*</span>
                 </label>
                 <input
                   type="number"
@@ -954,10 +954,10 @@ export default function Inventory() {
                 )}
               </div>
 
-              {newProd.unit !== "áƒ›áƒáƒ›áƒ¡áƒáƒ®áƒ£áƒ áƒ”áƒ‘áƒ" && (
+              {newProd.unit !== "მომსახურება" && (
                 <div>
                   <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                    áƒ›áƒ˜áƒœ. áƒ›áƒáƒ áƒáƒ’áƒ˜
+                    მინ. მარაგი
                   </label>
                   <input
                     type="number"
@@ -974,12 +974,12 @@ export default function Inventory() {
 
               <div className="lg:col-span-2">
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                  áƒáƒ¦áƒ¬áƒ”áƒ áƒ
+                  აღწერა
                 </label>
                 <textarea
                   rows={2}
                   className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground resize-none transition"
-                  placeholder="áƒ›áƒáƒ™áƒšáƒ” áƒáƒ¦áƒ¬áƒ”áƒ áƒ..."
+                  placeholder="მოკლე აღწერა..."
                   value={newProd.description}
                   onChange={(e) => setNewProd({ ...newProd, description: e.target.value })}
                   disabled={submitting}
@@ -989,7 +989,7 @@ export default function Inventory() {
 
             <p className="text-[11px] text-muted-foreground/70 flex items-center gap-1.5">
               <Info size={12} />
-              áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ˜ áƒ“áƒáƒ”áƒ›áƒáƒ¢áƒ”áƒ‘áƒ qty=0-áƒ˜áƒ—. áƒ›áƒáƒ áƒáƒ’áƒ˜ áƒ¨áƒ”áƒ˜áƒ•áƒ¡áƒ”áƒ‘áƒ áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ”áƒ‘áƒ˜áƒ“áƒáƒœ.
+              პროდუქტი დაემატება qty=0-ით. მარაგი შეივსება შესყიდვებიდან.
             </p>
 
             {formErrors.submit && (
@@ -1005,7 +1005,7 @@ export default function Inventory() {
                 disabled={submitting}
                 className="bg-surface border border-border hover:bg-border text-muted-foreground"
               >
-                áƒ’áƒáƒ£áƒ¥áƒ›áƒ”áƒ‘áƒ
+                გაუქმება
               </Button>
               <Button
                 type="submit"
@@ -1017,7 +1017,7 @@ export default function Inventory() {
                 ) : (
                   <Plus size={14} />
                 )}
-                {submitting ? "áƒ›áƒáƒ¢áƒ”áƒ‘áƒ..." : "áƒ“áƒáƒ›áƒáƒ¢áƒ”áƒ‘áƒ"}
+                {submitting ? "მატება..." : "დამატება"}
               </Button>
             </div>
           </form>
@@ -1033,7 +1033,7 @@ export default function Inventory() {
           />
           <input
             type="text"
-            placeholder="áƒ«áƒ”áƒ‘áƒœáƒ áƒ¡áƒáƒ®áƒ”áƒšáƒ˜áƒ—, áƒ™áƒáƒ¢áƒ”áƒ’áƒáƒ áƒ˜áƒ˜áƒ—..."
+            placeholder="ძებნა სახელით, კატეგორიით..."
             className="w-full bg-card border border-border rounded-xl py-2.5 pl-11 pr-4 outline-none focus:border-primary/40 text-sm text-foreground"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -1044,7 +1044,7 @@ export default function Inventory() {
             onClick={() => setSearchTerm("")}
             className="bg-card border border-border hover:bg-border text-muted-foreground flex items-center gap-2"
           >
-            <FilterX size={14} /> áƒ’áƒáƒ¡áƒ£áƒ¤áƒ—áƒáƒ•áƒ”áƒ‘áƒ
+            <FilterX size={14} /> გასუფთავება
           </Button>
         )}
       </div>
@@ -1056,12 +1056,12 @@ export default function Inventory() {
             <thead className="bg-surface border-b border-border">
               <tr>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">#</th>
-                <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ˜</th>
-                <th className="px-6 py-4 text-center text-[11px] uppercase font-bold text-muted-foreground tracking-widest">áƒ”áƒ áƒ—áƒ”áƒ£áƒšáƒ˜</th>
-                <th className="px-6 py-4 text-center text-[11px] uppercase font-bold text-muted-foreground tracking-widest">áƒ›áƒáƒ áƒáƒ’áƒ˜</th>
-                <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">WAC áƒ¤áƒáƒ¡áƒ˜</th>
-                <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">áƒ¯áƒáƒ›áƒ£áƒ áƒ˜ áƒ¦áƒ˜áƒ .</th>
-                <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">áƒ›áƒáƒ¥áƒ›áƒ”áƒ“áƒ”áƒ‘áƒ</th>
+                <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">პროდუქტი</th>
+                <th className="px-6 py-4 text-center text-[11px] uppercase font-bold text-muted-foreground tracking-widest">ერთეული</th>
+                <th className="px-6 py-4 text-center text-[11px] uppercase font-bold text-muted-foreground tracking-widest">მარაგი</th>
+                <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">WAC ფასი</th>
+                <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">ჯამური ღირ.</th>
+                <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">მოქმედება</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -1111,7 +1111,7 @@ export default function Inventory() {
                           </div>
                           {product.hasAdditionalCosts && (
                             <div className="text-[10px] text-blue-400 flex items-center justify-end gap-1 mt-0.5">
-                              <Info size={10} /> +áƒ®áƒáƒ áƒ¯áƒ˜
+                              <Info size={10} /> +ხარჯი
                             </div>
                           )}
                         </div>
@@ -1122,7 +1122,7 @@ export default function Inventory() {
                             {formatCurrency(totalVal)}
                           </span>
                         ) : (
-                          <span className="text-muted-foreground/30">â€”</span>
+                          <span className="text-muted-foreground/30">—</span>
                         )}
                       </td>
                       <td className="px-6 py-4">
@@ -1130,28 +1130,28 @@ export default function Inventory() {
                           <button
                             onClick={() => setHistoryProduct(product)}
                             className="p-2 text-muted-foreground hover:text-primary hover:bg-surface rounded-lg transition"
-                            title="áƒ˜áƒ¡áƒ¢áƒáƒ áƒ˜áƒ"
+                            title="ისტორია"
                           >
                             <History size={14} />
                           </button>
                           <button
                             onClick={() => {}}
                             className="hidden"
-                            title="áƒ›áƒáƒ áƒáƒ’áƒ˜áƒ¡ áƒ™áƒáƒ áƒ”áƒ¥áƒªáƒ˜áƒ"
+                            title="მარაგის კორექცია"
                           >
                             {null}
                           </button>
                           <button
                             onClick={() => openEditModal(product)}
                             className="p-2 text-muted-foreground hover:text-yellow-400 hover:bg-surface rounded-lg transition"
-                            title="áƒ áƒ”áƒ“áƒáƒ¥áƒ¢áƒ˜áƒ áƒ”áƒ‘áƒ"
+                            title="რედაქტირება"
                           >
                             <Edit2 size={14} />
                           </button>
                           <button
                             onClick={() => setDeleteConfirm(product)}
                             className="p-2 text-muted-foreground hover:text-red-400 hover:bg-surface rounded-lg transition"
-                            title="áƒ¬áƒáƒ¨áƒšáƒ"
+                            title="წაშლა"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -1167,15 +1167,15 @@ export default function Inventory() {
                       <Package size={40} className="opacity-20" />
                       <p className="text-sm">
                         {searchTerm
-                          ? `"${searchTerm}"-áƒ˜áƒ— áƒ›áƒáƒœáƒáƒªáƒ”áƒ›áƒ”áƒ‘áƒ˜ áƒáƒ  áƒ›áƒáƒ˜áƒ«áƒ”áƒ‘áƒœáƒ`
-                          : "áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ”áƒ‘áƒ˜ áƒáƒ  áƒáƒ áƒ˜áƒ¡ áƒ“áƒáƒ›áƒáƒ¢áƒ”áƒ‘áƒ£áƒšáƒ˜"}
+                          ? `"${searchTerm}"-ით მონაცემები არ მოიძებნა`
+                          : "პროდუქტები არ არის დამატებული"}
                       </p>
                       {!searchTerm && (
                         <Button
                           onClick={() => setIsFormOpen(true)}
                           className="bg-primary hover:bg-primary-hover mt-2"
                         >
-                          <Plus size={14} className="mr-2" /> áƒžáƒ˜áƒ áƒ•áƒ”áƒšáƒ˜ áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ˜
+                          <Plus size={14} className="mr-2" /> პირველი პროდუქტი
                         </Button>
                       )}
                     </div>
@@ -1186,7 +1186,7 @@ export default function Inventory() {
             <tfoot className="bg-surface/50 border-t border-border">
               <tr>
                 <td colSpan="5" className="px-6 py-4 text-right text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                  áƒ¡áƒáƒ”áƒ áƒ—áƒ áƒ¦áƒ˜áƒ áƒ”áƒ‘áƒ£áƒšáƒ”áƒ‘áƒ ({stats.totalProducts} áƒžáƒ áƒáƒ“.):
+                  საერთო ღირებულება ({stats.totalProducts} პროდ.):
                 </td>
                 <td className="px-6 py-4 text-right">
                   <span className="font-mono font-black text-primary text-lg">
@@ -1202,7 +1202,7 @@ export default function Inventory() {
         {filteredProducts.length > 0 && (
           <div className="flex flex-col md:flex-row items-center justify-between gap-3 px-6 py-4 border-t border-border">
             <span className="text-xs text-muted-foreground">
-              áƒœáƒáƒ©áƒ•áƒ”áƒœáƒ”áƒ‘áƒ˜áƒ {(currentPage - 1) * ITEMS_PER_PAGE + 1}-
+              ნაჩვენებია {(currentPage - 1) * ITEMS_PER_PAGE + 1}-
               {Math.min(currentPage * ITEMS_PER_PAGE, filteredProducts.length)} /{" "}
               {filteredProducts.length}
             </span>
@@ -1267,9 +1267,9 @@ export default function Inventory() {
                   <Edit2 size={18} />
                 </div>
                 <div>
-                  <h3 className="text-lg font-bold text-foreground">áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ˜áƒ¡ áƒ áƒ”áƒ“áƒáƒ¥áƒ¢áƒ˜áƒ áƒ”áƒ‘áƒ</h3>
+                  <h3 className="text-lg font-bold text-foreground">პროდუქტის რედაქტირება</h3>
                   <p className="text-[10px] text-muted-foreground font-mono">
-                    SKU: {editingProduct.sku || "â€”"}
+                    SKU: {editingProduct.sku || "—"}
                   </p>
                 </div>
               </div>
@@ -1286,7 +1286,7 @@ export default function Inventory() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="md:col-span-2">
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                  áƒ“áƒáƒ¡áƒáƒ®áƒ”áƒšáƒ”áƒ‘áƒ <span className="text-red-400">*</span>
+                  დასახელება <span className="text-red-400">*</span>
                 </label>
                 <input
                   type="text"
@@ -1309,7 +1309,7 @@ export default function Inventory() {
 
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                  SKU / áƒ™áƒáƒ“áƒ˜
+                  SKU / კოდი
                 </label>
                 <input
                   type="text"
@@ -1322,7 +1322,7 @@ export default function Inventory() {
 
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                  áƒ”áƒ áƒ—áƒ”áƒ£áƒšáƒ˜
+                  ერთეული
                 </label>
                 <div className="relative">
                   <select
@@ -1344,7 +1344,7 @@ export default function Inventory() {
 
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                  áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ˜áƒ¡ áƒ¤áƒáƒ¡áƒ˜ (GEL) <span className="text-red-400">*</span>
+                  შესყიდვის ფასი (GEL) <span className="text-red-400">*</span>
                 </label>
                 <input
                   type="number"
@@ -1368,7 +1368,7 @@ export default function Inventory() {
 
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                  áƒ’áƒáƒ§áƒ˜áƒ“áƒ•áƒ˜áƒ¡ áƒ¤áƒáƒ¡áƒ˜ (GEL)
+                  გაყიდვის ფასი (GEL)
                 </label>
                 <input
                   type="number"
@@ -1388,7 +1388,7 @@ export default function Inventory() {
 
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                  áƒ›áƒáƒ áƒáƒ’áƒ˜
+                  მარაგი
                 </label>
                 <input
                   type="number"
@@ -1420,7 +1420,7 @@ export default function Inventory() {
                 disabled={submitting}
                 className="bg-surface border border-border hover:bg-border text-muted-foreground"
               >
-                áƒ’áƒáƒ£áƒ¥áƒ›áƒ”áƒ‘áƒ
+                გაუქმება
               </Button>
               <Button
                 type="submit"
@@ -1432,7 +1432,7 @@ export default function Inventory() {
                 ) : (
                   <Edit2 size={14} />
                 )}
-                {submitting ? "áƒ˜áƒœáƒáƒ®áƒ”áƒ‘áƒ..." : "áƒ’áƒáƒœáƒáƒ®áƒšáƒ”áƒ‘áƒ"}
+                {submitting ? "ინახება..." : "განახლება"}
               </Button>
             </div>
           </form>
@@ -1451,10 +1451,10 @@ export default function Inventory() {
                 <AlertCircle className="text-red-400" size={24} />
               </div>
               <div>
-                <h3 className="font-bold text-foreground">áƒ“áƒáƒáƒ“áƒáƒ¡áƒ¢áƒ£áƒ áƒ”áƒ— áƒ¬áƒáƒ¨áƒšáƒ</h3>
+                <h3 className="font-bold text-foreground">დაადასტურეთ წაშლა</h3>
                 <p className="text-sm text-muted-foreground mt-1">
-                  áƒ“áƒáƒ áƒ¬áƒ›áƒ£áƒœáƒ”áƒ‘áƒ£áƒšáƒ˜ áƒ®áƒáƒ áƒ—, áƒ áƒáƒ› áƒ’áƒ¡áƒ£áƒ áƒ—{" "}
-                  <strong className="text-foreground">{deleteConfirm.name}</strong>-áƒ˜áƒ¡ áƒ¬áƒáƒ¨áƒšáƒ?
+                  დარწმუნებული ხართ, რომ გსურთ{" "}
+                  <strong className="text-foreground">{deleteConfirm.name}</strong>-ის წაშლა?
                 </p>
               </div>
             </div>
@@ -1463,13 +1463,13 @@ export default function Inventory() {
                 onClick={() => setDeleteConfirm(null)}
                 className="bg-surface border border-border hover:bg-border text-muted-foreground"
               >
-                áƒ’áƒáƒ£áƒ¥áƒ›áƒ”áƒ‘áƒ
+                გაუქმება
               </Button>
               <Button
                 onClick={confirmDelete}
                 className="bg-danger hover:bg-danger/90 text-primary-foreground border-danger"
               >
-                áƒ¬áƒáƒ¨áƒšáƒ
+                წაშლა
               </Button>
             </div>
           </div>

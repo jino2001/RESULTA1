@@ -1,4 +1,4 @@
-﻿import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback, useEffect } from "react";
 import {
   Plus,
   Trash2,
@@ -31,7 +31,7 @@ import {
   normalizePaymentStatus,
 } from "../utils/paymentStatus";
 
-/* â”€â”€â”€â”€â”€ UTILS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ───── UTILS ───────────────────────────────────────────── */
 const parseNumber = (value, fallback = 0) => {
   const num = typeof value === "number" ? value : parseFloat(value);
   return isNaN(num) ? fallback : num;
@@ -114,13 +114,13 @@ const createEmptyItemRow = () => ({
 });
 
 const formatCurrency = (v = 0) =>
-  `â‚¾ ${Number(v || 0).toLocaleString(undefined, {
+  `₾ ${Number(v || 0).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 
 const formatDate = (dateString) => {
-  if (!dateString) return "â€”";
+  if (!dateString) return "—";
   try {
     return new Date(dateString).toLocaleDateString("ka-GE", {
       year: "numeric", month: "short", day: "numeric",
@@ -132,15 +132,15 @@ const formatDate = (dateString) => {
 
 const validatePurchaseForm = (formData) => {
   const errors = {};
-  if (!formData.vendor?.trim()) errors.vendor = "áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒ”áƒšáƒ˜ áƒáƒ£áƒªáƒ˜áƒšáƒ”áƒ‘áƒ”áƒšáƒ˜áƒ";
-  if (!formData.date) errors.date = "áƒ—áƒáƒ áƒ˜áƒ¦áƒ˜ áƒáƒ£áƒªáƒ˜áƒšáƒ”áƒ‘áƒ”áƒšáƒ˜áƒ";
+  if (!formData.vendor?.trim()) errors.vendor = "მომწოდებელი აუცილებელია";
+  if (!formData.date) errors.date = "თარიღი აუცილებელია";
   const validItems = (formData.items || []).filter((item) => {
     const hasProduct = Boolean(getItemProductId(item)) || Boolean(getItemName(item).trim());
     const hasQty = getItemQuantity(item) > 0;
     const hasPrice = getItemUnitPrice(item) >= 0;
     return hasProduct && hasQty && hasPrice;
   });
-  if (validItems.length === 0) errors.items = "áƒ›áƒ˜áƒœáƒ˜áƒ›áƒ£áƒ› áƒ”áƒ áƒ—áƒ˜ áƒ•áƒáƒšáƒ˜áƒ“áƒ£áƒ áƒ˜ áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ˜ áƒáƒ£áƒªáƒ˜áƒšáƒ”áƒ‘áƒ”áƒšáƒ˜áƒ";
+  if (validItems.length === 0) errors.items = "მინიმუმ ერთი ვალიდური პროდუქტი აუცილებელია";
   return errors;
 };
 
@@ -167,7 +167,7 @@ const getAvatarColor = (str) => {
   return AVATAR_COLORS[str.charCodeAt(0) % AVATAR_COLORS.length];
 };
 
-/* â”€â”€â”€â”€â”€ KPI CARD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+/* ───── KPI CARD ────────────────────────────────────────── */
 function KpiCard({ title, value, subtitle, icon: Icon, color = "purple", change }) {
   const colorMap = {
     green:  { bg: "bg-green-500/10",  text: "text-success" },
@@ -236,7 +236,7 @@ export default function Purchases() {
       id: p.id,
       name: p.name,
       sku: p.sku,
-      unit: p.unit || "áƒªáƒáƒšáƒ˜",
+      unit: p.unit || "ცალი",
       purchasePrice: parseNumber(p.purchasePrice ?? p.purchase_price ?? p.costPrice ?? p.price, 0),
       salePrice: parseNumber(p.salePrice ?? p.sale_price ?? p.price, 0),
       stockQuantity: parseNumber(p.stockQuantity ?? p.stock_quantity ?? p.qty ?? p.quantity, 0),
@@ -261,7 +261,7 @@ export default function Purchases() {
     return formData.items.reduce((sum, item) => sum + calculateItemTotal(item), 0);
   }, [formData.items, calculateItemTotal]);
 
-  /* â”€â”€â”€â”€â”€ FILTER + SORT â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* ───── FILTER + SORT ─────────────────────────────────── */
   const filtered = useMemo(() => {
     const term = query.toLowerCase().trim();
     let result = purchases;
@@ -284,7 +284,7 @@ export default function Purchases() {
 
   useEffect(() => { setCurrentPage(1); }, [query]);
 
-  /* â”€â”€â”€â”€â”€ STATS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* ───── STATS ─────────────────────────────────────────── */
   const stats = useMemo(() => {
     const now = new Date();
     const thisMonth = now.toISOString().slice(0, 7);
@@ -313,7 +313,7 @@ export default function Purchases() {
     };
   }, [purchases]);
 
-  /* â”€â”€â”€â”€â”€ FORM HANDLERS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
+  /* ───── FORM HANDLERS ─────────────────────────────────── */
   const resetForm = useCallback(() => {
     setFormData(createInitialFormData());
     setEditingId(null);
@@ -373,7 +373,7 @@ export default function Purchases() {
             product: selectedProduct.name,
             name: selectedProduct.name,
             description: selectedProduct.name,
-            unit: selectedProduct.unit || "áƒªáƒáƒšáƒ˜",
+            unit: selectedProduct.unit || "ცალი",
             qty: quantity,
             quantity,
             price: unitPrice,
@@ -633,7 +633,7 @@ export default function Purchases() {
       closeModal();
     } catch (err) {
       console.error("Failed to save purchase:", err);
-      setFormErrors({ submit: "áƒ¨áƒ”áƒªáƒ“áƒáƒ›áƒ áƒ¨áƒ”áƒœáƒáƒ®áƒ•áƒ˜áƒ¡áƒáƒ¡. áƒ¡áƒªáƒáƒ“áƒ”áƒ— áƒ®áƒ”áƒšáƒáƒ®áƒšáƒ." });
+      setFormErrors({ submit: "შეცდომა შენახვისას. სცადეთ ხელახლა." });
     } finally {
       setSubmitting(false);
     }
@@ -671,18 +671,18 @@ export default function Purchases() {
       {/* HEADER */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ”áƒ‘áƒ˜</h1>
-          <p className="text-sm text-muted-foreground mt-1">áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ”áƒ‘áƒ˜áƒ¡ áƒ›áƒáƒ áƒ—áƒ•áƒ áƒ“áƒ áƒ™áƒáƒœáƒ¢áƒ áƒáƒšáƒ˜</p>
+          <h1 className="text-3xl font-bold tracking-tight">შესყიდვები</h1>
+          <p className="text-sm text-muted-foreground mt-1">შესყიდვების მართვა და კონტროლი</p>
         </div>
         <div className="flex gap-2 flex-wrap">
           <Button className="bg-card border border-border hover:bg-border text-foreground flex items-center gap-2">
-            <Download size={16} /> áƒ”áƒ¥áƒ¡áƒžáƒáƒ áƒ¢áƒ˜
+            <Download size={16} /> ექსპორტი
           </Button>
           <Button
             onClick={openNewPurchaseModal}
             className="bg-primary hover:bg-primary-hover text-primary-foreground flex items-center gap-2"
           >
-            <Plus size={16} /> áƒáƒ®áƒáƒšáƒ˜ áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ
+            <Plus size={16} /> ახალი შესყიდვა
           </Button>
         </div>
       </div>
@@ -690,37 +690,37 @@ export default function Purchases() {
       {/* KPI CARDS */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
-          title="áƒ¡áƒ£áƒš áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ”áƒ‘áƒ˜"
+          title="სულ შესყიდვები"
           value={formatCurrency(stats.total)}
           icon={ShoppingBag}
           color="blue"
-          subtitle={`${stats.count} áƒáƒžáƒ”áƒ áƒáƒªáƒ˜áƒ`}
+          subtitle={`${stats.count} ოპერაცია`}
         />
         <KpiCard
-          title="áƒáƒ› áƒ—áƒ•áƒ”áƒ¨áƒ˜"
+          title="ამ თვეში"
           value={formatCurrency(stats.thisMonth)}
           icon={Wallet}
           color="orange"
           subtitle={
             stats.change !== 0
-              ? `${stats.change > 0 ? "+" : ""}${stats.change.toFixed(1)}% áƒ¬áƒ˜áƒœáƒ áƒ—áƒ•áƒ˜áƒ“áƒáƒœ`
-              : "áƒ¬áƒ˜áƒœáƒ áƒ—áƒ•áƒ”áƒ¡áƒ—áƒáƒœ áƒ¨áƒ”áƒ“áƒáƒ áƒ”áƒ‘áƒ˜áƒ—"
+              ? `${stats.change > 0 ? "+" : ""}${stats.change.toFixed(1)}% წინა თვიდან`
+              : "წინა თვესთან შედარებით"
           }
           change={stats.change}
         />
         <KpiCard
-          title="áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒšáƒ”áƒ‘áƒ˜"
+          title="მომწოდებლები"
           value={stats.uniqueVendors}
           icon={Truck}
           color="red"
-          subtitle="áƒ£áƒœáƒ˜áƒ™áƒáƒšáƒ£áƒ áƒ˜"
+          subtitle="უნიკალური"
         />
         <KpiCard
-          title="áƒ¡áƒáƒ¨áƒ£áƒáƒšáƒ áƒ¦áƒ˜áƒ áƒ”áƒ‘áƒ£áƒšáƒ”áƒ‘áƒ"
+          title="საშუალო ღირებულება"
           value={formatCurrency(stats.avgAmount)}
           icon={TrendingUp}
           color="purple"
-          subtitle="áƒ—áƒ˜áƒ—áƒ áƒáƒžáƒ”áƒ áƒáƒªáƒ˜áƒ"
+          subtitle="თითო ოპერაცია"
         />
       </div>
 
@@ -733,7 +733,7 @@ export default function Purchases() {
           />
           <input
             type="text"
-            placeholder="áƒ«áƒ”áƒ‘áƒœáƒ..."
+            placeholder="ძებნა..."
             className="w-full bg-input border border-border rounded-xl py-2.5 pl-11 pr-4 outline-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10 text-sm text-foreground placeholder:text-subtle"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -744,7 +744,7 @@ export default function Purchases() {
             onClick={() => setQuery("")}
             className="bg-card border border-border hover:bg-border text-muted-foreground flex items-center gap-2"
           >
-            <FilterX size={14} /> áƒ’áƒáƒ¡áƒ£áƒ¤áƒ—áƒáƒ•áƒ”áƒ‘áƒ
+            <FilterX size={14} /> გასუფთავება
           </Button>
         )}
       </div>
@@ -756,28 +756,28 @@ export default function Purchases() {
             <thead className="bg-surface border-b border-border">
               <tr>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ˜áƒ¡ ID
+                  შესყიდვის ID
                 </th>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒ”áƒšáƒ˜
+                  მომწოდებელი
                 </th>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ”áƒ‘áƒ˜
+                  პროდუქტები
                 </th>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  áƒáƒžáƒ”áƒ áƒáƒªáƒ˜áƒ˜áƒ¡ áƒ—áƒáƒ áƒ˜áƒ¦áƒ˜
+                  ოპერაციის თარიღი
                 </th>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  áƒáƒ¡áƒáƒ®áƒ•áƒ˜áƒ¡ áƒ—áƒáƒ áƒ˜áƒ¦áƒ˜
+                  ასახვის თარიღი
                 </th>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  áƒ¨áƒ”áƒœáƒ˜áƒ¨áƒ•áƒœáƒ
+                  შენიშვნა
                 </th>
                 <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  áƒ—áƒáƒœáƒ®áƒ
+                  თანხა
                 </th>
                 <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  áƒ›áƒáƒ¥áƒ›áƒ”áƒ“áƒ”áƒ‘áƒ
+                  მოქმედება
                 </th>
               </tr>
             </thead>
@@ -789,15 +789,15 @@ export default function Purchases() {
                       <Package size={40} className="opacity-20" />
                       <p className="text-sm">
                         {query
-                          ? "áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ áƒáƒ  áƒ›áƒáƒ˜áƒ«áƒ”áƒ‘áƒœáƒ"
-                          : "áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ”áƒ‘áƒ˜ áƒ¯áƒ”áƒ  áƒáƒ  áƒáƒ áƒ˜áƒ¡ áƒ“áƒáƒ›áƒáƒ¢áƒ”áƒ‘áƒ£áƒšáƒ˜"}
+                          ? "შესყიდვა არ მოიძებნა"
+                          : "შესყიდვები ჯერ არ არის დამატებული"}
                       </p>
                       {!query && (
                         <Button
                           onClick={openNewPurchaseModal}
                           className="bg-primary hover:bg-primary-hover mt-2"
                         >
-                          <Plus size={14} className="mr-2" /> áƒžáƒ˜áƒ áƒ•áƒ”áƒšáƒ˜ áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ
+                          <Plus size={14} className="mr-2" /> პირველი შესყიდვა
                         </Button>
                       )}
                     </div>
@@ -805,7 +805,7 @@ export default function Purchases() {
                 </tr>
               ) : (
                 paginatedItems.map((p) => {
-                  const vendorName = p.vendor || "áƒ£áƒªáƒœáƒáƒ‘áƒ˜";
+                  const vendorName = p.vendor || "უცნობი";
                   const initial = (vendorName?.[0] || "?").toUpperCase();
                   const avatar = getAvatarColor(vendorName);
 
@@ -834,7 +834,7 @@ export default function Purchases() {
                         <div className="flex items-center gap-2">
                           <Package size={12} className="text-muted-foreground/50 shrink-0" />
                           <span className="text-sm text-muted-foreground">
-                            {p.items?.length || 0} áƒ“áƒáƒ¡áƒáƒ®.
+                            {p.items?.length || 0} დასახ.
                           </span>
                         </div>
                       </td>
@@ -849,7 +849,7 @@ export default function Purchases() {
                       </td>
 
                       <td className="px-6 py-4 text-xs text-muted-foreground/70 font-mono whitespace-nowrap">
-                        {p.createdAt ? formatDate(p.createdAt) : "â€”"}
+                        {p.createdAt ? formatDate(p.createdAt) : "—"}
                       </td>
 
                       <td className="px-6 py-4 max-w-[200px]">
@@ -859,7 +859,7 @@ export default function Purchases() {
                             <span className="truncate">{p.comment}</span>
                           </div>
                         ) : (
-                          <span className="text-muted-foreground/30">â€”</span>
+                          <span className="text-muted-foreground/30">—</span>
                         )}
                       </td>
 
@@ -870,25 +870,25 @@ export default function Purchases() {
                       </td>
 
                       <td className="px-6 py-4">
-                        <div className="flex justify-end items-center gap-1 opacity-0 group-hover:opacity-100 transition">
+                        <div className="flex justify-end items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition">
                           <button
                             onClick={() => handleView(p)}
                             className="p-2 text-muted-foreground hover:text-foreground hover:bg-surface rounded-lg transition"
-                            title="áƒœáƒáƒ®áƒ•áƒ"
+                            title="ნახვა"
                           >
                             <Eye size={14} />
                           </button>
                           <button
                             onClick={() => handleEdit(p)}
                             className="p-2 text-muted-foreground hover:text-warning hover:bg-surface rounded-lg transition"
-                            title="áƒ áƒ”áƒ“áƒáƒ¥áƒ¢áƒ˜áƒ áƒ”áƒ‘áƒ"
+                            title="რედაქტირება"
                           >
                             <Edit2 size={14} />
                           </button>
                           <button
                             onClick={() => handleDeleteClick(p)}
                             className="p-2 text-muted-foreground hover:text-danger hover:bg-surface rounded-lg transition"
-                            title="áƒ¬áƒáƒ¨áƒšáƒ"
+                            title="წაშლა"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -906,7 +906,7 @@ export default function Purchases() {
         {filtered.length > 0 && (
           <div className="flex flex-col md:flex-row items-center justify-between gap-3 px-6 py-4 border-t border-border">
             <span className="text-xs text-muted-foreground">
-              áƒœáƒáƒ©áƒ•áƒ”áƒœáƒ”áƒ‘áƒ˜áƒ {(currentPage - 1) * ITEMS_PER_PAGE + 1}-
+              ნაჩვენებია {(currentPage - 1) * ITEMS_PER_PAGE + 1}-
               {Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)} /{" "}
               {filtered.length}
             </span>
@@ -974,10 +974,10 @@ export default function Purchases() {
                 <div>
                   <h3 className="text-lg font-bold">
                     {isViewMode
-                      ? "áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ˜áƒ¡ áƒ“áƒ”áƒ¢áƒáƒšáƒ”áƒ‘áƒ˜"
+                      ? "შესყიდვის დეტალები"
                       : editingId
-                      ? "áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ˜áƒ¡ áƒ áƒ”áƒ“áƒáƒ¥áƒ¢áƒ˜áƒ áƒ”áƒ‘áƒ"
-                      : "áƒáƒ®áƒáƒšáƒ˜ áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ"}
+                      ? "შესყიდვის რედაქტირება"
+                      : "ახალი შესყიდვა"}
                   </h3>
                   <p className="text-[10px] text-muted-foreground font-mono">
                     PUR-{editingId ? String(editingId).slice(-8).toUpperCase() : "NEW"}
@@ -998,7 +998,7 @@ export default function Purchases() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                    áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒ”áƒšáƒ˜ <span className="text-danger">*</span>
+                    მომწოდებელი <span className="text-danger">*</span>
                   </label>
                   {isViewMode ? (
                     <div className="flex items-center gap-2 p-3 bg-surface rounded-xl border border-border">
@@ -1024,7 +1024,7 @@ export default function Purchases() {
                         }}
                         disabled={submitting}
                       >
-                        <option value="">áƒáƒ˜áƒ áƒ©áƒ˜áƒ”áƒ— áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒ”áƒšáƒ˜</option>
+                        <option value="">აირჩიეთ მომწოდებელი</option>
                         {vendorOptions.map((v) => (
                           <option key={v.id} value={v.id}>{v.name}</option>
                         ))}
@@ -1037,7 +1037,7 @@ export default function Purchases() {
                 </div>
                 <div>
                   <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                    áƒáƒžáƒ”áƒ áƒáƒªáƒ˜áƒ˜áƒ¡ áƒ—áƒáƒ áƒ˜áƒ¦áƒ˜ <span className="text-danger">*</span>
+                    ოპერაციის თარიღი <span className="text-danger">*</span>
                   </label>
                   {isViewMode ? (
                     <div className="flex items-center gap-2 p-3 bg-surface rounded-xl border border-border">
@@ -1069,7 +1069,7 @@ export default function Purchases() {
 
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                  áƒ’áƒáƒ“áƒáƒ®áƒ“áƒ˜áƒ¡ áƒ¡áƒ¢áƒáƒ¢áƒ£áƒ¡áƒ˜
+                  გადახდის სტატუსი
                 </label>
                 {isViewMode ? (
                   <div className={`inline-flex rounded-full border px-3 py-2 text-xs font-bold ${getPaymentStatusClassName(formData.paymentStatus)}`}>
@@ -1082,8 +1082,8 @@ export default function Purchases() {
                     onChange={(e) => setFormData({ ...formData, paymentStatus: e.target.value })}
                     disabled={submitting}
                   >
-                    <option value="paid">áƒ’áƒáƒ“áƒáƒ®áƒ“áƒ˜áƒšáƒ˜</option>
-                    <option value="payable">áƒ’áƒáƒ“áƒáƒ¡áƒáƒ®áƒ“áƒ”áƒšáƒ˜</option>
+                    <option value="paid">გადახდილი</option>
+                    <option value="payable">გადასახდელი</option>
                   </select>
                 )}
               </div>
@@ -1092,7 +1092,7 @@ export default function Purchases() {
               <div className="space-y-3">
                 <div className="flex justify-between items-center">
                   <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider">
-                    áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ”áƒ‘áƒ˜ {formErrors.items && <span className="text-danger">*</span>}
+                    პროდუქტები {formErrors.items && <span className="text-danger">*</span>}
                   </label>
                   {!isViewMode && (
                     <button
@@ -1101,7 +1101,7 @@ export default function Purchases() {
                       className="inline-flex items-center gap-1 rounded-lg border border-primary/20 bg-primary/10 px-2.5 py-1.5 text-xs text-primary hover:bg-primary/15 hover:border-primary/35 font-bold disabled:opacity-50 disabled:cursor-not-allowed"
                       disabled={submitting}
                     >
-                      <PlusCircle size={12} /> áƒ“áƒáƒ›áƒáƒ¢áƒ”áƒ‘áƒ
+                      <PlusCircle size={12} /> დამატება
                     </button>
                   )}
                 </div>
@@ -1127,7 +1127,7 @@ export default function Purchases() {
                               onChange={(e) => handleItemChange(index, "item", e.target.value)}
                               disabled={submitting}
                             >
-                              <option value="">áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ˜</option>
+                              <option value="">პროდუქტი</option>
                               {inventoryOptions.map((p) => (
                                 <option key={p.id} value={p.id} className="bg-surface">
                                   {p.name} ({p.unit})
@@ -1138,14 +1138,14 @@ export default function Purchases() {
                         </div>
                         <div className="md:col-span-2 text-center">
                           {isViewMode ? (
-                            <div className="text-xs font-mono text-muted-foreground">{parseNumber(item.qty)} áƒ”áƒ áƒ—.</div>
+                            <div className="text-xs font-mono text-muted-foreground">{parseNumber(item.qty)} ერთ.</div>
                           ) : (
                             <input
                               required
                               type="number"
                               step="0.01"
                               min="0"
-                              placeholder="áƒ áƒáƒáƒ“."
+                              placeholder="რაოდ."
                               className="w-full rounded-xl border border-border bg-input px-3 py-2.5 text-sm font-mono outline-none text-center text-foreground placeholder:text-subtle transition focus:border-primary/50 focus:ring-2 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-60"
                               value={item.qty ?? 1}
                               onChange={(e) => handleItemChange(index, "qty", parseNumber(e.target.value, 1))}
@@ -1156,7 +1156,7 @@ export default function Purchases() {
                         <div className="md:col-span-2 text-right">
                           {isViewMode ? (
                             <div className="text-sm font-mono text-danger">
-                              â‚¾{parseNumber(item.price).toFixed(2)}
+                              ₾{parseNumber(item.price).toFixed(2)}
                             </div>
                           ) : (
                             <input
@@ -1164,7 +1164,7 @@ export default function Purchases() {
                               type="number"
                               step="0.01"
                               min="0"
-                              placeholder="áƒ¤áƒáƒ¡áƒ˜"
+                              placeholder="ფასი"
                               className="w-full rounded-xl border border-border bg-input px-3 py-2.5 text-sm font-mono outline-none text-right text-foreground placeholder:text-subtle transition focus:border-primary/50 focus:ring-2 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-60"
                               value={item.price ?? 0}
                               onChange={(e) => handleItemChange(index, "price", parseNumber(e.target.value, 0))}
@@ -1180,7 +1180,7 @@ export default function Purchases() {
                               className="inline-flex items-center gap-1 rounded-lg border border-info/20 bg-info/10 px-2.5 py-2 text-[10px] text-info hover:bg-info/15 disabled:opacity-50 disabled:cursor-not-allowed"
                               disabled={submitting}
                             >
-                              <PlusCircle size={12} /> áƒ®áƒáƒ áƒ¯áƒ˜
+                              <PlusCircle size={12} /> ხარჯი
                             </button>
                             <button
                               type="button"
@@ -1200,7 +1200,7 @@ export default function Purchases() {
                             <div key={cost.id || cIdx} className="flex flex-col gap-2 text-xs sm:flex-row sm:items-center">
                               <input
                                 type="text"
-                                placeholder="áƒ¡áƒáƒ®áƒ”áƒšáƒ˜ (áƒ›áƒáƒ’: áƒ›áƒ˜áƒ¢áƒáƒœáƒ)"
+                                placeholder="სახელი (მაგ: მიტანა)"
                                 value={cost.label || ""}
                                 onChange={(e) => updateCostInItem(index, cIdx, "label", e.target.value)}
                                 className="min-w-0 flex-1 bg-input border border-border rounded-lg px-2 py-2 outline-none text-foreground placeholder:text-subtle focus:border-primary/50 focus:ring-2 focus:ring-primary/10"
@@ -1210,7 +1210,7 @@ export default function Purchases() {
                                 type="number"
                                 step="0.01"
                                 min="0"
-                                placeholder="áƒ—áƒáƒœáƒ®áƒ"
+                                placeholder="თანხა"
                                 value={cost.amount ?? 0}
                                 onChange={(e) => updateCostInItem(index, cIdx, "amount", parseNumber(e.target.value, 0))}
                                 className="w-full sm:w-28 bg-input border border-border rounded-lg px-2 py-2 text-right outline-none text-foreground placeholder:text-subtle focus:border-primary/50 focus:ring-2 focus:ring-primary/10"
@@ -1228,17 +1228,17 @@ export default function Purchases() {
                           ))}
                           <div className="text-[10px] text-muted-foreground pt-1 flex flex-col gap-1 sm:flex-row sm:justify-between sm:items-center">
                             <span>
-                              áƒ“áƒáƒ›. áƒ®áƒáƒ áƒ¯áƒ˜:{" "}
+                              დამ. ხარჯი:{" "}
                               <span className="text-info">
-                                â‚¾{(item.additionalCosts?.reduce((s, c) => s + parseNumber(c?.amount, 0), 0) || 0).toFixed(2)}
+                                ₾{(item.additionalCosts?.reduce((s, c) => s + parseNumber(c?.amount, 0), 0) || 0).toFixed(2)}
                               </span>
                             </span>
                             <span>
-                              áƒ—áƒ•áƒ¦:{" "}
+                              თვღ:{" "}
                               <span className="text-primary font-mono font-bold">
-                                â‚¾{calculateFinalUnitCost(item).toFixed(2)}
+                                ₾{calculateFinalUnitCost(item).toFixed(2)}
                               </span>
-                              /áƒ”áƒ áƒ—.
+                              /ერთ.
                             </span>
                           </div>
                         </div>
@@ -1248,12 +1248,12 @@ export default function Purchases() {
                         <div className="ml-4 pl-3 border-l border-border text-[11px] text-muted-foreground space-y-1">
                           {item.additionalCosts.map((c, i) => (
                             <div key={i} className="flex justify-between max-w-[250px]">
-                              <span>{c.label || "áƒ®áƒáƒ áƒ¯áƒ˜"}:</span>
-                              <span className="font-mono">â‚¾{parseNumber(c.amount).toFixed(2)}</span>
+                              <span>{c.label || "ხარჯი"}:</span>
+                              <span className="font-mono">₾{parseNumber(c.amount).toFixed(2)}</span>
                             </div>
                           ))}
                           <div className="pt-1 text-foreground font-bold">
-                            áƒ—áƒ•áƒ¦: â‚¾{calculateFinalUnitCost(item).toFixed(2)}/áƒ”áƒ áƒ—.
+                            თვღ: ₾{calculateFinalUnitCost(item).toFixed(2)}/ერთ.
                           </div>
                         </div>
                       )}
@@ -1265,13 +1265,13 @@ export default function Purchases() {
               {/* Comment */}
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                  áƒ¨áƒ”áƒœáƒ˜áƒ¨áƒ•áƒœáƒ
+                  შენიშვნა
                 </label>
                 <textarea
                   disabled={isViewMode || submitting}
                   className="w-full bg-input border border-border rounded-xl p-3 text-sm text-foreground placeholder:text-subtle resize-none focus:border-primary/50 focus:ring-2 focus:ring-primary/10 outline-none transition disabled:opacity-60 disabled:cursor-not-allowed"
                   rows={2}
-                  placeholder={isViewMode ? "" : "áƒ©áƒáƒ¬áƒ”áƒ áƒ”áƒ— áƒ™áƒáƒ›áƒ”áƒœáƒ¢áƒáƒ áƒ˜..."}
+                  placeholder={isViewMode ? "" : "ჩაწერეთ კომენტარი..."}
                   value={formData.comment || ""}
                   onChange={(e) => setFormData({ ...formData, comment: e.target.value })}
                 />
@@ -1281,9 +1281,9 @@ export default function Purchases() {
               <div className="p-5 bg-primary/5 border border-primary/20 rounded-2xl flex flex-col gap-3 sm:flex-row sm:justify-between sm:items-center">
                 <div>
                   <p className="text-[10px] text-muted-foreground uppercase tracking-wider">
-                    áƒ¡áƒ£áƒš áƒ’áƒáƒ“áƒáƒ¡áƒáƒ®áƒ“áƒ”áƒšáƒ˜
+                    სულ გადასახდელი
                   </p>
-                  <p className="text-[9px] text-muted-foreground/60 mt-0.5">áƒ®áƒáƒ áƒ¯áƒ”áƒ‘áƒ˜áƒ¡ áƒ©áƒáƒ—áƒ•áƒšáƒ˜áƒ—</p>
+                  <p className="text-[9px] text-muted-foreground/60 mt-0.5">ხარჯების ჩათვლით</p>
                 </div>
                 <span className="text-2xl sm:text-3xl font-black text-primary font-mono">
                   {formatCurrency(calculatePurchaseTotal())}
@@ -1306,7 +1306,7 @@ export default function Purchases() {
                   className="bg-card border border-border hover:bg-surface text-muted-foreground hover:text-foreground"
                   disabled={submitting}
                 >
-                  áƒ’áƒáƒ£áƒ¥áƒ›áƒ”áƒ‘áƒ
+                  გაუქმება
                 </Button>
                 <Button
                   type="submit"
@@ -1314,9 +1314,9 @@ export default function Purchases() {
                   className="bg-primary hover:bg-primary-hover text-primary-foreground flex items-center gap-2 min-w-[160px] justify-center"
                 >
                   {submitting ? (
-                    <><Loader2 size={14} className="animate-spin" /> áƒ˜áƒ›áƒáƒ¢áƒ”áƒ‘áƒ...</>
+                    <><Loader2 size={14} className="animate-spin" /> იმატება...</>
                   ) : (
-                    <><Save size={14} /> {editingId ? "áƒ’áƒáƒœáƒáƒ®áƒšáƒ”áƒ‘áƒ" : "áƒ¨áƒ”áƒœáƒáƒ®áƒ•áƒ"}</>
+                    <><Save size={14} /> {editingId ? "განახლება" : "შენახვა"}</>
                   )}
                 </Button>
               </div>
@@ -1337,10 +1337,10 @@ export default function Purchases() {
                 <AlertCircle className="text-danger" size={24} />
               </div>
               <div>
-                <h3 className="font-bold text-foreground">áƒ“áƒáƒáƒ“áƒáƒ¡áƒ¢áƒ£áƒ áƒ”áƒ— áƒ¬áƒáƒ¨áƒšáƒ</h3>
+                <h3 className="font-bold text-foreground">დაადასტურეთ წაშლა</h3>
                 <p className="text-sm text-muted-foreground mt-1">
-                  áƒ“áƒáƒ áƒ¬áƒ›áƒ£áƒœáƒ”áƒ‘áƒ£áƒšáƒ˜ áƒ®áƒáƒ áƒ—, áƒ áƒáƒ› áƒ’áƒ¡áƒ£áƒ áƒ— áƒ¬áƒáƒ¨áƒšáƒ?{" "}
-                  <strong className="text-foreground">{deleteConfirm.vendor}</strong> â€¢{" "}
+                  დარწმუნებული ხართ, რომ გსურთ წაშლა?{" "}
+                  <strong className="text-foreground">{deleteConfirm.vendor}</strong> •{" "}
                   <span className="font-mono">{formatDate(deleteConfirm.date)}</span>
                 </p>
               </div>
@@ -1350,13 +1350,13 @@ export default function Purchases() {
                 onClick={() => setDeleteConfirm(null)}
                 className="bg-card border border-border hover:bg-surface text-muted-foreground hover:text-foreground"
               >
-                áƒ’áƒáƒ£áƒ¥áƒ›áƒ”áƒ‘áƒ
+                გაუქმება
               </Button>
               <Button
                 onClick={confirmDelete}
                 className="bg-danger hover:bg-danger/90 text-primary-foreground border-danger"
               >
-                áƒ¬áƒáƒ¨áƒšáƒ
+                წაშლა
               </Button>
             </div>
           </div>

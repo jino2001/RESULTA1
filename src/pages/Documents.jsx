@@ -1148,17 +1148,17 @@ export default function Documents() {
               className="bg-card border border-border rounded-xl px-3 py-2 text-xs outline-none focus:border-primary/40 cursor-pointer"
             >
               {PDF_DESIGNS.map((design) => (
-                <option key={design.id} value={design.id} className="bg-slate-900">
+                <option key={design.id} value={design.id} className="bg-card text-foreground">
                   {design.label}
                 </option>
               ))}
               {contractTemplates.length > 0 && (
-                <optgroup label="ჩემი დოკუმენტის შაბლონები" className="bg-slate-900">
+                <optgroup label="ჩემი დოკუმენტის შაბლონები" className="bg-card text-foreground">
                   {contractTemplates.map((template) => (
                     <option
                       key={template.id}
                       value={`template:document:${template.id}`}
-                      className="bg-slate-900"
+                      className="bg-card text-foreground"
                     >
                       {template.name}
                     </option>
