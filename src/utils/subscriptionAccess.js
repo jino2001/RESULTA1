@@ -4,7 +4,7 @@ export const profileSubscriptionSelect =
 export const hasProfileAccess = (profile) => {
   if (!profile) return false;
 
-  if (profile.role === "admin") return true;
+  if (String(profile.role || "").toLowerCase().trim() === "admin") return true;
 
   if (profile.subscription_status !== "active") return false;
 

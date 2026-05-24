@@ -81,36 +81,53 @@ export const PLAN_FEATURES = {
   },
 };
 
+const isAdminUser = (userOrProfile) => {
+  const role = String(
+    userOrProfile?.role ||
+      userOrProfile?.profile?.role ||
+      userOrProfile?.user?.role ||
+      "",
+  )
+    .toLowerCase()
+    .trim();
+
+  return role === "admin" || userOrProfile?.isAdmin === true;
+};
+
 export const normalizePlan = (plan) => PLAN_ALIASES[String(plan || "").trim()] || String(plan || "").trim();
 
 export const getUserPlan = (userOrProfile) =>
-  normalizePlan(
-    userOrProfile?.plan_code ||
-      userOrProfile?.planCode ||
-      userOrProfile?.profile?.plan_code ||
-      userOrProfile?.profile?.planCode ||
-      userOrProfile?.subscription?.plan ||
-      userOrProfile?.subscription_plan ||
-      userOrProfile?.profile?.subscription_plan ||
-      "free",
-  );
+  isAdminUser(userOrProfile)
+    ? BUSINESS_1999_PLAN
+    : normalizePlan(
+        userOrProfile?.plan_code ||
+          userOrProfile?.planCode ||
+          userOrProfile?.profile?.plan_code ||
+          userOrProfile?.profile?.planCode ||
+          userOrProfile?.subscription?.plan ||
+          userOrProfile?.subscription_plan ||
+          userOrProfile?.profile?.subscription_plan ||
+          "free",
+      );
 
 export const isStarter999Plan = (plan) => normalizePlan(plan) === STARTER_999_PLAN;
 export const isBusiness1999Plan = (plan) => normalizePlan(plan) === BUSINESS_1999_PLAN;
 
 export const getPlanFeatures = (userOrProfile) => {
+  if (isAdminUser(userOrProfile)) return PLAN_FEATURES[BUSINESS_1999_PLAN];
   const plan = getUserPlan(userOrProfile);
   return PLAN_FEATURES[plan] || null;
 };
 
 export const hasFullAccess = (userOrProfile) => {
+  if (isAdminUser(userOrProfile)) return true;
   const plan = getUserPlan(userOrProfile);
   const features = PLAN_FEATURES[plan];
   return plan === BUSINESS_1999_PLAN || features?.fullAccess === true;
 };
 
 export const canUseFeature = (userOrProfile, feature) => {
-  if (userOrProfile?.role === "admin" || userOrProfile?.isAdmin) return true;
+  if (isAdminUser(userOrProfile)) return true;
   if (hasFullAccess(userOrProfile)) return true;
 
   const features = getPlanFeatures(userOrProfile);
@@ -131,6 +148,7 @@ export const isInCurrentMonth = (value) => {
 };
 
 export const limitTemplatesForPlan = (templates = [], userOrProfile, templateType) => {
+  if (isAdminUser(userOrProfile)) return templates;
   const features = getPlanFeatures(userOrProfile);
   if (!features) return templates;
   if (features.fullAccess === true || hasFullAccess(userOrProfile)) return templates;
