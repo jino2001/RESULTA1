@@ -65,12 +65,58 @@ const addRows = (worksheet, rows) => {
   rows.forEach((row) => worksheet.addRow(row));
 };
 
+const firstFilled = (...values) =>
+  values
+    .map((value) => {
+      if (typeof value === "string") return value.trim();
+      if (value && typeof value === "object") {
+        return String(
+          value.company ||
+            value.name ||
+            value.title ||
+            value.vendor ||
+            value.supplier ||
+            value.supplierName ||
+            value.counterparty ||
+            value.counterpartyName ||
+            "",
+        ).trim();
+      }
+      return "";
+    })
+    .find(Boolean);
+
+const salePartyName = (sale = {}) =>
+  firstFilled(
+    sale.reportingClientName,
+    sale.clientName,
+    sale.client_name,
+    sale.customerName,
+    sale.customer_name,
+    sale.client,
+    sale.customer,
+    sale.buyer,
+  ) || "უცნობი";
+
+const expensePartyName = (expense = {}) =>
+  firstFilled(
+    expense.vendor,
+    expense.supplier,
+    expense.supplierName,
+    expense.supplier_name,
+    expense.counterparty,
+    expense.counterpartyName,
+    expense.counterparty_name,
+    expense.rawData,
+    expense.raw_data,
+  ) || "";
+
 const normalizeTransactions = ({ metrics, expenseCategories }) => {
   const salesRows = (metrics.filteredSales || []).flatMap((sale) =>
     (sale.items || []).map((item) => ({
       date: sale.date || "",
       type: "გაყიდვა",
-      party: sale.client || "უცნობი",
+      party: salePartyName(sale),
       item: item.product || item.item || "უცნობი",
       qty: safeNumber(item.qty),
       unitPrice: safeNumber(item.price),
@@ -100,7 +146,7 @@ const normalizeTransactions = ({ metrics, expenseCategories }) => {
   const expensesRows = (metrics.filteredExpenses || []).map((expense) => ({
     date: expense.date || "",
     type: "ხარჯი",
-    party: expense.vendor || "",
+    party: expensePartyName(expense),
     item: expense.description || expenseCategories[expense.category]?.label || "ხარჯი",
     qty: 1,
     unitPrice: safeNumber(expense.amount),

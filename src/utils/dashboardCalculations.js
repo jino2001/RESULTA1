@@ -136,7 +136,7 @@ const getClientDisplayName = (sale, clientsById = {}) => {
       linkedClient?.company,
       linkedClient?.name,
       linkedClient?.full_name,
-    ) || (clientId ? `Client ${String(clientId).slice(0, 8)}` : "Unknown")
+    ) || (clientId ? `კლიენტი ${String(clientId).slice(0, 8)}` : "უცნობი")
   );
 };
 
@@ -150,7 +150,7 @@ const buildProductAnalytics = (sales, purchases) => {
 
   (purchases || []).forEach((purchase) => {
     (purchase.items || []).forEach((item) => {
-      const name = item.product || item.item || item.name || "Unknown";
+      const name = item.product || item.item || item.name || "უცნობი";
       if (!productStats[name]) {
         productStats[name] = { name, totalCost: 0, totalQty: 0, totalRevenue: 0, totalQtySold: 0 };
       }
@@ -164,7 +164,7 @@ const buildProductAnalytics = (sales, purchases) => {
 
   (sales || []).forEach((sale) => {
     (sale.items || []).forEach((item) => {
-      const name = item.product || item.item || item.name || "Unknown";
+      const name = item.product || item.item || item.name || "უცნობი";
       if (!productStats[name]) {
         productStats[name] = { name, totalCost: 0, totalQty: 0, totalRevenue: 0, totalQtySold: 0 };
       }
@@ -267,10 +267,14 @@ export const calculateDashboardMetrics = ({
   const prevMargin = prevSalesAmount > 0 ? (prevProfit / prevSalesAmount) * 100 : 0;
 
   const clientsById = buildClientLookup(clients);
+  const salesWithReportingParty = currSales.map((sale) => ({
+    ...sale,
+    reportingClientName: getClientDisplayName(sale, clientsById),
+  }));
   const clientTotals = {};
-  currSales.forEach((sale) => {
+  salesWithReportingParty.forEach((sale) => {
     const clientId = sale.clientId || sale.client_id;
-    const clientName = getClientDisplayName(sale, clientsById);
+    const clientName = sale.reportingClientName;
     const clientKey = clientId ? `id:${clientId}` : `name:${clientName}`;
     if (!clientTotals[clientKey]) {
       clientTotals[clientKey] = { name: clientName, total: 0 };
@@ -321,7 +325,7 @@ export const calculateDashboardMetrics = ({
       .sort((a, b) => b.total - a.total)
       .slice(0, 5)
       .map((client) => [client.name, client.total]),
-    filteredSales: currSales,
+    filteredSales: salesWithReportingParty,
     filteredPurchases: currPurchases,
     filteredExpenses: currExpenses,
     purchaseExpenseIds: new Set(
