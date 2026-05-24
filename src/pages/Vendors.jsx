@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from "react";
+﻿import { useState, useMemo, useCallback, useEffect } from "react";
 import { useFinancial } from "../context/FinancialContext";
 import { useExpenses } from "../context/ExpensesContext";
 import {
@@ -28,14 +28,14 @@ import {
 } from "lucide-react";
 import Button from "../components/Button";
 
-/* ───── UTILS ───────────────────────────────────────────── */
+/* â”€â”€â”€â”€â”€ UTILS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 const parseNumber = (value, fallback = 0) => {
   const num = typeof value === "number" ? value : parseFloat(value);
   return isNaN(num) ? fallback : num;
 };
 
 const formatCurrency = (v = 0) =>
-  `₾ ${Number(v || 0).toLocaleString(undefined, {
+  `â‚¾ ${Number(v || 0).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
@@ -55,16 +55,16 @@ const getAvatarColor = (str) => {
 };
 
 const SUPPLIER_TYPE_LABELS = {
-  product: "პროდუქტის მომწოდებელი",
-  service: "მომსახურების მომწოდებელი",
-  contractor: "კონტრაქტორი",
-  general: "ზოგადი",
+  product: "áƒžáƒ áƒáƒ“áƒ£áƒ¥áƒ¢áƒ˜áƒ¡ áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒ”áƒšáƒ˜",
+  service: "áƒ›áƒáƒ›áƒ¡áƒáƒ®áƒ£áƒ áƒ”áƒ‘áƒ˜áƒ¡ áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒ”áƒšáƒ˜",
+  contractor: "áƒ™áƒáƒœáƒ¢áƒ áƒáƒ¥áƒ¢áƒáƒ áƒ˜",
+  general: "áƒ–áƒáƒ’áƒáƒ“áƒ˜",
 };
 
 const getSupplierTypeLabel = (type) =>
   SUPPLIER_TYPE_LABELS[type] || SUPPLIER_TYPE_LABELS.general;
 
-/* ───── KPI CARD ────────────────────────────────────────── */
+/* â”€â”€â”€â”€â”€ KPI CARD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function KpiCard({ title, value, subtitle, icon: Icon, color = "purple" }) {
   const colorMap = {
     green:  { bg: "bg-green-500/10",  text: "text-green-400" },
@@ -90,7 +90,7 @@ function KpiCard({ title, value, subtitle, icon: Icon, color = "purple" }) {
   );
 }
 
-/* ───── MAIN ────────────────────────────────────────────── */
+/* â”€â”€â”€â”€â”€ MAIN â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 export default function Vendors() {
   const {
     vendors = [],
@@ -124,7 +124,7 @@ export default function Vendors() {
     notes: "",
   });
 
-  /* ───── ENRICH VENDORS (expenses-დან totals) ─────────── */
+  /* â”€â”€â”€â”€â”€ ENRICH VENDORS (expenses-áƒ“áƒáƒœ totals) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   const enrichedVendors = useMemo(() => {
     return vendors.map((v) => {
       const vendorExpenses = expenses.filter((expense) => {
@@ -149,7 +149,7 @@ export default function Vendors() {
     });
   }, [vendors, expenses]);
 
-  /* ───── FILTERED ─────────────────────────────────────── */
+  /* â”€â”€â”€â”€â”€ FILTERED â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   const filteredVendors = useMemo(() => {
     const term = searchTerm.toLowerCase().trim();
     if (!term) return enrichedVendors;
@@ -172,7 +172,7 @@ export default function Vendors() {
 
   useEffect(() => { setCurrentPage(1); }, [searchTerm]);
 
-  /* ───── STATS ─────────────────────────────────────────── */
+  /* â”€â”€â”€â”€â”€ STATS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   const stats = useMemo(() => {
     const total = enrichedVendors.length;
     const totalSpend = enrichedVendors.reduce((s, v) => s + (v.totalAmount || 0), 0);
@@ -182,7 +182,7 @@ export default function Vendors() {
     return { total, totalSpend, activeVendors, avgSpend };
   }, [enrichedVendors]);
 
-  /* ───── FORM HANDLERS ─────────────────────────────────── */
+  /* â”€â”€â”€â”€â”€ FORM HANDLERS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   const resetForm = useCallback(() => {
     setFormData({
       name: "",
@@ -244,7 +244,7 @@ export default function Vendors() {
     setFormErrors({});
 
     if (!formData.name?.trim()) {
-      setFormErrors({ name: "კომპანიის დასახელება აუცილებელია" });
+      setFormErrors({ name: "áƒ™áƒáƒ›áƒžáƒáƒœáƒ˜áƒ˜áƒ¡ áƒ“áƒáƒ¡áƒáƒ®áƒ”áƒšáƒ”áƒ‘áƒ áƒáƒ£áƒªáƒ˜áƒšáƒ”áƒ‘áƒ”áƒšáƒ˜áƒ" });
       setSubmitting(false);
       return;
     }
@@ -258,7 +258,7 @@ export default function Vendors() {
       closeModal();
     } catch (err) {
       console.error(err);
-      setFormErrors({ submit: "შენახვა ვერ მოხერხდა" });
+      setFormErrors({ submit: "áƒ¨áƒ”áƒœáƒáƒ®áƒ•áƒ áƒ•áƒ”áƒ  áƒ›áƒáƒ®áƒ”áƒ áƒ®áƒ“áƒ" });
     } finally {
       setSubmitting(false);
     }
@@ -288,8 +288,8 @@ export default function Vendors() {
         <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-6 text-center">
           <AlertCircle className="w-8 h-8 text-red-400 mx-auto mb-3" />
           <p className="text-red-400">{error}</p>
-          <Button onClick={refresh} className="mt-3 bg-primary hover:bg-primary-hover text-foreground">
-            განახლება
+          <Button onClick={refresh} className="mt-3 bg-primary hover:bg-primary-hover text-primary-foreground">
+            áƒ’áƒáƒœáƒáƒ®áƒšáƒ”áƒ‘áƒ
           </Button>
         </div>
       </div>
@@ -302,20 +302,20 @@ export default function Vendors() {
       {/* HEADER */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">მომწოდებლები</h1>
+          <h1 className="text-3xl font-bold tracking-tight">áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒšáƒ”áƒ‘áƒ˜</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            პარტნიორი კომპანიების და მომწოდებლების ბაზა
+            áƒžáƒáƒ áƒ¢áƒœáƒ˜áƒáƒ áƒ˜ áƒ™áƒáƒ›áƒžáƒáƒœáƒ˜áƒ”áƒ‘áƒ˜áƒ¡ áƒ“áƒ áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒšáƒ”áƒ‘áƒ˜áƒ¡ áƒ‘áƒáƒ–áƒ
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">
           <Button className="bg-card border border-border hover:bg-border text-foreground flex items-center gap-2">
-            <Download size={16} /> ექსპორტი
+            <Download size={16} /> áƒ”áƒ¥áƒ¡áƒžáƒáƒ áƒ¢áƒ˜
           </Button>
           <Button
             onClick={openNewModal}
-            className="bg-primary hover:bg-primary-hover text-foreground flex items-center gap-2"
+            className="bg-primary hover:bg-primary-hover text-primary-foreground flex items-center gap-2"
           >
-            <Plus size={16} /> ახალი მომწოდებელი
+            <Plus size={16} /> áƒáƒ®áƒáƒšáƒ˜ áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒ”áƒšáƒ˜
           </Button>
         </div>
       </div>
@@ -323,32 +323,32 @@ export default function Vendors() {
       {/* KPI CARDS */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <KpiCard
-          title="სულ მომწოდებლები"
+          title="áƒ¡áƒ£áƒš áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒšáƒ”áƒ‘áƒ˜"
           value={stats.total}
           icon={Truck}
           color="blue"
-          subtitle="ბაზაში დამატებული"
+          subtitle="áƒ‘áƒáƒ–áƒáƒ¨áƒ˜ áƒ“áƒáƒ›áƒáƒ¢áƒ”áƒ‘áƒ£áƒšáƒ˜"
         />
         <KpiCard
-          title="აქტიური"
+          title="áƒáƒ¥áƒ¢áƒ˜áƒ£áƒ áƒ˜"
           value={stats.activeVendors}
           icon={Building2}
           color="green"
-          subtitle="ბოლო შესყიდვებიდან"
+          subtitle="áƒ‘áƒáƒšáƒ áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ”áƒ‘áƒ˜áƒ“áƒáƒœ"
         />
         <KpiCard
-          title="სულ შესყიდვები"
+          title="áƒ¡áƒ£áƒš áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ”áƒ‘áƒ˜"
           value={formatCurrency(stats.totalSpend)}
           icon={ShoppingBag}
           color="purple"
-          subtitle="ყველა მომწოდებლისგან"
+          subtitle="áƒ§áƒ•áƒ”áƒšáƒ áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒšáƒ˜áƒ¡áƒ’áƒáƒœ"
         />
         <KpiCard
-          title="საშ. შესყიდვა"
+          title="áƒ¡áƒáƒ¨. áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ"
           value={formatCurrency(stats.avgSpend)}
           icon={TrendingUp}
           color="orange"
-          subtitle="თითო აქტიურ მომწოდებელზე"
+          subtitle="áƒ—áƒ˜áƒ—áƒ áƒáƒ¥áƒ¢áƒ˜áƒ£áƒ  áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒ”áƒšáƒ–áƒ”"
         />
       </div>
 
@@ -361,7 +361,7 @@ export default function Vendors() {
           />
           <input
             type="text"
-            placeholder="ძებნა (სახელი, კოდი, ემაილი)..."
+            placeholder="áƒ«áƒ”áƒ‘áƒœáƒ (áƒ¡áƒáƒ®áƒ”áƒšáƒ˜, áƒ™áƒáƒ“áƒ˜, áƒ”áƒ›áƒáƒ˜áƒšáƒ˜)..."
             className="w-full bg-card border border-border rounded-xl py-2.5 pl-11 pr-4 outline-none focus:border-primary/40 text-sm text-foreground"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
@@ -372,7 +372,7 @@ export default function Vendors() {
             onClick={() => setSearchTerm("")}
             className="bg-card border border-border hover:bg-border text-muted-foreground flex items-center gap-2"
           >
-            <FilterX size={14} /> გასუფთავება
+            <FilterX size={14} /> áƒ’áƒáƒ¡áƒ£áƒ¤áƒ—áƒáƒ•áƒ”áƒ‘áƒ
           </Button>
         )}
       </div>
@@ -384,25 +384,25 @@ export default function Vendors() {
             <thead className="bg-surface border-b border-border">
               <tr>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  მომწოდებლის ID
+                  áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒšáƒ˜áƒ¡ ID
                 </th>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  კომპანია
+                  áƒ™áƒáƒ›áƒžáƒáƒœáƒ˜áƒ
                 </th>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  საიდ. კოდი
+                  áƒ¡áƒáƒ˜áƒ“. áƒ™áƒáƒ“áƒ˜
                 </th>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  კონტაქტი
+                  áƒ™áƒáƒœáƒ¢áƒáƒ¥áƒ¢áƒ˜
                 </th>
                 <th className="px-6 py-4 text-center text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  შესყიდვები
+                  áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ”áƒ‘áƒ˜
                 </th>
                 <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  ბრუნვა
+                  áƒ‘áƒ áƒ£áƒœáƒ•áƒ
                 </th>
                 <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  მოქმედება
+                  áƒ›áƒáƒ¥áƒ›áƒ”áƒ“áƒ”áƒ‘áƒ
                 </th>
               </tr>
             </thead>
@@ -414,15 +414,15 @@ export default function Vendors() {
                       <Building2 size={40} className="opacity-20" />
                       <p className="text-sm">
                         {searchTerm
-                          ? "მომწოდებელი არ მოიძებნა"
-                          : "მომწოდებლები ჯერ არ არის დამატებული"}
+                          ? "áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒ”áƒšáƒ˜ áƒáƒ  áƒ›áƒáƒ˜áƒ«áƒ”áƒ‘áƒœáƒ"
+                          : "áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒšáƒ”áƒ‘áƒ˜ áƒ¯áƒ”áƒ  áƒáƒ  áƒáƒ áƒ˜áƒ¡ áƒ“áƒáƒ›áƒáƒ¢áƒ”áƒ‘áƒ£áƒšáƒ˜"}
                       </p>
                       {!searchTerm && (
                         <Button
                           onClick={openNewModal}
                           className="bg-primary hover:bg-primary-hover mt-2"
                         >
-                          <Plus size={14} className="mr-2" /> პირველი მომწოდებელი
+                          <Plus size={14} className="mr-2" /> áƒžáƒ˜áƒ áƒ•áƒ”áƒšáƒ˜ áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒ”áƒšáƒ˜
                         </Button>
                       )}
                     </div>
@@ -474,7 +474,7 @@ export default function Vendors() {
                         {v.code ? (
                           <span className="font-mono text-xs text-muted-foreground">{v.code}</span>
                         ) : (
-                          <span className="text-muted-foreground/30">—</span>
+                          <span className="text-muted-foreground/30">â€”</span>
                         )}
                       </td>
 
@@ -493,7 +493,7 @@ export default function Vendors() {
                             </div>
                           )}
                           {!v.email && !v.phone && (
-                            <span className="text-muted-foreground/30 text-xs">—</span>
+                            <span className="text-muted-foreground/30 text-xs">â€”</span>
                           )}
                         </div>
                       </td>
@@ -514,7 +514,7 @@ export default function Vendors() {
                             - {formatCurrency(v.totalAmount)}
                           </span>
                         ) : (
-                          <span className="text-muted-foreground/30 font-mono text-xs">—</span>
+                          <span className="text-muted-foreground/30 font-mono text-xs">â€”</span>
                         )}
                       </td>
 
@@ -523,21 +523,21 @@ export default function Vendors() {
                           <button
                             onClick={() => handleView(v)}
                             className="p-2 text-muted-foreground hover:text-foreground hover:bg-surface rounded-lg transition"
-                            title="ნახვა"
+                            title="áƒœáƒáƒ®áƒ•áƒ"
                           >
                             <Eye size={14} />
                           </button>
                           <button
                             onClick={() => handleEdit(v)}
                             className="p-2 text-muted-foreground hover:text-yellow-400 hover:bg-surface rounded-lg transition"
-                            title="რედაქტირება"
+                            title="áƒ áƒ”áƒ“áƒáƒ¥áƒ¢áƒ˜áƒ áƒ”áƒ‘áƒ"
                           >
                             <Edit2 size={14} />
                           </button>
                           <button
                             onClick={() => setDeleteConfirm(v)}
                             className="p-2 text-muted-foreground hover:text-red-400 hover:bg-surface rounded-lg transition"
-                            title="წაშლა"
+                            title="áƒ¬áƒáƒ¨áƒšáƒ"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -555,7 +555,7 @@ export default function Vendors() {
         {filteredVendors.length > 0 && (
           <div className="flex flex-col md:flex-row items-center justify-between gap-3 px-6 py-4 border-t border-border">
             <span className="text-xs text-muted-foreground">
-              ნაჩვენებია {(currentPage - 1) * ITEMS_PER_PAGE + 1}-
+              áƒœáƒáƒ©áƒ•áƒ”áƒœáƒ”áƒ‘áƒ˜áƒ {(currentPage - 1) * ITEMS_PER_PAGE + 1}-
               {Math.min(currentPage * ITEMS_PER_PAGE, filteredVendors.length)} /{" "}
               {filteredVendors.length}
             </span>
@@ -582,7 +582,7 @@ export default function Vendors() {
                     onClick={() => setCurrentPage(pageNum)}
                     className={`w-8 h-8 rounded-lg text-xs font-bold transition ${
                       currentPage === pageNum
-                        ? "bg-primary text-foreground"
+                        ? "bg-primary text-primary-foreground"
                         : "bg-surface text-muted-foreground hover:bg-border hover:text-foreground"
                     }`}
                   >
@@ -619,10 +619,10 @@ export default function Vendors() {
                 <div>
                   <h3 className="text-lg font-bold">
                     {isViewMode
-                      ? "მომწოდებლის დეტალები"
+                      ? "áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒšáƒ˜áƒ¡ áƒ“áƒ”áƒ¢áƒáƒšáƒ”áƒ‘áƒ˜"
                       : editingId
-                      ? "მომწოდებლის რედაქტირება"
-                      : "ახალი მომწოდებელი"}
+                      ? "áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒšáƒ˜áƒ¡ áƒ áƒ”áƒ“áƒáƒ¥áƒ¢áƒ˜áƒ áƒ”áƒ‘áƒ"
+                      : "áƒáƒ®áƒáƒšáƒ˜ áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒ”áƒšáƒ˜"}
                   </h3>
                   <p className="text-[10px] text-muted-foreground font-mono">
                     VEN-{editingId ? String(editingId).slice(-8).toUpperCase() : "NEW"}
@@ -642,7 +642,7 @@ export default function Vendors() {
               {/* Name */}
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
-                  <Building2 size={11} /> კომპანიის დასახელება <span className="text-red-400">*</span>
+                  <Building2 size={11} /> áƒ™áƒáƒ›áƒžáƒáƒœáƒ˜áƒ˜áƒ¡ áƒ“áƒáƒ¡áƒáƒ®áƒ”áƒšáƒ”áƒ‘áƒ <span className="text-red-400">*</span>
                 </label>
                 {isViewMode ? (
                   <div className="p-3 bg-surface rounded-xl text-foreground">
@@ -653,7 +653,7 @@ export default function Vendors() {
                     <input
                       required
                       type="text"
-                      placeholder="მაგ: შპს მომწოდებელი"
+                      placeholder="áƒ›áƒáƒ’: áƒ¨áƒžáƒ¡ áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒ”áƒšáƒ˜"
                       className={`w-full bg-input border rounded-xl px-4 py-3 outline-none transition text-sm text-foreground ${
                         formErrors.name ? "border-red-500" : "border-border focus:border-primary/40"
                       }`}
@@ -674,7 +674,7 @@ export default function Vendors() {
               {/* Type */}
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
-                  <Tag size={11} /> ტიპი
+                  <Tag size={11} /> áƒ¢áƒ˜áƒžáƒ˜
                 </label>
                 {isViewMode ? (
                   <div className="p-3 bg-surface rounded-xl text-foreground text-sm">
@@ -697,16 +697,16 @@ export default function Vendors() {
               {/* Code */}
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
-                  <Hash size={11} /> საიდენტიფიკაციო კოდი
+                  <Hash size={11} /> áƒ¡áƒáƒ˜áƒ“áƒ”áƒœáƒ¢áƒ˜áƒ¤áƒ˜áƒ™áƒáƒªáƒ˜áƒ áƒ™áƒáƒ“áƒ˜
                 </label>
                 {isViewMode ? (
                   <div className="p-3 bg-surface rounded-xl text-foreground font-mono">
-                    {formData.code || "—"}
+                    {formData.code || "â€”"}
                   </div>
                 ) : (
                   <input
                     type="text"
-                    placeholder="მაგ: 405123456"
+                    placeholder="áƒ›áƒáƒ’: 405123456"
                     className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm font-mono text-foreground transition"
                     value={formData.code}
                     onChange={(e) => setFormData({ ...formData, code: e.target.value })}
@@ -719,11 +719,11 @@ export default function Vendors() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div>
                   <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
-                    <Mail size={11} /> ელ. ფოსტა
+                    <Mail size={11} /> áƒ”áƒš. áƒ¤áƒáƒ¡áƒ¢áƒ
                   </label>
                   {isViewMode ? (
                     <div className="p-3 bg-surface rounded-xl text-foreground text-sm">
-                      {formData.email || "—"}
+                      {formData.email || "â€”"}
                     </div>
                   ) : (
                     <input
@@ -739,11 +739,11 @@ export default function Vendors() {
 
                 <div>
                   <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
-                    <Phone size={11} /> ტელეფონი
+                    <Phone size={11} /> áƒ¢áƒ”áƒšáƒ”áƒ¤áƒáƒœáƒ˜
                   </label>
                   {isViewMode ? (
                     <div className="p-3 bg-surface rounded-xl text-foreground font-mono text-sm">
-                      {formData.phone || "—"}
+                      {formData.phone || "â€”"}
                     </div>
                   ) : (
                     <input
@@ -761,16 +761,16 @@ export default function Vendors() {
               {/* Address */}
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
-                  <MapPin size={11} /> მისამართი
+                  <MapPin size={11} /> áƒ›áƒ˜áƒ¡áƒáƒ›áƒáƒ áƒ—áƒ˜
                 </label>
                 {isViewMode ? (
                   <div className="p-3 bg-surface rounded-xl text-foreground text-sm">
-                    {formData.address || "—"}
+                    {formData.address || "â€”"}
                   </div>
                 ) : (
                   <input
                     type="text"
-                    placeholder="ქალაქი, ქუჩა, ნომერი"
+                    placeholder="áƒ¥áƒáƒšáƒáƒ¥áƒ˜, áƒ¥áƒ£áƒ©áƒ, áƒœáƒáƒ›áƒ”áƒ áƒ˜"
                     className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground transition"
                     value={formData.address}
                     onChange={(e) => setFormData({ ...formData, address: e.target.value })}
@@ -782,16 +782,16 @@ export default function Vendors() {
               {/* Notes */}
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2 flex items-center gap-1.5">
-                  <FileText size={11} /> შენიშვნა
+                  <FileText size={11} /> áƒ¨áƒ”áƒœáƒ˜áƒ¨áƒ•áƒœáƒ
                 </label>
                 {isViewMode ? (
                   <div className="p-3 bg-surface rounded-xl text-foreground text-sm min-h-[46px]">
-                    {formData.notes || "—"}
+                    {formData.notes || "â€”"}
                   </div>
                 ) : (
                   <textarea
                     rows={2}
-                    placeholder="მაგ: მომსახურების პირობები, საკონტაქტო დეტალები..."
+                    placeholder="áƒ›áƒáƒ’: áƒ›áƒáƒ›áƒ¡áƒáƒ®áƒ£áƒ áƒ”áƒ‘áƒ˜áƒ¡ áƒžáƒ˜áƒ áƒáƒ‘áƒ”áƒ‘áƒ˜, áƒ¡áƒáƒ™áƒáƒœáƒ¢áƒáƒ¥áƒ¢áƒ áƒ“áƒ”áƒ¢áƒáƒšáƒ”áƒ‘áƒ˜..."
                     className="w-full bg-input border border-border rounded-xl px-4 py-3 outline-none focus:border-primary/40 text-sm text-foreground resize-none transition"
                     value={formData.notes}
                     onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
@@ -816,19 +816,19 @@ export default function Vendors() {
                   disabled={submitting}
                   className="bg-surface border border-border hover:bg-border text-muted-foreground"
                 >
-                  გაუქმება
+                  áƒ’áƒáƒ£áƒ¥áƒ›áƒ”áƒ‘áƒ
                 </Button>
                 <Button
                   type="submit"
                   disabled={submitting}
-                  className="bg-primary hover:bg-primary-hover text-foreground flex items-center gap-2 min-w-[140px] justify-center"
+                  className="bg-primary hover:bg-primary-hover text-primary-foreground flex items-center gap-2 min-w-[140px] justify-center"
                 >
                   {submitting ? (
                     <Loader2 size={14} className="animate-spin" />
                   ) : (
                     <Save size={14} />
                   )}
-                  {submitting ? "შენახვა..." : editingId ? "განახლება" : "დამატება"}
+                  {submitting ? "áƒ¨áƒ”áƒœáƒáƒ®áƒ•áƒ..." : editingId ? "áƒ’áƒáƒœáƒáƒ®áƒšáƒ”áƒ‘áƒ" : "áƒ“áƒáƒ›áƒáƒ¢áƒ”áƒ‘áƒ"}
                 </Button>
               </div>
             )}
@@ -839,9 +839,9 @@ export default function Vendors() {
                   onClick={() => {
                     setIsViewMode(false);
                   }}
-                  className="bg-primary hover:bg-primary-hover text-foreground flex items-center gap-2"
+                  className="bg-primary hover:bg-primary-hover text-primary-foreground flex items-center gap-2"
                 >
-                  <Edit2 size={14} /> რედაქტირება
+                  <Edit2 size={14} /> áƒ áƒ”áƒ“áƒáƒ¥áƒ¢áƒ˜áƒ áƒ”áƒ‘áƒ
                 </Button>
               </div>
             )}
@@ -861,13 +861,13 @@ export default function Vendors() {
                 <AlertCircle className="text-red-400" size={24} />
               </div>
               <div>
-                <h3 className="font-bold text-foreground">დაადასტურეთ წაშლა</h3>
+                <h3 className="font-bold text-foreground">áƒ“áƒáƒáƒ“áƒáƒ¡áƒ¢áƒ£áƒ áƒ”áƒ— áƒ¬áƒáƒ¨áƒšáƒ</h3>
                 <p className="text-sm text-muted-foreground mt-1">
-                  დარწმუნებული ხართ, რომ გსურთ{" "}
-                  <strong className="text-foreground">{deleteConfirm.name}</strong>-ის წაშლა?
+                  áƒ“áƒáƒ áƒ¬áƒ›áƒ£áƒœáƒ”áƒ‘áƒ£áƒšáƒ˜ áƒ®áƒáƒ áƒ—, áƒ áƒáƒ› áƒ’áƒ¡áƒ£áƒ áƒ—{" "}
+                  <strong className="text-foreground">{deleteConfirm.name}</strong>-áƒ˜áƒ¡ áƒ¬áƒáƒ¨áƒšáƒ?
                   {deleteConfirm.purchaseCount > 0 && (
                     <span className="block mt-2 text-orange-400 text-xs">
-                      ⚠ ამ მომწოდებელთან არის {deleteConfirm.purchaseCount} შესყიდვა
+                      âš  áƒáƒ› áƒ›áƒáƒ›áƒ¬áƒáƒ“áƒ”áƒ‘áƒ”áƒšáƒ—áƒáƒœ áƒáƒ áƒ˜áƒ¡ {deleteConfirm.purchaseCount} áƒ¨áƒ”áƒ¡áƒ§áƒ˜áƒ“áƒ•áƒ
                     </span>
                   )}
                 </p>
@@ -878,13 +878,13 @@ export default function Vendors() {
                 onClick={() => setDeleteConfirm(null)}
                 className="bg-surface border border-border hover:bg-border text-muted-foreground"
               >
-                გაუქმება
+                áƒ’áƒáƒ£áƒ¥áƒ›áƒ”áƒ‘áƒ
               </Button>
               <Button
                 onClick={confirmDelete}
-                className="bg-red-500 hover:bg-red-600 text-foreground"
+                className="bg-danger hover:bg-danger/90 text-primary-foreground border-danger"
               >
-                წაშლა
+                áƒ¬áƒáƒ¨áƒšáƒ
               </Button>
             </div>
           </div>

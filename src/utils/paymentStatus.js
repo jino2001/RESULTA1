@@ -34,7 +34,7 @@ export const getPaymentStatusLabel = (status, type = "expense") => {
 
 export const getPaymentStatusClassName = (status) =>
   normalizePaymentStatus(status) === PAYMENT_STATUS.paid.value
-    ? "bg-green-500/10 text-green-400 border-green-500/20"
+    ? "bg-success/10 text-success border-success/30"
     : normalizePaymentStatus(status) === PAYMENT_STATUS.cancelled.value
-      ? "bg-red-500/10 text-red-400 border-red-500/20"
-      : "bg-yellow-500/10 text-yellow-400 border-yellow-500/20";
+      ? "bg-danger/10 text-danger border-danger/30"
+      : "bg-warning/10 text-warning border-warning/30";

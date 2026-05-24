@@ -10,19 +10,19 @@ const variants = {
     label: "გადაუხდელი",
   },
   overdue: {
-    classes: "bg-red-500/10 text-red-400 border-red-500/60",
+    classes: "bg-danger/10 text-danger border-danger/60",
     label: "ვადაგადაცილებული",
   },
   refunded: {
-    classes: "bg-blue-500/10 text-blue-400 border-blue-500/60",
+    classes: "bg-info/10 text-info border-info/60",
     label: "დაბრუნებულია",
   },
   cancelled: {
-    classes: "bg-gray-500/10 text-gray-400 border-gray-500/60",
+    classes: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/40",
     label: "გაუქმებულია",
   },
   draft: {
-    classes: "bg-muted/10 text-muted border-muted/50",
+    classes: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/40",
     label: "დრაფტი",
   },
 };

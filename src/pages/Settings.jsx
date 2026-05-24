@@ -181,9 +181,9 @@ export default function Settings() {
     <div className="space-y-6 pb-10 text-foreground">
       {saved && <Toast message="ცვლილებები წარმატებით შეინახა!" />}
 
-      {loadError && <Toast message={loadError} />}
+      {loadError && <Toast message={loadError} type="error" />}
 
-      {error && <Toast message={error} />}
+      {error && <Toast message={error} type="error" />}
 
       {/* HEADER */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">

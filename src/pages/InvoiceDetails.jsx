@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+﻿import { useState, useMemo, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
@@ -32,15 +32,15 @@ import { PDF_DESIGNS } from "../pdf/pdfDesigns";
 import { isStarter999Plan, getUserPlan } from "../utils/planFeatures";
 import { exportHtmlAsPdf } from "../utils/exportHtmlAsPdf";
 
-/* ───── UTILS ───────────────────────────────────────────── */
+/* â”€â”€â”€â”€â”€ UTILS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 const formatCurrency = (v = 0) =>
-  `₾ ${Number(v || 0).toLocaleString(undefined, {
+  `â‚¾ ${Number(v || 0).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 
 const formatDate = (d) => {
-  if (!d) return "—";
+  if (!d) return "â€”";
   const normalized = String(d).slice(0, 10);
   const [year, month, day] = normalized.split("-");
   if (!year || !month || !day) return String(d);
@@ -75,7 +75,7 @@ const moneyValue = (value) =>
   `${Number(value || 0).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
-  })} ₾`;
+  })} â‚¾`;
 
 const amountValue = (value) =>
   Number(value || 0).toLocaleString(undefined, {
@@ -156,7 +156,7 @@ const buildActTemplateData = ({ invoice, settings, total }) => {
 
   return {
     ...base,
-    placeholderFallback: "—",
+    placeholderFallback: "â€”",
     act_number: `ACT-${actNo}`,
     act_date: actDate,
     city: invoice?.city || settings?.city || settings?.companyCity || "",
@@ -201,7 +201,7 @@ const buildActTemplateData = ({ invoice, settings, total }) => {
         invoice?.acceptanceClaim ||
         invoice?.claim ||
         invoice?.notes ||
-        "მხარეები ადასტურებენ მომსახურების სრულად შესრულებას.",
+        "áƒ›áƒ®áƒáƒ áƒ”áƒ”áƒ‘áƒ˜ áƒáƒ“áƒáƒ¡áƒ¢áƒ£áƒ áƒ”áƒ‘áƒ”áƒœ áƒ›áƒáƒ›áƒ¡áƒáƒ®áƒ£áƒ áƒ”áƒ‘áƒ˜áƒ¡ áƒ¡áƒ áƒ£áƒšáƒáƒ“ áƒ¨áƒ”áƒ¡áƒ áƒ£áƒšáƒ”áƒ‘áƒáƒ¡.",
     },
     invoice: {
       ...base.invoice,
@@ -210,31 +210,31 @@ const buildActTemplateData = ({ invoice, settings, total }) => {
   };
 };
 
-/* ───── STATUS PILL ─────────────────────────────────────── */
+/* â”€â”€â”€â”€â”€ STATUS PILL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function StatusPill({ status, isOverdue, large }) {
   const base = large ? "px-4 py-1.5 text-xs" : "px-3 py-1 text-[10px]";
   if (isOverdue) {
     return (
       <span className={`inline-block ${base} rounded-full font-bold border border-red-500/30 bg-red-500/10 text-red-400`}>
-        გადაცილებული
+        áƒ’áƒáƒ“áƒáƒªáƒ˜áƒšáƒ”áƒ‘áƒ£áƒšáƒ˜
       </span>
     );
   }
   if (status === "paid") {
     return (
       <span className={`inline-block ${base} rounded-full font-bold border border-green-500/30 bg-green-500/10 text-green-400`}>
-        გადახდილი
+        áƒ’áƒáƒ“áƒáƒ®áƒ“áƒ˜áƒšáƒ˜
       </span>
     );
   }
   return (
     <span className={`inline-block ${base} rounded-full font-bold border border-yellow-500/30 bg-yellow-500/10 text-yellow-400`}>
-      მოსალოდნელი
+      áƒ›áƒáƒ¡áƒáƒšáƒáƒ“áƒœáƒ”áƒšáƒ˜
     </span>
   );
 }
 
-/* ───── INFO ROW ────────────────────────────────────────── */
+/* â”€â”€â”€â”€â”€ INFO ROW â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function InfoRow({ icon: Icon, label, value }) {
   if (!value) return null;
   return (
@@ -248,7 +248,7 @@ function InfoRow({ icon: Icon, label, value }) {
   );
 }
 
-/* ───── PARTY CARD ──────────────────────────────────────── */
+/* â”€â”€â”€â”€â”€ PARTY CARD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function PartyCard({ title, icon: Icon, color, data, avatarName }) {
   const avatar = getAvatarColor(avatarName);
   const colorMap = {
@@ -282,7 +282,7 @@ function PartyCard({ title, icon: Icon, color, data, avatarName }) {
   );
 }
 
-/* ───── MAIN ────────────────────────────────────────────── */
+/* â”€â”€â”€â”€â”€ MAIN â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 export default function InvoiceDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -374,7 +374,7 @@ export default function InvoiceDetails() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-foreground">
         <Clock size={42} className="text-primary/50 mb-4 animate-spin" />
-        <p className="text-sm text-muted-foreground">ინვოისი იტვირთება...</p>
+        <p className="text-sm text-muted-foreground">áƒ˜áƒœáƒ•áƒáƒ˜áƒ¡áƒ˜ áƒ˜áƒ¢áƒ•áƒ˜áƒ áƒ—áƒ”áƒ‘áƒ...</p>
       </div>
     );
   }
@@ -383,12 +383,12 @@ export default function InvoiceDetails() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh] text-foreground">
         <XCircle size={48} className="text-red-500/30 mb-4" />
-        <p className="text-xl font-bold text-muted-foreground">{error || "ინვოისი ვერ მოიძებნა"}</p>
+        <p className="text-xl font-bold text-muted-foreground">{error || "áƒ˜áƒœáƒ•áƒáƒ˜áƒ¡áƒ˜ áƒ•áƒ”áƒ  áƒ›áƒáƒ˜áƒ«áƒ”áƒ‘áƒœáƒ"}</p>
         <Button
           onClick={() => navigate("/invoices")}
           className="mt-4 bg-primary hover:bg-primary-hover"
         >
-          უკან დაბრუნება
+          áƒ£áƒ™áƒáƒœ áƒ“áƒáƒ‘áƒ áƒ£áƒœáƒ”áƒ‘áƒ
         </Button>
       </div>
     );
@@ -505,27 +505,27 @@ export default function InvoiceDetails() {
   };
 
   const supplierData = [
-    { icon: Building2, label: "კომპანია", value: settings.companyName },
-    { icon: Hash, label: "საიდენტ. კოდი", value: settings.taxId || settings.code },
-    { icon: MapPin, label: "მისამართი", value: settings.address },
-    { icon: Mail, label: "ელ-ფოსტა", value: settings.email },
-    { icon: Phone, label: "ტელეფონი", value: settings.phone },
-    { icon: Banknote, label: "ბანკი", value: settings.bankName },
+    { icon: Building2, label: "áƒ™áƒáƒ›áƒžáƒáƒœáƒ˜áƒ", value: settings.companyName },
+    { icon: Hash, label: "áƒ¡áƒáƒ˜áƒ“áƒ”áƒœáƒ¢. áƒ™áƒáƒ“áƒ˜", value: settings.taxId || settings.code },
+    { icon: MapPin, label: "áƒ›áƒ˜áƒ¡áƒáƒ›áƒáƒ áƒ—áƒ˜", value: settings.address },
+    { icon: Mail, label: "áƒ”áƒš-áƒ¤áƒáƒ¡áƒ¢áƒ", value: settings.email },
+    { icon: Phone, label: "áƒ¢áƒ”áƒšáƒ”áƒ¤áƒáƒœáƒ˜", value: settings.phone },
+    { icon: Banknote, label: "áƒ‘áƒáƒœáƒ™áƒ˜", value: settings.bankName },
     { icon: Banknote, label: "IBAN", value: settings.bankAccount || settings.bank },
   ].filter((d) => d.value);
 
   const clientData = [
-    { icon: Building2, label: "კომპანია", value: client.company },
-    { icon: Hash, label: "საიდენტ. კოდი", value: client.code },
-    { icon: MapPin, label: "მისამართი", value: client.address },
-    { icon: Mail, label: "ელ-ფოსტა", value: client.email },
-    { icon: Phone, label: "ტელეფონი", value: client.phone },
+    { icon: Building2, label: "áƒ™áƒáƒ›áƒžáƒáƒœáƒ˜áƒ", value: client.company },
+    { icon: Hash, label: "áƒ¡áƒáƒ˜áƒ“áƒ”áƒœáƒ¢. áƒ™áƒáƒ“áƒ˜", value: client.code },
+    { icon: MapPin, label: "áƒ›áƒ˜áƒ¡áƒáƒ›áƒáƒ áƒ—áƒ˜", value: client.address },
+    { icon: Mail, label: "áƒ”áƒš-áƒ¤áƒáƒ¡áƒ¢áƒ", value: client.email },
+    { icon: Phone, label: "áƒ¢áƒ”áƒšáƒ”áƒ¤áƒáƒœáƒ˜", value: client.phone },
   ].filter((d) => d.value);
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 pb-10 text-foreground">
 
-      {/* ───── HEADER ─────────────────────────────────────── */}
+      {/* â”€â”€â”€â”€â”€ HEADER â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
         <div className="flex items-center gap-3">
           <button
@@ -537,7 +537,7 @@ export default function InvoiceDetails() {
           <div>
             <div className="flex items-center gap-3 flex-wrap">
               <h1 className="text-2xl font-bold tracking-tight">
-                ინვოისი{" "}
+                áƒ˜áƒœáƒ•áƒáƒ˜áƒ¡áƒ˜{" "}
                 <span className="text-primary font-mono">
                   #{invoiceNumber(invoice)}
                 </span>
@@ -545,7 +545,7 @@ export default function InvoiceDetails() {
               <StatusPill status={status} isOverdue={isOverdue} large />
             </div>
             <p className="text-sm text-muted-foreground mt-1">
-              შექმნის თარიღი: {formatDate(operationDate)}
+              áƒ¨áƒ”áƒ¥áƒ›áƒœáƒ˜áƒ¡ áƒ—áƒáƒ áƒ˜áƒ¦áƒ˜: {formatDate(operationDate)}
             </p>
           </div>
         </div>
@@ -562,7 +562,7 @@ export default function InvoiceDetails() {
               </option>
             ))}
             {invoiceTemplates.length > 0 && (
-              <optgroup label="ჩემი ინვოისის შაბლონები" className="bg-slate-900">
+              <optgroup label="áƒ©áƒ”áƒ›áƒ˜ áƒ˜áƒœáƒ•áƒáƒ˜áƒ¡áƒ˜áƒ¡ áƒ¨áƒáƒ‘áƒšáƒáƒœáƒ”áƒ‘áƒ˜" className="bg-slate-900">
                 {invoiceTemplates.map((template) => (
                   <option
                     key={template.id}
@@ -575,7 +575,7 @@ export default function InvoiceDetails() {
               </optgroup>
             )}
             {actTemplates.length > 0 && (
-              <optgroup label="ჩემი აქტის შაბლონები" className="bg-slate-900">
+              <optgroup label="áƒ©áƒ”áƒ›áƒ˜ áƒáƒ¥áƒ¢áƒ˜áƒ¡ áƒ¨áƒáƒ‘áƒšáƒáƒœáƒ”áƒ‘áƒ˜" className="bg-slate-900">
                 {actTemplates.map((template) => (
                   <option
                     key={template.id}
@@ -592,18 +592,18 @@ export default function InvoiceDetails() {
             onClick={handleActExport}
             className="bg-card border border-border hover:bg-border text-foreground flex items-center gap-2"
           >
-            <FileText size={14} /> მიღება-ჩაბარების აქტი
+            <FileText size={14} /> áƒ›áƒ˜áƒ¦áƒ”áƒ‘áƒ-áƒ©áƒáƒ‘áƒáƒ áƒ”áƒ‘áƒ˜áƒ¡ áƒáƒ¥áƒ¢áƒ˜
           </Button>
           <Button
             onClick={handleInvoiceExport}
-            className="bg-primary hover:bg-primary-hover text-foreground flex items-center gap-2"
+            className="bg-primary hover:bg-primary-hover text-primary-foreground flex items-center gap-2"
           >
-            <Download size={14} /> ექსპორტი
+            <Download size={14} /> áƒ”áƒ¥áƒ¡áƒžáƒáƒ áƒ¢áƒ˜
           </Button>
         </div>
       </div>
 
-      {/* ───── TOP SUMMARY CARDS ──────────────────────────── */}
+      {/* â”€â”€â”€â”€â”€ TOP SUMMARY CARDS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Total */}
         <div className={`rounded-2xl p-5 border ${
@@ -625,7 +625,7 @@ export default function InvoiceDetails() {
             </div>
           </div>
           <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">
-            ჯამური თანხა
+            áƒ¯áƒáƒ›áƒ£áƒ áƒ˜ áƒ—áƒáƒœáƒ®áƒ
           </p>
           <h3 className={`text-2xl font-black font-mono ${
             status === "paid"
@@ -637,7 +637,7 @@ export default function InvoiceDetails() {
             {formatCurrency(computedTotal)}
           </h3>
           <p className="text-[10px] text-muted-foreground mt-1">
-            {items.length} პოზიცია
+            {items.length} áƒžáƒáƒ–áƒ˜áƒªáƒ˜áƒ
           </p>
         </div>
 
@@ -651,7 +651,7 @@ export default function InvoiceDetails() {
             </div>
           </div>
           <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">
-            გადახდის ვადა
+            áƒ’áƒáƒ“áƒáƒ®áƒ“áƒ˜áƒ¡ áƒ•áƒáƒ“áƒ
           </p>
           <h3 className={`text-lg font-bold ${
             isOverdue ? "text-red-400" : "text-foreground"
@@ -667,10 +667,10 @@ export default function InvoiceDetails() {
                 : "text-muted-foreground"
             }`}>
               {daysUntilDue < 0
-                ? `${Math.abs(daysUntilDue)} დღე გადაცილებული`
+                ? `${Math.abs(daysUntilDue)} áƒ“áƒ¦áƒ” áƒ’áƒáƒ“áƒáƒªáƒ˜áƒšáƒ”áƒ‘áƒ£áƒšáƒ˜`
                 : daysUntilDue === 0
-                ? "დღეს"
-                : `${daysUntilDue} დღეში`}
+                ? "áƒ“áƒ¦áƒ”áƒ¡"
+                : `${daysUntilDue} áƒ“áƒ¦áƒ”áƒ¨áƒ˜`}
             </p>
           )}
         </div>
@@ -683,45 +683,45 @@ export default function InvoiceDetails() {
             </div>
           </div>
           <p className="text-[11px] text-muted-foreground uppercase tracking-wider mb-1">
-            გადახდის მეთოდი
+            áƒ’áƒáƒ“áƒáƒ®áƒ“áƒ˜áƒ¡ áƒ›áƒ”áƒ—áƒáƒ“áƒ˜
           </p>
           <h3 className="text-lg font-bold text-foreground">
-            {paymentMethod || "გადარიცხვა"}
+            {paymentMethod || "áƒ’áƒáƒ“áƒáƒ áƒ˜áƒªáƒ®áƒ•áƒ"}
           </h3>
         </div>
       </div>
 
-      {/* ───── STATUS TOGGLE BUTTON ───────────────────────── */}
+      {/* â”€â”€â”€â”€â”€ STATUS TOGGLE BUTTON â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <button
         onClick={handleStatusToggle}
         className={`w-full py-4 rounded-2xl font-bold text-sm transition-all active:scale-[0.995] flex items-center justify-center gap-2 ${
           status === "paid"
             ? "bg-surface border border-border text-foreground hover:bg-border"
-            : "bg-green-500 hover:bg-green-400 text-slate-900 shadow-lg shadow-green-500/20"
+            : "bg-success hover:bg-success/90 text-primary-foreground shadow-lg shadow-green-500/20"
         }`}
       >
         {status === "paid" ? (
           <>
-            <Clock size={16} /> მონიშნე გადაუხდელად
+            <Clock size={16} /> áƒ›áƒáƒœáƒ˜áƒ¨áƒœáƒ” áƒ’áƒáƒ“áƒáƒ£áƒ®áƒ“áƒ”áƒšáƒáƒ“
           </>
         ) : (
           <>
-            <CheckCircle2 size={16} /> დაადასტურე გადახდა
+            <CheckCircle2 size={16} /> áƒ“áƒáƒáƒ“áƒáƒ¡áƒ¢áƒ£áƒ áƒ” áƒ’áƒáƒ“áƒáƒ®áƒ“áƒ
           </>
         )}
       </button>
 
-      {/* ───── PARTIES ────────────────────────────────────── */}
+      {/* â”€â”€â”€â”€â”€ PARTIES â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <PartyCard
-          title="გამომგზავნი (თქვენ)"
+          title="áƒ’áƒáƒ›áƒáƒ›áƒ’áƒ–áƒáƒ•áƒœáƒ˜ (áƒ—áƒ¥áƒ•áƒ”áƒœ)"
           icon={User}
           color="purple"
           data={supplierData}
           avatarName={settings.companyName}
         />
         <PartyCard
-          title="მიმღები (კლიენტი)"
+          title="áƒ›áƒ˜áƒ›áƒ¦áƒ”áƒ‘áƒ˜ (áƒ™áƒšáƒ˜áƒ”áƒœáƒ¢áƒ˜)"
           icon={Building2}
           color="green"
           data={clientData}
@@ -729,12 +729,12 @@ export default function InvoiceDetails() {
         />
       </div>
 
-      {/* ───── ITEMS TABLE ────────────────────────────────── */}
+      {/* â”€â”€â”€â”€â”€ ITEMS TABLE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="bg-card border border-border rounded-2xl overflow-hidden">
         <div className="flex items-center justify-between px-6 py-4 border-b border-border">
-          <h3 className="text-sm font-bold">მომსახურების რეესტრი</h3>
+          <h3 className="text-sm font-bold">áƒ›áƒáƒ›áƒ¡áƒáƒ®áƒ£áƒ áƒ”áƒ‘áƒ˜áƒ¡ áƒ áƒ”áƒ”áƒ¡áƒ¢áƒ áƒ˜</h3>
           <span className="text-xs text-muted-foreground font-mono">
-            {items.length} პოზიცია
+            {items.length} áƒžáƒáƒ–áƒ˜áƒªáƒ˜áƒ
           </span>
         </div>
 
@@ -743,16 +743,16 @@ export default function InvoiceDetails() {
             <thead className="bg-surface border-b border-border">
               <tr>
                 <th className="px-6 py-3 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  დასახელება
+                  áƒ“áƒáƒ¡áƒáƒ®áƒ”áƒšáƒ”áƒ‘áƒ
                 </th>
                 <th className="px-6 py-3 text-center text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  რაოდენობა
+                  áƒ áƒáƒáƒ“áƒ”áƒœáƒáƒ‘áƒ
                 </th>
                 <th className="px-6 py-3 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  ერთ. ფასი
+                  áƒ”áƒ áƒ—. áƒ¤áƒáƒ¡áƒ˜
                 </th>
                 <th className="px-6 py-3 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  ჯამი
+                  áƒ¯áƒáƒ›áƒ˜
                 </th>
               </tr>
             </thead>
@@ -760,7 +760,7 @@ export default function InvoiceDetails() {
               {items.length === 0 ? (
                 <tr>
                   <td colSpan="4" className="px-6 py-12 text-center text-muted-foreground text-sm">
-                    პოზიცია არ არის
+                    áƒžáƒáƒ–áƒ˜áƒªáƒ˜áƒ áƒáƒ  áƒáƒ áƒ˜áƒ¡
                   </td>
                 </tr>
               ) : (
@@ -768,11 +768,11 @@ export default function InvoiceDetails() {
                   <tr key={i} className="hover:bg-surface/50 transition">
                     <td className="px-6 py-4">
                       <p className="text-sm font-medium text-foreground">
-                        {item.name || item.product || "—"}
+                        {item.name || item.product || "â€”"}
                       </p>
                       {item.unit && (
                         <p className="text-[10px] text-muted-foreground mt-0.5">
-                          ერთეული: {item.unit}
+                          áƒ”áƒ áƒ—áƒ”áƒ£áƒšáƒ˜: {item.unit}
                         </p>
                       )}
                     </td>
@@ -801,7 +801,7 @@ export default function InvoiceDetails() {
           <div className="flex flex-col items-end gap-3">
             <div className="flex justify-between w-full md:w-64 items-center">
               <span className="text-xs uppercase tracking-wider text-muted-foreground">
-                სულ გადასახდელი:
+                áƒ¡áƒ£áƒš áƒ’áƒáƒ“áƒáƒ¡áƒáƒ®áƒ“áƒ”áƒšáƒ˜:
               </span>
               <span className="text-2xl font-black text-primary font-mono">
                 {formatCurrency(computedTotal)}
@@ -811,7 +811,7 @@ export default function InvoiceDetails() {
         </div>
       </div>
 
-      {/* ───── NOTES ──────────────────────────────────────── */}
+      {/* â”€â”€â”€â”€â”€ NOTES â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       {notes && (
         <div className="bg-card border border-border rounded-2xl p-5">
           <div className="flex items-center gap-2 mb-3">
@@ -819,7 +819,7 @@ export default function InvoiceDetails() {
               <MessageSquare className="text-yellow-400" size={14} />
             </div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-              შენიშვნა
+              áƒ¨áƒ”áƒœáƒ˜áƒ¨áƒ•áƒœáƒ
             </h3>
           </div>
           <p className="text-sm text-white/80 leading-relaxed pl-9 border-l-2 border-yellow-500/20 py-1">

@@ -45,10 +45,10 @@ export default function AddClientModal({ open, onClose }) {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-      <div className="bg-surface rounded-2xl border border-subtle p-6 w-full max-w-md relative">
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div className="bg-card rounded-2xl border border-border p-6 w-full max-w-md relative shadow-2xl dark:shadow-none">
         <button
-          className="absolute right-4 top-4 text-gray-300 hover:text-white"
+          className="absolute right-4 top-4 rounded-lg p-1.5 text-muted-foreground transition hover:bg-surface hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
           onClick={onClose}
         >
           <X size={20} />
@@ -96,7 +96,7 @@ export default function AddClientModal({ open, onClose }) {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-2 mt-2 rounded-xl bg-neon-blue text-white shadow-glow hover:bg-neon-blue/90 transition"
+              className="w-full py-2 mt-2 rounded-xl border border-primary bg-primary text-primary-foreground shadow-sm shadow-primary/10 hover:bg-primary-hover hover:border-primary-hover transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
             >
               დამატება
             </button>
@@ -110,14 +110,14 @@ export default function AddClientModal({ open, onClose }) {
 function Input({ label, name, value, onChange, type = "text", required = false }) {
   return (
     <div className="space-y-1">
-      <label className="text-sm text-muted">{label}</label>
+      <label className="text-sm text-muted-foreground">{label}</label>
       <input
         name={name}
         value={value ?? ""} // ✅ უზრუნველყოფს, რომ არ იყოს null/undefined
         onChange={onChange}
         type={type}
         required={required}
-        className="w-full h-10 rounded-xl bg-background/60 border border-subtle px-3 text-sm focus:border-neon-blue outline-none"
+        className="w-full h-10 rounded-xl bg-input border border-border px-3 text-sm text-foreground placeholder:text-subtle focus:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary/10"
       />
     </div>
   );

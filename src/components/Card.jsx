@@ -11,8 +11,8 @@ export default function Card({
 
   return (
     <section
-      className={`rounded-2xl border border-border bg-card backdrop-blur-glass shadow-smooth ${
-        clickable ? "cursor-pointer hover:border-neon-blue/40 transition-colors" : ""
+      className={`rounded-2xl border border-border bg-card shadow-sm shadow-black/5 backdrop-blur-glass transition-colors dark:shadow-none ${
+        clickable ? "cursor-pointer hover:border-primary/50 hover:bg-surface/70" : ""
       } ${className}`}
       onClick={onClick}
       {...rest}
@@ -20,7 +20,7 @@ export default function Card({
       {(title || description) && (
         <header className="border-b border-border px-4 py-3 md:px-5 md:py-4">
           {title && (
-            <h2 className="text-sm md:text-base font-semibold tracking-tight">
+            <h2 className="text-sm md:text-base font-semibold tracking-tight text-foreground">
               {title}
             </h2>
           )}

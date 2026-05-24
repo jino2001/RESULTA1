@@ -62,6 +62,19 @@ module.exports = {
         /* Legacy aliases — keep old names working during migration */
         muted:     "rgb(var(--muted-foreground) / <alpha-value>)",
         "neon-blue": "rgb(var(--primary) / <alpha-value>)", // backward compat
+        "brand-soft": "rgb(var(--primary-hover) / <alpha-value>)",
+        glow: "rgb(var(--primary) / <alpha-value>)",
+      },
+      backgroundImage: {
+        "gradient-surface":
+          "linear-gradient(135deg, rgb(var(--card) / 0.98), rgb(var(--surface) / 0.92))",
+      },
+      boxShadow: {
+        smooth: "0 18px 45px -28px rgb(var(--shadow-color) / 0.32)",
+        glow: "0 0 28px rgb(var(--primary) / 0.22)",
+      },
+      backdropBlur: {
+        glass: "16px",
       },
     },
   },

@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+﻿import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
   Search,
@@ -22,9 +22,9 @@ import {
 import { useInvoices } from "../context/InvoicesContext";
 import Button from "../components/Button";
 
-/* ───── UTILS ───────────────────────────────────────────── */
+/* â”€â”€â”€â”€â”€ UTILS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 const formatCurrency = (v = 0) =>
-  `₾ ${Number(v || 0).toLocaleString(undefined, {
+  `â‚¾ ${Number(v || 0).toLocaleString(undefined, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
@@ -39,7 +39,7 @@ const invoiceTotal = (invoice = {}) => {
 };
 
 const formatDate = (d) => {
-  if (!d) return "—";
+  if (!d) return "â€”";
   const normalized = String(d).slice(0, 10);
   const [year, month, day] = normalized.split("-");
   if (!year || !month || !day) return String(d);
@@ -57,7 +57,7 @@ const toLocalDate = (value) => {
   return new Date(year, month - 1, day);
 };
 
-// ფერების ცოდნა avatar-ებისთვის
+// áƒ¤áƒ”áƒ áƒ”áƒ‘áƒ˜áƒ¡ áƒªáƒáƒ“áƒœáƒ avatar-áƒ”áƒ‘áƒ˜áƒ¡áƒ—áƒ•áƒ˜áƒ¡
 const AVATAR_COLORS = [
   { bg: "bg-primary/20", text: "text-primary" },
   { bg: "bg-blue-500/20", text: "text-blue-400" },
@@ -73,7 +73,7 @@ const getAvatarColor = (str) => {
   return AVATAR_COLORS[idx];
 };
 
-/* ───── KPI CARD ────────────────────────────────────────── */
+/* â”€â”€â”€â”€â”€ KPI CARD â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function KpiCard({ title, value, icon: Icon, color = "green", subtitle }) {
   const colorMap = {
     green:  { bg: "bg-green-500/10",  text: "text-green-400" },
@@ -100,30 +100,30 @@ function KpiCard({ title, value, icon: Icon, color = "green", subtitle }) {
   );
 }
 
-/* ───── STATUS PILL ─────────────────────────────────────── */
+/* â”€â”€â”€â”€â”€ STATUS PILL â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 function StatusPill({ status, isOverdue }) {
   if (isOverdue) {
     return (
       <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold border border-red-500/30 bg-red-500/10 text-red-400">
-        გადაცილებული
+        áƒ’áƒáƒ“áƒáƒªáƒ˜áƒšáƒ”áƒ‘áƒ£áƒšáƒ˜
       </span>
     );
   }
   if (status === "paid") {
     return (
       <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold border border-green-500/30 bg-green-500/5 text-green-400">
-        გადახდილი
+        áƒ’áƒáƒ“áƒáƒ®áƒ“áƒ˜áƒšáƒ˜
       </span>
     );
   }
   return (
     <span className="inline-block px-3 py-1 rounded-full text-[10px] font-bold border border-yellow-500/30 bg-yellow-500/5 text-yellow-400">
-      მოსალოდნელი
+      áƒ›áƒáƒ¡áƒáƒšáƒáƒ“áƒœáƒ”áƒšáƒ˜
     </span>
   );
 }
 
-/* ───── MAIN ────────────────────────────────────────────── */
+/* â”€â”€â”€â”€â”€ MAIN â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 export default function Invoices() {
   const { invoices, deleteInvoice, loading, error } = useInvoices();
 
@@ -140,7 +140,7 @@ export default function Invoices() {
     return inv.dueDate < today;
   };
 
-  /* ───── FILTERED + TAB COUNTS ─────────────────────────── */
+  /* â”€â”€â”€â”€â”€ FILTERED + TAB COUNTS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   const { filtered, counts } = useMemo(() => {
     const all = invoices || [];
     const paid = all.filter((i) => i.status === "paid");
@@ -150,7 +150,7 @@ export default function Invoices() {
     const counts = {
       all: all.length,
       paid: paid.length,
-      unpaid: unpaid.length - overdue.length, // მოსალოდნელი (არ არის overdue)
+      unpaid: unpaid.length - overdue.length, // áƒ›áƒáƒ¡áƒáƒšáƒáƒ“áƒœáƒ”áƒšáƒ˜ (áƒáƒ  áƒáƒ áƒ˜áƒ¡ overdue)
       overdue: overdue.length,
     };
 
@@ -174,7 +174,7 @@ export default function Invoices() {
     return { filtered: result, counts };
   }, [invoices, query, statusFilter, today]);
 
-  /* ───── STATS ─────────────────────────────────────────── */
+  /* â”€â”€â”€â”€â”€ STATS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   const stats = useMemo(() => {
     const paidTotal = invoices
       .filter((i) => i.status === "paid")
@@ -191,7 +191,7 @@ export default function Invoices() {
     };
   }, [invoices]);
 
-  /* ───── PAGINATION ────────────────────────────────────── */
+  /* â”€â”€â”€â”€â”€ PAGINATION â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const paginatedItems = useMemo(() => {
     const start = (currentPage - 1) * ITEMS_PER_PAGE;
@@ -204,7 +204,7 @@ export default function Invoices() {
   }, [statusFilter, query]);
 
   const handleDelete = async (id) => {
-    if (window.confirm("ნამდვილად გსურთ ამ ინვოისის წაშლა?")) {
+    if (window.confirm("áƒœáƒáƒ›áƒ“áƒ•áƒ˜áƒšáƒáƒ“ áƒ’áƒ¡áƒ£áƒ áƒ— áƒáƒ› áƒ˜áƒœáƒ•áƒáƒ˜áƒ¡áƒ˜áƒ¡ áƒ¬áƒáƒ¨áƒšáƒ?")) {
       try {
         await deleteInvoice(id);
       } catch (err) {
@@ -214,61 +214,61 @@ export default function Invoices() {
   };
 
   const tabs = [
-    { key: "all", label: "ყველა", count: counts.all },
-    { key: "unpaid", label: "მოსალოდნელი", count: counts.unpaid },
-    { key: "paid", label: "გადახდილი", count: counts.paid },
-    { key: "overdue", label: "გადაცილებული", count: counts.overdue },
+    { key: "all", label: "áƒ§áƒ•áƒ”áƒšáƒ", count: counts.all },
+    { key: "unpaid", label: "áƒ›áƒáƒ¡áƒáƒšáƒáƒ“áƒœáƒ”áƒšáƒ˜", count: counts.unpaid },
+    { key: "paid", label: "áƒ’áƒáƒ“áƒáƒ®áƒ“áƒ˜áƒšáƒ˜", count: counts.paid },
+    { key: "overdue", label: "áƒ’áƒáƒ“áƒáƒªáƒ˜áƒšáƒ”áƒ‘áƒ£áƒšáƒ˜", count: counts.overdue },
   ];
 
   return (
     <div className="space-y-6 pb-10 text-foreground">
 
-      {/* ───── HEADER ─────────────────────────────────────── */}
+      {/* â”€â”€â”€â”€â”€ HEADER â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="flex flex-col md:flex-row justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">ინვოისები</h1>
+          <h1 className="text-3xl font-bold tracking-tight">áƒ˜áƒœáƒ•áƒáƒ˜áƒ¡áƒ”áƒ‘áƒ˜</h1>
           <p className="text-sm text-muted-foreground mt-1">
-            აქ ნახავთ ყველა ინვოისს და მათ სტატუსს
+            áƒáƒ¥ áƒœáƒáƒ®áƒáƒ•áƒ— áƒ§áƒ•áƒ”áƒšáƒ áƒ˜áƒœáƒ•áƒáƒ˜áƒ¡áƒ¡ áƒ“áƒ áƒ›áƒáƒ— áƒ¡áƒ¢áƒáƒ¢áƒ£áƒ¡áƒ¡
           </p>
         </div>
         <div className="flex gap-2 flex-wrap">
           <Link to="/invoices/new">
-            <Button className="bg-primary hover:bg-primary-hover text-foreground flex items-center gap-2">
-              <Plus size={16} /> ინვოისი
+            <Button className="bg-primary hover:bg-primary-hover text-primary-foreground flex items-center gap-2">
+              <Plus size={16} /> áƒ˜áƒœáƒ•áƒáƒ˜áƒ¡áƒ˜
             </Button>
           </Link>
           <Button className="bg-card border border-border hover:bg-border text-foreground flex items-center gap-2">
-            <FileText size={16} /> ექსპორტი
+            <FileText size={16} /> áƒ”áƒ¥áƒ¡áƒžáƒáƒ áƒ¢áƒ˜
           </Button>
         </div>
       </div>
 
-      {/* ───── KPI CARDS (3) ──────────────────────────────── */}
+      {/* â”€â”€â”€â”€â”€ KPI CARDS (3) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <KpiCard
-          title="მიღებული"
+          title="áƒ›áƒ˜áƒ¦áƒ”áƒ‘áƒ£áƒšáƒ˜"
           value={formatCurrency(stats.paidTotal)}
           icon={CheckCircle2}
           color="green"
-          subtitle={`${counts.paid} ინვოისი`}
+          subtitle={`${counts.paid} áƒ˜áƒœáƒ•áƒáƒ˜áƒ¡áƒ˜`}
         />
         <KpiCard
-          title="მოსალოდნელი"
+          title="áƒ›áƒáƒ¡áƒáƒšáƒáƒ“áƒœáƒ”áƒšáƒ˜"
           value={formatCurrency(stats.expectedTotal)}
           icon={Clock}
           color="orange"
-          subtitle={`${counts.unpaid + counts.overdue} ინვოისი${counts.overdue > 0 ? ` (${counts.overdue} გადაცილებული)` : ""}`}
+          subtitle={`${counts.unpaid + counts.overdue} áƒ˜áƒœáƒ•áƒáƒ˜áƒ¡áƒ˜${counts.overdue > 0 ? ` (${counts.overdue} áƒ’áƒáƒ“áƒáƒªáƒ˜áƒšáƒ”áƒ‘áƒ£áƒšáƒ˜)` : ""}`}
         />
         <KpiCard
-          title="სულ რაოდენობა"
+          title="áƒ¡áƒ£áƒš áƒ áƒáƒáƒ“áƒ”áƒœáƒáƒ‘áƒ"
           value={stats.total}
           icon={FileText}
           color="purple"
-          subtitle={`გენერირებული`}
+          subtitle={`áƒ’áƒ”áƒœáƒ”áƒ áƒ˜áƒ áƒ”áƒ‘áƒ£áƒšáƒ˜`}
         />
       </div>
 
-      {/* ───── TABS ───────────────────────────────────────── */}
+      {/* â”€â”€â”€â”€â”€ TABS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="flex border-b border-border overflow-x-auto">
         {tabs.map((t) => (
           <button
@@ -290,7 +290,7 @@ export default function Invoices() {
         ))}
       </div>
 
-      {/* ───── SEARCH + FILTERS ───────────────────────────── */}
+      {/* â”€â”€â”€â”€â”€ SEARCH + FILTERS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="flex flex-col md:flex-row gap-3">
         <div className="relative flex-1">
           <Search
@@ -299,7 +299,7 @@ export default function Invoices() {
           />
           <input
             type="text"
-            placeholder="ძებნა..."
+            placeholder="áƒ«áƒ”áƒ‘áƒœáƒ..."
             className="w-full bg-card border border-border rounded-xl py-2.5 pl-11 pr-4 outline-none focus:border-primary/40 text-sm text-foreground"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -314,7 +314,7 @@ export default function Invoices() {
             }}
             className="bg-card border border-border hover:bg-border text-muted-foreground flex items-center gap-2"
           >
-            <FilterX size={14} /> გასუფთავება
+            <FilterX size={14} /> áƒ’áƒáƒ¡áƒ£áƒ¤áƒ—áƒáƒ•áƒ”áƒ‘áƒ
           </Button>
         )}
       </div>
@@ -325,32 +325,32 @@ export default function Invoices() {
         </div>
       )}
 
-      {/* ───── TABLE ──────────────────────────────────────── */}
+      {/* â”€â”€â”€â”€â”€ TABLE â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
       <div className="bg-card border border-border rounded-2xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[900px]">
             <thead className="bg-surface border-b border-border">
               <tr>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  # / ინვოისი
+                  # / áƒ˜áƒœáƒ•áƒáƒ˜áƒ¡áƒ˜
                 </th>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  კლიენტი
+                  áƒ™áƒšáƒ˜áƒ”áƒœáƒ¢áƒ˜
                 </th>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  თარიღი
+                  áƒ—áƒáƒ áƒ˜áƒ¦áƒ˜
                 </th>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  ვადა
+                  áƒ•áƒáƒ“áƒ
                 </th>
                 <th className="px-6 py-4 text-left text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  სტატუსი
+                  áƒ¡áƒ¢áƒáƒ¢áƒ£áƒ¡áƒ˜
                 </th>
                 <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  თანხა
+                  áƒ—áƒáƒœáƒ®áƒ
                 </th>
                 <th className="px-6 py-4 text-right text-[11px] uppercase font-bold text-muted-foreground tracking-widest">
-                  მოქმედება
+                  áƒ›áƒáƒ¥áƒ›áƒ”áƒ“áƒ”áƒ‘áƒ
                 </th>
               </tr>
             </thead>
@@ -358,7 +358,7 @@ export default function Invoices() {
               {loading ? (
                 <tr>
                   <td colSpan="7" className="px-6 py-16 text-center text-muted-foreground text-sm">
-                    იტვირთება...
+                    áƒ˜áƒ¢áƒ•áƒ˜áƒ áƒ—áƒ”áƒ‘áƒ...
                   </td>
                 </tr>
               ) : paginatedItems.length === 0 ? (
@@ -366,7 +366,7 @@ export default function Invoices() {
                   <td colSpan="7" className="px-6 py-16 text-center">
                     <div className="flex flex-col items-center gap-3 text-muted-foreground">
                       <FileText size={40} className="opacity-20" />
-                      <p className="text-sm">ინვოისი არ მოიძებნა</p>
+                      <p className="text-sm">áƒ˜áƒœáƒ•áƒáƒ˜áƒ¡áƒ˜ áƒáƒ  áƒ›áƒáƒ˜áƒ«áƒ”áƒ‘áƒœáƒ</p>
                       {(query || statusFilter !== "all") && (
                         <button
                           onClick={() => {
@@ -375,7 +375,7 @@ export default function Invoices() {
                           }}
                           className="text-xs text-primary hover:text-purple-300 mt-2"
                         >
-                          გაუფთავება
+                          áƒ’áƒáƒ£áƒ¤áƒ—áƒáƒ•áƒ”áƒ‘áƒ
                         </button>
                       )}
                     </div>
@@ -383,7 +383,7 @@ export default function Invoices() {
                 </tr>
               ) : (
                 paginatedItems.map((inv) => {
-                  const clientName = inv.client?.company || "უცნობი";
+                  const clientName = inv.client?.company || "áƒ£áƒªáƒœáƒáƒ‘áƒ˜";
                   const clientEmail = inv.client?.email || "";
                   const initial = (clientName?.[0] || "?").toUpperCase();
                   const avatar = getAvatarColor(clientName);
@@ -452,10 +452,10 @@ export default function Invoices() {
                                 : "text-muted-foreground"
                             }`}>
                               {daysUntilDue < 0
-                                ? `DUE ${Math.abs(daysUntilDue)} დღე`
+                                ? `DUE ${Math.abs(daysUntilDue)} áƒ“áƒ¦áƒ”`
                                 : daysUntilDue === 0
-                                ? "დღეს"
-                                : `${daysUntilDue} დღე`}
+                                ? "áƒ“áƒ¦áƒ”áƒ¡"
+                                : `${daysUntilDue} áƒ“áƒ¦áƒ”`}
                             </span>
                           )}
                         </div>
@@ -478,7 +478,7 @@ export default function Invoices() {
                           <Link to={`/invoices/${inv.id}`}>
                             <button
                               className="p-2 text-muted-foreground hover:text-foreground hover:bg-surface rounded-lg transition"
-                              title="ნახვა"
+                              title="áƒœáƒáƒ®áƒ•áƒ"
                             >
                               <Eye size={14} />
                             </button>
@@ -486,21 +486,21 @@ export default function Invoices() {
                           <Link to={`/invoices/${inv.id}`}>
                             <button
                               className="p-2 text-muted-foreground hover:text-yellow-400 hover:bg-surface rounded-lg transition"
-                              title="რედაქტირება"
+                              title="áƒ áƒ”áƒ“áƒáƒ¥áƒ¢áƒ˜áƒ áƒ”áƒ‘áƒ"
                             >
                               <Edit2 size={14} />
                             </button>
                           </Link>
                           <button
                             className="p-2 text-muted-foreground hover:text-blue-400 hover:bg-surface rounded-lg transition"
-                            title="გაგზავნა"
+                            title="áƒ’áƒáƒ’áƒ–áƒáƒ•áƒœáƒ"
                           >
                             <Send size={14} />
                           </button>
                           <button
                             onClick={() => handleDelete(inv.id)}
                             className="p-2 text-muted-foreground hover:text-red-400 hover:bg-surface rounded-lg transition"
-                            title="წაშლა"
+                            title="áƒ¬áƒáƒ¨áƒšáƒ"
                           >
                             <Trash2 size={14} />
                           </button>
@@ -514,11 +514,11 @@ export default function Invoices() {
           </table>
         </div>
 
-        {/* ───── PAGINATION ───────────────────────────────── */}
+        {/* â”€â”€â”€â”€â”€ PAGINATION â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */}
         {filtered.length > 0 && (
           <div className="flex flex-col md:flex-row items-center justify-between gap-3 px-6 py-4 border-t border-border">
             <span className="text-xs text-muted-foreground">
-              ნაჩვენებია {(currentPage - 1) * ITEMS_PER_PAGE + 1}-
+              áƒœáƒáƒ©áƒ•áƒ”áƒœáƒ”áƒ‘áƒ˜áƒ {(currentPage - 1) * ITEMS_PER_PAGE + 1}-
               {Math.min(currentPage * ITEMS_PER_PAGE, filtered.length)} /{" "}
               {filtered.length}
             </span>
@@ -549,7 +549,7 @@ export default function Invoices() {
                     onClick={() => setCurrentPage(pageNum)}
                     className={`w-8 h-8 rounded-lg text-xs font-bold transition ${
                       currentPage === pageNum
-                        ? "bg-primary text-foreground"
+                        ? "bg-primary text-primary-foreground"
                         : "bg-surface text-muted-foreground hover:bg-border hover:text-foreground"
                     }`}
                   >

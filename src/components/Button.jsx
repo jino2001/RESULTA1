@@ -1,18 +1,20 @@
 // src/components/Button.jsx
 const base =
-  "inline-flex items-center justify-center rounded-xl border text-sm font-medium transition focus:outline-none focus:ring-2 focus:ring-primary/40 focus:ring-offset-2 focus:ring-offset-background disabled:opacity-40 disabled:cursor-not-allowed";
+  "inline-flex items-center justify-center rounded-xl border text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/45 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-50";
 
 const variants = {
   primary:
-    "bg-primary border-primary text-primary-foreground hover:bg-primary-hover hover:border-primary-hover",
+    "border-primary bg-primary text-primary-foreground shadow-sm shadow-primary/10 hover:bg-primary-hover hover:border-primary-hover disabled:shadow-none",
   secondary:
-    "bg-card border-border text-foreground hover:border-primary/60 hover:text-primary",
+    "border-border bg-card text-foreground hover:bg-surface hover:border-border-strong",
   danger:
-    "bg-danger/10 border-danger/40 text-danger hover:bg-danger/20 hover:border-danger",
+    "border-danger/30 bg-danger/10 text-danger hover:bg-danger/15 hover:border-danger/50",
+  destructive:
+    "border-danger bg-danger text-primary-foreground shadow-sm shadow-danger/10 hover:bg-danger/90 disabled:shadow-none",
   ghost:
-    "bg-transparent border-transparent text-muted-foreground hover:text-foreground hover:bg-surface",
+    "border-transparent bg-transparent text-muted-foreground hover:text-foreground hover:bg-surface",
   outline:
-    "bg-transparent border-border text-foreground hover:bg-surface hover:border-border-strong",
+    "border-border bg-transparent text-foreground hover:bg-surface hover:border-border-strong",
 };
 
 const sizes = {
@@ -30,7 +32,7 @@ export default function Button({
 }) {
   return (
     <button
-      className={`${base} ${variants[variant]} ${sizes[size]} ${className}`}
+      className={`${base} ${variants[variant] || variants.primary} ${sizes[size]} ${className}`}
       {...props}
     >
       {children}

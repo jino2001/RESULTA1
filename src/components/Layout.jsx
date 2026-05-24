@@ -56,7 +56,7 @@ export default function Layout() {
         "
         >
           <button
-            className="md:hidden p-2 rounded-lg bg-surface border border-border hover:bg-subtle"
+            className="md:hidden p-2 rounded-lg bg-surface border border-border text-muted-foreground hover:bg-card hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
             onClick={() => setMenuOpen(true)}
           >
             <Menu size={20} />
@@ -72,12 +72,12 @@ export default function Layout() {
           </div>
 
           <div className="flex items-center gap-4">
-            <button className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface hover:border-neon-blue hover:text-neon-blue transition">
+            <button className="relative inline-flex h-9 w-9 items-center justify-center rounded-full border border-border bg-surface text-muted-foreground hover:border-primary/60 hover:text-primary transition focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40">
               <Bell size={18} />
               <span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-danger shadow-glow" />
             </button>
 
-            <div className="hidden sm:flex items-center gap-3 rounded-full border border-border bg-card px-3 py-1.5 hover:border-neon-blue/70 transition cursor-pointer">
+            <div className="hidden sm:flex items-center gap-3 rounded-full border border-border bg-card px-3 py-1.5 hover:border-primary/60 transition cursor-pointer">
               <div className="h-8 w-8 rounded-full bg-gradient-to-br from-neon-blue to-brand-soft flex items-center justify-center text-xs font-semibold">
                 {initials}
               </div>

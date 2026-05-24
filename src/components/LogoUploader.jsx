@@ -20,7 +20,7 @@ export default function LogoUploader({ value, onChange }) {
 
   return (
     <div className="space-y-2">
-      <label className="text-xs font-medium text-muted">კომპანიის ლოგო</label>
+      <label className="text-xs font-medium text-muted-foreground">კომპანიის ლოგო</label>
 
       <div className="flex items-center gap-4">
         {/* LOGO PREVIEW */}
@@ -35,8 +35,8 @@ export default function LogoUploader({ value, onChange }) {
                 loading="lazy"
                 decoding="async"
                 className="
-                  w-24 h-24 object-contain rounded-xl border border-subtle 
-                  bg-white shadow-md
+                  w-24 h-24 object-contain rounded-xl border border-border
+                  bg-white shadow-sm dark:bg-slate-950 dark:shadow-none
                 "
               />
 
@@ -47,8 +47,8 @@ export default function LogoUploader({ value, onChange }) {
                   absolute -top-2 -right-2 
                   h-6 w-6 flex items-center justify-center 
                   rounded-full text-xs font-bold 
-                  bg-red-500 text-white shadow-lg
-                  hover:bg-red-600 transition
+                  border border-danger bg-danger text-primary-foreground shadow-sm
+                  hover:bg-danger/90 transition
                 "
               >
                 ✕
@@ -57,9 +57,9 @@ export default function LogoUploader({ value, onChange }) {
           ) : (
             <div
               className="
-                w-24 h-24 rounded-xl border border-dashed border-subtle 
-                bg-background/40 flex items-center justify-center
-                text-muted text-xs
+                w-24 h-24 rounded-xl border border-dashed border-border
+                bg-surface flex items-center justify-center
+                text-muted-foreground text-xs
               "
             >
               No Logo
@@ -74,7 +74,7 @@ export default function LogoUploader({ value, onChange }) {
             type="file"
             accept="image/png, image/jpeg"
             onChange={handleUpload}
-            className="text-xs text-muted"
+            className="text-xs text-muted-foreground file:mr-3 file:rounded-lg file:border file:border-border file:bg-card file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-foreground hover:file:bg-surface"
           />
         </div>
       </div>
