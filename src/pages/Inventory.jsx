@@ -22,10 +22,11 @@ const formatCurrency = (v = 0) =>
     maximumFractionDigits: 2,
   })}`;
 
+const isServiceProduct = (product) => product?.unit === "მომსახურება";
+
 const validateProduct = (data) => {
   const errors = {};
   if (!data.name?.trim()) errors.name = "დასახელება აუცილებელია";
-  if (!data.price || parseNumber(data.price) <= 0) errors.price = "ფასი უნდა იყოს > 0";
   return errors;
 };
 
@@ -57,7 +58,7 @@ function KpiCard({ title, value, subtitle, icon: Icon, color = "purple" }) {
 
 /* ───── STOCK BADGE ─────────────────────────────────────── */
 function StockBadge({ product }) {
-  if (product.unit === "მომსახურება") {
+  if (isServiceProduct(product)) {
     return (
       <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[10px] font-bold bg-primary/10 text-primary border border-primary/20">
         მომსახურება
@@ -524,6 +525,7 @@ export default function Inventory() {
     name: "", price: "", unit: "ცალი",
     lowStockThreshold: 5, category: "", description: "",
   });
+  const newProductIsService = newProd.unit === "მომსახურება";
 
   const openEditModal = useCallback((product) => {
     if (!product) return;
@@ -579,7 +581,11 @@ export default function Inventory() {
 
   /* ───── STATS ─────────────────────────────────────────── */
   const stats = useMemo(() => {
+    const stockValuedProducts = inventory.filter(
+      (p) => !isServiceProduct(p) && p.qty != null
+    );
     const totalValue = inventory.reduce((sum, p) => {
+      if (isServiceProduct(p)) return sum;
       const cost = getPurchaseDerivedCost(p);
       return p.qty != null ? sum + p.qty * cost : sum;
     }, 0);
@@ -594,6 +600,7 @@ export default function Inventory() {
       lowStockCount: lowStock.length,
       outOfStockCount: outOfStock.length,
       totalProducts: inventory.length,
+      stockValuedProducts: stockValuedProducts.length,
     };
   }, [getPurchaseDerivedCost, inventory]);
 
@@ -613,10 +620,10 @@ export default function Inventory() {
     try {
       const result = await addProduct({
         name: newProd.name.trim(),
-        price: parseNumber(newProd.price),
+        price: 0,
         unit: newProd.unit,
         category: newProd.category?.trim() || "ზოგადი",
-        lowStockThreshold: newProd.unit === "მომსახურება" ? null : parseNumber(newProd.lowStockThreshold, 5),
+        lowStockThreshold: newProductIsService ? null : parseNumber(newProd.lowStockThreshold, 5),
         description: newProd.description?.trim(),
       });
 
@@ -630,16 +637,19 @@ export default function Inventory() {
     } finally {
       setSubmitting(false);
     }
-  }, [newProd, addProduct]);
+  }, [newProd, newProductIsService, addProduct]);
 
   const handleEditProduct = useCallback(async (e) => {
     e.preventDefault();
     if (!editingProduct || !editProd) return;
+    const editProductIsService = editProd.unit === "მომსახურება";
 
     const errors = {};
     if (!editProd.name?.trim()) errors.name = "დასახელება აუცილებელია";
-    if (!editProd.purchasePrice || parseNumber(editProd.purchasePrice) <= 0) {
-      errors.purchasePrice = "შესყიდვის ფასი უნდა იყოს > 0";
+    if (editProd.purchasePrice && parseNumber(editProd.purchasePrice) < 0) {
+      errors.purchasePrice = editProductIsService
+        ? "მომსახურების ფასი არასწორია"
+        : "შესყიდვის ფასი არასწორია";
     }
     if (editProd.salePrice && parseNumber(editProd.salePrice) < 0) {
       errors.salePrice = "გაყიდვის ფასი არასწორია";
@@ -661,10 +671,10 @@ export default function Inventory() {
         name: editProd.name.trim(),
         sku: editProd.sku?.trim(),
         unit: editProd.unit,
-        purchasePrice: parseNumber(editProd.purchasePrice),
+        purchasePrice: parseNumber(editProd.purchasePrice, 0),
         salePrice: editProd.salePrice
           ? parseNumber(editProd.salePrice)
-          : parseNumber(editProd.purchasePrice),
+          : parseNumber(editProd.purchasePrice, 0),
         stockQuantity: parseNumber(editProd.stockQuantity, 0),
       });
       closeEditModal();
@@ -817,7 +827,7 @@ export default function Inventory() {
           value={formatCurrency(stats.totalValue)}
           icon={DollarSign}
           color="purple"
-          subtitle="WAC მეთოდით"
+          subtitle="მომსახურების გარეშე"
         />
         <KpiCard
           title="სულ პროდუქტი"
@@ -929,32 +939,7 @@ export default function Inventory() {
                 </div>
               </div>
 
-              <div>
-                <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                  საბაზო ფასი (GEL) <span className="text-red-400">*</span>
-                </label>
-                <input
-                  type="number"
-                  required
-                  step="0.01"
-                  min="0.01"
-                  className={`w-full bg-input border rounded-xl px-4 py-3 outline-none transition text-sm font-mono text-foreground ${
-                    formErrors.price ? "border-red-500" : "border-border focus:border-primary/40"
-                  }`}
-                  placeholder="0.00"
-                  value={newProd.price}
-                  onChange={(e) => {
-                    setNewProd({ ...newProd, price: e.target.value });
-                    if (formErrors.price) setFormErrors({ ...formErrors, price: null });
-                  }}
-                  disabled={submitting}
-                />
-                {formErrors.price && (
-                  <p className="text-[10px] text-red-400 mt-1">{formErrors.price}</p>
-                )}
-              </div>
-
-              {newProd.unit !== "მომსახურება" && (
+              {!newProductIsService && (
                 <div>
                   <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
                     მინ. მარაგი
@@ -989,7 +974,9 @@ export default function Inventory() {
 
             <p className="text-[11px] text-muted-foreground/70 flex items-center gap-1.5">
               <Info size={12} />
-              პროდუქტი დაემატება qty=0-ით. მარაგი შეივსება შესყიდვებიდან.
+              {newProductIsService
+                ? "მომსახურება დაემატება მარაგის ნაშთისა და თვითღირებულების გარეშე; ფასი დადგება ოპერაციის დროს."
+                : "პროდუქტი დაემატება qty=0-ით; ფასი და თვითღირებულება დადგება შესყიდვის ოპერაციებიდან."}
             </p>
 
             {formErrors.submit && (
@@ -1067,8 +1054,9 @@ export default function Inventory() {
             <tbody className="divide-y divide-border">
               {paginatedProducts.length > 0 ? (
                 paginatedProducts.map((product, index) => {
+                  const isService = isServiceProduct(product);
                   const costPrice = getPurchaseDerivedCost(product);
-                  const totalVal = product.qty != null ? product.qty * costPrice : null;
+                  const totalVal = !isService && product.qty != null ? product.qty * costPrice : null;
                   const rowNum = (currentPage - 1) * ITEMS_PER_PAGE + index + 1;
 
                   return (
@@ -1120,6 +1108,10 @@ export default function Inventory() {
                         {totalVal != null ? (
                           <span className="font-mono font-bold text-foreground">
                             {formatCurrency(totalVal)}
+                          </span>
+                        ) : isService ? (
+                          <span className="text-xs font-medium text-muted-foreground/60">
+                            არ ითვლება
                           </span>
                         ) : (
                           <span className="text-muted-foreground/30">—</span>
@@ -1186,7 +1178,7 @@ export default function Inventory() {
             <tfoot className="bg-surface/50 border-t border-border">
               <tr>
                 <td colSpan="5" className="px-6 py-4 text-right text-[11px] font-bold text-muted-foreground uppercase tracking-wider">
-                  საერთო ღირებულება ({stats.totalProducts} პროდ.):
+                  საერთო ღირებულება ({stats.stockValuedProducts} პროდ., მომსახურების გარეშე):
                 </td>
                 <td className="px-6 py-4 text-right">
                   <span className="font-mono font-black text-primary text-lg">
@@ -1344,13 +1336,12 @@ export default function Inventory() {
 
               <div>
                 <label className="text-[10px] font-bold uppercase text-muted-foreground tracking-wider block mb-2">
-                  შესყიდვის ფასი (GEL) <span className="text-red-400">*</span>
+                  {editProd.unit === "მომსახურება" ? "მომსახურების ფასი" : "შესყიდვის ფასი"} (GEL)
                 </label>
                 <input
                   type="number"
                   step="0.01"
-                  min="0.01"
-                  required
+                  min="0"
                   className={`w-full bg-input border rounded-xl px-4 py-3 outline-none transition text-sm font-mono text-foreground ${
                     editErrors.purchasePrice ? "border-red-500" : "border-border focus:border-primary/40"
                   }`}
@@ -1363,6 +1354,16 @@ export default function Inventory() {
                 />
                 {editErrors.purchasePrice && (
                   <p className="text-[10px] text-red-400 mt-1">{editErrors.purchasePrice}</p>
+                )}
+                {editProd.unit === "მომსახურება" && !editErrors.purchasePrice && (
+                  <p className="text-[10px] text-muted-foreground mt-1">
+                    ეს ველი არჩევითია; ფასი ოპერაციის დროსაც დადგება და მარაგის ჯამურ თვითღირებულებაში არ ჩაითვლება.
+                  </p>
+                )}
+                {editProd.unit !== "მომსახურება" && !editErrors.purchasePrice && (
+                  <p className="text-[10px] text-muted-foreground mt-1">
+                    ეს ველი არჩევითია; თვითღირებულება შესყიდვის ოპერაციებიდან დგება.
+                  </p>
                 )}
               </div>
 
