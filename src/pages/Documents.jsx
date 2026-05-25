@@ -93,6 +93,47 @@ const formatClauseNotes = (clauses = []) =>
     })
     .join("\n\n");
 
+const getSettingsCompanyParty = (settings = {}) => ({
+  name: settings.companyName || "",
+  code: settings.companyCode || settings.code || settings.taxId || "",
+  address: settings.companyAddress || settings.address || "",
+  director: settings.director || settings.representative || "",
+  phone: settings.companyPhone || settings.phone || "",
+  email: settings.companyEmail || settings.email || "",
+});
+
+const withAcceptanceProvider = (form, companyParty) => ({
+  ...form,
+  providerName: companyParty.name,
+  providerId: companyParty.code,
+  providerAddress: companyParty.address,
+  providerRepresentative: companyParty.director,
+  providerPhone: companyParty.phone,
+  providerEmail: companyParty.email,
+});
+
+const withRentalLandlord = (form, companyParty) => ({
+  ...form,
+  landlordName: companyParty.name,
+  landlordId: companyParty.code,
+  landlordAddress: companyParty.address,
+});
+
+const withLeaseLessor = (form, companyParty) => ({
+  ...form,
+  lessorName: companyParty.name,
+  lessorId: companyParty.code,
+  lessorAddress: companyParty.address,
+});
+
+const withReconciliationProvider = (form, companyParty) => ({
+  ...form,
+  partyAName: companyParty.name,
+  partyACode: companyParty.code,
+  partyAAddress: companyParty.address,
+  partyADirector: companyParty.director,
+});
+
 const buildContractTemplateData = ({ data = {}, settings = {}, clauses = [], type = "rental" }) => {
   const isCar = type === "rentalCar";
   const isLease = type === "lease";
@@ -469,6 +510,7 @@ export default function Documents() {
   const { settings } = useSettings();
   const { user } = useAuth();
   const { getTemplatesByType, getActiveTemplate } = useDocumentTemplates();
+  const companyParty = useMemo(() => getSettingsCompanyParty(settings), [settings]);
 
   const [docType, setDocType] = useState("");
   const [documents, setDocuments] = useState([]);
@@ -823,7 +865,8 @@ export default function Documents() {
   };
 
   const createAcceptanceDoc = async () => {
-    const templateData = buildAcceptanceTemplateData({ data: acceptanceForm, settings });
+    const documentData = withAcceptanceProvider(acceptanceForm, companyParty);
+    const templateData = buildAcceptanceTemplateData({ data: documentData, settings });
     const newDoc = {
       id: Date.now(),
       userId: user?.id || null,
@@ -835,7 +878,7 @@ export default function Documents() {
       template_id: selectedContractTemplate?.id || null,
       documentTemplateId: selectedContractTemplate?.id || null,
       documentTemplateName: selectedContractTemplate?.name || null,
-      data: acceptanceForm,
+      data: documentData,
       createdAt: new Date().toISOString(),
     };
     saveDocuments([...documents, newDoc]);
@@ -854,7 +897,7 @@ export default function Documents() {
     generateAcceptanceActPDF(
       {
         invoiceNumber: templateData.act_number,
-        issueDate: acceptanceForm.actDate,
+        issueDate: documentData.actDate,
         supplier: {
           company: templateData.provider_name,
           code: templateData.provider_id,
@@ -895,6 +938,7 @@ export default function Documents() {
   const createRentalDoc = async () => {
     const cleanedClauses = normalizeContractArticles(rentalClauses);
     const pdfClauses = toPdfContractArticles(cleanedClauses);
+    const documentData = withRentalLandlord(rentalForm, companyParty);
     const newDoc = {
       id: Date.now(),
       userId: user?.id || null,
@@ -903,7 +947,7 @@ export default function Documents() {
       document_type: "rental",
       document_key: "rental",
       template_type: DOCUMENT_TYPE_TO_TEMPLATE_TYPE.rental,
-      data: rentalForm,
+      data: documentData,
       clauses: cleanedClauses,
       template_id: selectedContractTemplate?.id || null,
       documentTemplateId: selectedContractTemplate?.id || null,
@@ -913,7 +957,7 @@ export default function Documents() {
     saveDocuments([...documents, newDoc]);
     if (selectedContractTemplate?.html) {
       const exported = await exportCustomContract({
-        data: rentalForm,
+        data: documentData,
         clauses: cleanedClauses,
         type: "rental",
       });
@@ -923,13 +967,14 @@ export default function Documents() {
       }
     }
 
-    generateRentalPDF(rentalForm, pdfClauses, settings, builtInPdfVariant);
+    generateRentalPDF(documentData, pdfClauses, settings, builtInPdfVariant);
     setDocType("");
   };
 
   const createRentalCarDoc = async () => {
     const cleanedClauses = normalizeContractArticles(rentalCarClauses);
     const pdfClauses = toPdfContractArticles(cleanedClauses);
+    const documentData = withRentalLandlord(rentalCarForm, companyParty);
     const newDoc = {
       id: Date.now(),
       userId: user?.id || null,
@@ -938,7 +983,7 @@ export default function Documents() {
       document_type: "rentalCar",
       document_key: "rentalCar",
       template_type: DOCUMENT_TYPE_TO_TEMPLATE_TYPE.rentalCar,
-      data: rentalCarForm,
+      data: documentData,
       clauses: cleanedClauses,
       template_id: selectedContractTemplate?.id || null,
       documentTemplateId: selectedContractTemplate?.id || null,
@@ -948,7 +993,7 @@ export default function Documents() {
     saveDocuments([...documents, newDoc]);
     if (selectedContractTemplate?.html) {
       const exported = await exportCustomContract({
-        data: rentalCarForm,
+        data: documentData,
         clauses: cleanedClauses,
         type: "rentalCar",
       });
@@ -958,13 +1003,14 @@ export default function Documents() {
       }
     }
 
-    generateRentalCarPDF(rentalCarForm, pdfClauses, settings, builtInPdfVariant);
+    generateRentalCarPDF(documentData, pdfClauses, settings, builtInPdfVariant);
     setDocType("");
   };
 
   const createLeaseDoc = async () => {
     const cleanedClauses = normalizeContractArticles(leaseClauses);
     const pdfClauses = toPdfContractArticles(cleanedClauses);
+    const documentData = withLeaseLessor(leaseForm, companyParty);
     const newDoc = {
       id: Date.now(),
       userId: user?.id || null,
@@ -973,7 +1019,7 @@ export default function Documents() {
       document_type: "lease",
       document_key: "lease",
       template_type: DOCUMENT_TYPE_TO_TEMPLATE_TYPE.lease,
-      data: leaseForm,
+      data: documentData,
       clauses: cleanedClauses,
       template_id: selectedContractTemplate?.id || null,
       documentTemplateId: selectedContractTemplate?.id || null,
@@ -984,7 +1030,7 @@ export default function Documents() {
 
     if (selectedContractTemplate?.html) {
       const exported = await exportCustomContract({
-        data: leaseForm,
+        data: documentData,
         clauses: cleanedClauses,
         type: "lease",
       });
@@ -994,11 +1040,12 @@ export default function Documents() {
       }
     }
 
-    generateLeaseContractPDF(leaseForm, pdfClauses, settings, builtInPdfVariant);
+    generateLeaseContractPDF(documentData, pdfClauses, settings, builtInPdfVariant);
     setDocType("");
   };
 
   const createReconciliationDoc = async () => {
+    const documentData = withReconciliationProvider(reconciliationForm, companyParty);
     const newDoc = {
       id: Date.now(),
       userId: user?.id || null,
@@ -1008,13 +1055,13 @@ export default function Documents() {
       document_key: "reconciliation",
       template_type: DOCUMENT_TYPE_TO_TEMPLATE_TYPE.reconciliation,
       template_id: selectedContractTemplate?.id || null,
-      data: reconciliationForm,
+      data: documentData,
       createdAt: new Date().toISOString(),
     };
     saveDocuments([...documents, newDoc]);
     if (selectedContractTemplate?.html) {
       const exported = await exportSelectedTemplate({
-        data: buildReconciliationTemplateData({ data: reconciliationForm, settings }),
+        data: buildReconciliationTemplateData({ data: documentData, settings }),
         filename: `Reconciliation_Act_${Date.now()}.pdf`,
       });
       if (exported) {
@@ -1022,7 +1069,7 @@ export default function Documents() {
         return;
       }
     }
-    generateReconciliationActPDF(reconciliationForm, settings, builtInPdfVariant);
+    generateReconciliationActPDF(documentData, settings, builtInPdfVariant);
     setDocType("");
   };
 
@@ -1200,23 +1247,7 @@ export default function Documents() {
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                <section className="rounded-xl border border-border bg-surface/40 p-4 space-y-4">
-                  <h3 className="text-sm font-bold text-foreground">ჩამბარებელი</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <Input label="დასახელება/სახელი" value={acceptanceForm.providerName}
-                      onChange={(e) => updateAcceptanceField("providerName", e.target.value)} />
-                    <Input label="ს/ნ ან პ/ნ" value={acceptanceForm.providerId}
-                      onChange={(e) => updateAcceptanceField("providerId", e.target.value)} />
-                    <Input label="მისამართი" value={acceptanceForm.providerAddress}
-                      onChange={(e) => updateAcceptanceField("providerAddress", e.target.value)} />
-                    <Input label="წარმომადგენელი" value={acceptanceForm.providerRepresentative}
-                      onChange={(e) => updateAcceptanceField("providerRepresentative", e.target.value)} />
-                    <Input label="ტელეფონი" value={acceptanceForm.providerPhone}
-                      onChange={(e) => updateAcceptanceField("providerPhone", e.target.value)} />
-                    <Input label="ელ. ფოსტა" value={acceptanceForm.providerEmail}
-                      onChange={(e) => updateAcceptanceField("providerEmail", e.target.value)} />
-                  </div>
-                </section>
+                <SettingsInfoPanel title="ჩამბარებელი" data={companyParty} />
 
                 <section className="rounded-xl border border-border bg-surface/40 p-4 space-y-4">
                   <h3 className="text-sm font-bold text-foreground">მიმღები</h3>
@@ -1254,13 +1285,8 @@ export default function Documents() {
           {/* RENTAL FORM */}
           {docType === "rental" && (
             <div className="space-y-4">
+              <SettingsInfoPanel title="გამქირავებელი" data={companyParty} />
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Input label="გამქირავებელი" value={rentalForm.landlordName}
-                  onChange={(e) => setRentalForm({ ...rentalForm, landlordName: e.target.value })} />
-                <Input label="გამქირავებლის ს/ნ" value={rentalForm.landlordId}
-                  onChange={(e) => setRentalForm({ ...rentalForm, landlordId: e.target.value })} />
-                <Input label="გამქირავებლის მისამართი" value={rentalForm.landlordAddress}
-                  onChange={(e) => setRentalForm({ ...rentalForm, landlordAddress: e.target.value })} />
                 <Input label="დამქირავებელი" value={rentalForm.tenantName}
                   onChange={(e) => setRentalForm({ ...rentalForm, tenantName: e.target.value })} />
                 <Input label="დამქირავებლის ს/ნ" value={rentalForm.tenantId}
@@ -1292,13 +1318,8 @@ export default function Documents() {
           {/* CAR RENTAL FORM */}
           {docType === "rentalCar" && (
             <div className="space-y-4">
+              <SettingsInfoPanel title="გამქირავებელი" data={companyParty} />
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Input label="გამქირავებელი" value={rentalCarForm.landlordName}
-                  onChange={(e) => setRentalCarForm({ ...rentalCarForm, landlordName: e.target.value })} />
-                <Input label="გამქირავებლის ს/ნ" value={rentalCarForm.landlordId}
-                  onChange={(e) => setRentalCarForm({ ...rentalCarForm, landlordId: e.target.value })} />
-                <Input label="გამქირავებლის მისამართი" value={rentalCarForm.landlordAddress}
-                  onChange={(e) => setRentalCarForm({ ...rentalCarForm, landlordAddress: e.target.value })} />
                 <Input label="დამქირავებელი" value={rentalCarForm.tenantName}
                   onChange={(e) => setRentalCarForm({ ...rentalCarForm, tenantName: e.target.value })} />
                 <Input label="დამქირავებლის ს/ნ" value={rentalCarForm.tenantId}
@@ -1330,13 +1351,8 @@ export default function Documents() {
           {/* LEASE FORM */}
           {docType === "lease" && (
             <div className="space-y-4">
+              <SettingsInfoPanel title="მეიჯარე" data={companyParty} />
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Input label="მეიჯარე" value={leaseForm.lessorName}
-                  onChange={(e) => setLeaseForm({ ...leaseForm, lessorName: e.target.value })} />
-                <Input label="მეიჯარის ს/ნ" value={leaseForm.lessorId}
-                  onChange={(e) => setLeaseForm({ ...leaseForm, lessorId: e.target.value })} />
-                <Input label="მეიჯარის მისამართი" value={leaseForm.lessorAddress}
-                  onChange={(e) => setLeaseForm({ ...leaseForm, lessorAddress: e.target.value })} />
                 <Input label="მოიჯარე" value={leaseForm.lesseeName}
                   onChange={(e) => setLeaseForm({ ...leaseForm, lesseeName: e.target.value })} />
                 <Input label="მოიჯარის ს/ნ" value={leaseForm.lesseeId}
@@ -1374,15 +1390,8 @@ export default function Documents() {
           {/* RECONCILIATION FORM */}
           {docType === "reconciliation" && (
             <div className="space-y-4">
+              <SettingsInfoPanel title="მიმწოდებელი" data={companyParty} />
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Input label="მიმწოდებელი" value={reconciliationForm.partyAName}
-                  onChange={(e) => setReconciliationForm({ ...reconciliationForm, partyAName: e.target.value })} />
-                <Input label="მიმწოდებლის ს/კ" value={reconciliationForm.partyACode}
-                  onChange={(e) => setReconciliationForm({ ...reconciliationForm, partyACode: e.target.value })} />
-                <Input label="მიმწოდებლის დირექტორი" value={reconciliationForm.partyADirector}
-                  onChange={(e) => setReconciliationForm({ ...reconciliationForm, partyADirector: e.target.value })} />
-                <Input label="მიმწოდებლის მისამართი" value={reconciliationForm.partyAAddress}
-                  onChange={(e) => setReconciliationForm({ ...reconciliationForm, partyAAddress: e.target.value })} />
                 <Input label="მყიდველი" value={reconciliationForm.partyBName}
                   onChange={(e) => setReconciliationForm({ ...reconciliationForm, partyBName: e.target.value })} />
                 <Input label="მყიდველის ს/კ" value={reconciliationForm.partyBCode}
@@ -1639,6 +1648,47 @@ function PriceInputWithPeriod({ label, value, period = "monthly", onPriceChange,
         className="w-full h-10 rounded-xl bg-input border border-border px-3 text-sm text-foreground outline-none focus:border-primary/40 transition"
       />
     </div>
+  );
+}
+
+function SettingsInfoPanel({ title, data = {} }) {
+  const rows = [
+    ["კომპანია", data.name],
+    ["საიდენტ. კოდი", data.code],
+    ["მისამართი", data.address],
+    ["წარმომადგენელი", data.director],
+    ["ტელეფონი", data.phone],
+    ["ელ. ფოსტა", data.email],
+  ].filter(([, value]) => String(value || "").trim());
+
+  return (
+    <section className="rounded-xl border border-border bg-surface/40 p-4 space-y-4">
+      <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+        <h3 className="text-sm font-bold text-foreground">{title}</h3>
+        <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+          პარამეტრებიდან
+        </span>
+      </div>
+
+      {rows.length > 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {rows.map(([label, value]) => (
+            <div key={label} className="rounded-xl border border-border bg-card px-3 py-2.5">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                {label}
+              </p>
+              <p className="mt-1 text-sm font-medium text-foreground break-words">
+                {value}
+              </p>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="rounded-xl border border-border bg-card px-3 py-3 text-sm text-muted-foreground">
+          კომპანიის მონაცემები ჯერ არ არის შევსებული პარამეტრებში.
+        </p>
+      )}
+    </section>
   );
 }
 
