@@ -17,8 +17,6 @@ import { isValidOptionalPhone, normalizeOptionalPhone } from "../utils/phone";
 
 const REQUIRED_CONSENT_MESSAGE =
   "რეგისტრაციის გასაგრძელებლად აუცილებელია გამოყენების პირობებსა და კონფიდენციალურობის პოლიტიკაზე თანხმობა.";
-const REQUIRED_MARKETING_CONSENT_MESSAGE =
-  "რეგისტრაციის გასაგრძელებლად აუცილებელია მარკეტინგული შეტყობინებების მიღებაზე თანხმობა.";
 const REQUIRED_FIELDS_MESSAGE = "გთხოვთ, შეავსოთ რეგისტრაციის ყველა ველი";
 
 export default function Register() {
@@ -89,11 +87,6 @@ export default function Register() {
 
     if (!privacyAccepted) {
       setError(REQUIRED_CONSENT_MESSAGE);
-      return;
-    }
-
-    if (!marketingConsent) {
-      setError(REQUIRED_MARKETING_CONSENT_MESSAGE);
       return;
     }
 
@@ -243,11 +236,7 @@ export default function Register() {
           <ConsentCheckbox
             id="marketingConsent"
             checked={marketingConsent}
-            onChange={(event) => {
-              setMarketingConsent(event.target.checked);
-              if (error === REQUIRED_MARKETING_CONSENT_MESSAGE) setError("");
-            }}
-            required
+            onChange={(event) => setMarketingConsent(event.target.checked)}
           >
             ვეთანხმები მარკეტინგული შეტყობინებების მიღებას.
           </ConsentCheckbox>
