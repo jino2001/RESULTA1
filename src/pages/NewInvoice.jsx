@@ -517,9 +517,10 @@ export default function NewInvoice() {
 
             <div className="grid gap-6 md:grid-cols-2">
               <Card title="მიმწოდებელი (თქვენ)" icon={<User size={18} />}>
-                <FormBlock
+                <PartyPreview
                   data={supplier}
-                  onChange={(f, v) => setSupplier((p) => ({ ...p, [f]: v }))}
+                  sourceLabel="პარამეტრებიდან"
+                  emptyText="კომპანიის მონაცემები ჯერ არ არის შევსებული პარამეტრებში."
                 />
                 {errors.supplier && (
                   <p className="text-[11px] text-red-400 mt-2 flex items-center gap-1">
@@ -543,9 +544,10 @@ export default function NewInvoice() {
                     ))}
                   </select>
                 )}
-                <FormBlock
+                <PartyPreview
                   data={client}
-                  onChange={(f, v) => setClient((p) => ({ ...p, [f]: v }))}
+                  sourceLabel="კლიენტებიდან"
+                  emptyText="აირჩიეთ კლიენტი სიიდან."
                 />
                 {errors.client && (
                   <p className="text-[11px] text-red-400 mt-2 flex items-center gap-1">
@@ -751,87 +753,47 @@ export default function NewInvoice() {
   );
 }
 
-/* FORM COMPONENTS */
-const FIELD_LABELS = {
-  company: "კომპანია / სახელი",
-  name: "კომპანია / სახელი",
-  code: "საიდენტიფიკაციო კოდი",
-  identificationNumber: "საიდენტიფიკაციო კოდი",
-  address: "მისამართი",
-  email: "ელ-ფოსტა",
-  phone: "ტელეფონი",
-  bankName: "ბანკი",
-  iban: "IBAN",
-};
+function PartyPreview({ data = {}, sourceLabel, emptyText = "ინფო არ არის შევსებული" }) {
+  const rows = [
+    ["კომპანია / სახელი", data.company || data.name],
+    ["საიდენტ. კოდი", data.code || data.identificationNumber],
+    ["მისამართი", data.address],
+    ["ელ-ფოსტა", data.email],
+    ["ტელეფონი", data.phone],
+    ["ბანკი", data.bankName],
+    ["IBAN", data.iban],
+  ].filter(([, value]) => String(value || "").trim());
 
-const HIDDEN_FORM_FIELDS = new Set(["clientId", "client_id"]);
-const DUPLICATE_FORM_FIELDS = new Set(["name", "identificationNumber"]);
-
-function FormBlock({ data, onChange }) {
-  return (
-    <div className="grid gap-4">
-      {Object.keys(data)
-        .filter((key) => !HIDDEN_FORM_FIELDS.has(key) && !DUPLICATE_FORM_FIELDS.has(key))
-        .map((key) => (
-          <FloatingInput
-            key={key}
-            label={FIELD_LABELS[key] || key}
-            value={data[key]}
-            onChange={(v) => onChange(key, v)}
-          />
-        ))}
-    </div>
-  );
-}
-
-function FloatingInput({ label, value, onChange }) {
-  return (
-    <input
-      value={value || ""}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={label}
-      className="w-full h-12 rounded-xl bg-input border border-border px-4 text-sm text-foreground outline-none focus:border-primary/40 transition-colors"
-    />
-  );
-}
-
-function PartyPreview({ data }) {
-  const hasData = Object.values(data).some((v) => v?.trim?.());
-  if (!hasData) {
-    return <p className="text-muted-foreground text-sm italic">ინფო არ არის შევსებული</p>;
+  if (rows.length === 0) {
+    return (
+      <p className="rounded-xl border border-border bg-surface/40 px-3 py-3 text-sm text-muted-foreground">
+        {emptyText}
+      </p>
+    );
   }
+
   return (
-    <div className="space-y-2 text-sm">
-      {data.company && (
-        <div className="flex justify-between">
-          <span className="text-muted-foreground">კომპანია:</span>
-          <span className="font-bold text-foreground">{data.company}</span>
+    <div className="space-y-3">
+      {sourceLabel && (
+        <div className="flex justify-end">
+          <span className="rounded-full bg-primary/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-primary">
+            {sourceLabel}
+          </span>
         </div>
       )}
-      {data.code && (
-        <div className="flex justify-between">
-          <span className="text-muted-foreground">კოდი:</span>
-          <span className="font-mono text-foreground">{data.code}</span>
-        </div>
-      )}
-      {data.address && (
-        <div className="flex justify-between gap-2">
-          <span className="text-muted-foreground">მისამართი:</span>
-          <span className="text-right text-xs text-foreground">{data.address}</span>
-        </div>
-      )}
-      {data.email && (
-        <div className="flex justify-between">
-          <span className="text-muted-foreground">Email:</span>
-          <span className="text-xs text-foreground">{data.email}</span>
-        </div>
-      )}
-      {data.phone && (
-        <div className="flex justify-between">
-          <span className="text-muted-foreground">ტელ:</span>
-          <span className="font-mono text-xs text-foreground">{data.phone}</span>
-        </div>
-      )}
+
+      <div className="grid grid-cols-1 gap-3">
+        {rows.map(([label, value]) => (
+          <div key={label} className="rounded-xl border border-border bg-surface/40 px-3 py-2.5">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+              {label}
+            </p>
+            <p className="mt-1 break-words text-sm font-medium text-foreground">
+              {value}
+            </p>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
