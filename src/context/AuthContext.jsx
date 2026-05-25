@@ -16,6 +16,8 @@ const profileSelect =
 const CONSENT_VERSION = "2026-05-19";
 const REQUIRED_CONSENT_MESSAGE =
   "რეგისტრაციის გასაგრძელებლად აუცილებელია გამოყენების პირობებსა და კონფიდენციალურობის პოლიტიკაზე თანხმობა.";
+const REQUIRED_PHONE_MESSAGE =
+  "რეგისტრაციისთვის საკონტაქტო ნომერი აუცილებელია.";
 
 const firstFilled = (...values) =>
   values.find((value) => typeof value === "string" && value.trim())?.trim();
@@ -45,7 +47,7 @@ const normalizeUser = (supabaseUser, profile = null) => {
       ) || "User",
     fullName: firstFilled(profile?.full_name, metadata.full_name) || "",
     companyName: firstFilled(profile?.company_name, metadata.company_name) || "",
-    contactPhone: firstFilled(profile?.contact_phone) || "",
+    contactPhone: firstFilled(profile?.contact_phone, profile?.phone, metadata.contact_phone) || "",
     role,
     isAdmin: role === "admin",
     profile,
@@ -91,7 +93,7 @@ const createDefaultProfile = async (supabaseUser) => {
     id: supabaseUser.id,
     full_name: metadata.full_name || "",
     company_name: metadata.company_name || "",
-    contact_phone: null,
+    contact_phone: metadata.contact_phone || null,
     role: "user",
     subscription_status: "free",
     subscription_plan: "free",
@@ -380,6 +382,14 @@ export function AuthProvider({ children }) {
       const contactPhoneValue = firstFilled(contact_phone, contactPhone) || "";
       const hasRequiredConsent = Boolean(privacyAccepted && termsAccepted);
 
+      if (!contactPhoneValue) {
+        return {
+          ok: false,
+          message: REQUIRED_PHONE_MESSAGE,
+          error: new Error("Missing required registration phone"),
+        };
+      }
+
       if (!hasRequiredConsent) {
         return {
           ok: false,
@@ -403,6 +413,7 @@ export function AuthProvider({ children }) {
             data: {
               full_name: fullName,
               company_name: companyName,
+              contact_phone: contactPhoneValue,
               ...consentPayload,
             },
           },
